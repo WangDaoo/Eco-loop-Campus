@@ -23,6 +23,85 @@ function response(payload: unknown, ok = true, status = ok ? 200 : 400) {
   };
 }
 
+test('cached account data is available on a network failure but never after session revocation',async()=>{
+  const storage=memoryStorage();let offline=false,revoked=false;
+  const store=createBackendMobileStore({storage,initialToken:'session',fetcher:async url=>{
+    if(revoked)return response({detail:'SESSION_EXPIRED'},false,401);
+    if(offline)throw new Error('Network request failed');
+    return url.endsWith('/api/auth/me') ? response({user:{id:'a',role:'student',status:'active'}}) : response({currentUser:{id:'a',role:'student',status:'active'},stations:[{id:'bin'}],wasteTypes:[{id:'paper'}]});
+  }});
+  const profile=(await store.loadSessionProfile())!;await store.loadInitialData(profile);
+  offline=true;assert.equal((await store.loadSessionProfile())?.id,'a');assert.equal((await store.loadInitialData(profile)).offlineCached,true);
+  await assert.rejects(()=>store.loadInitialData({...profile,id:'b'}));
+  revoked=true;await assert.rejects(()=>store.loadSessionProfile());assert.equal(await storage.getItem('ecoloop_last_verified_user'),null);
+});
+
+test('volunteer operations use assigned shift and task transition endpoints', async () => {
+  const calls: Array<{ url: string; init: any }> = [];
+  const store = createBackendMobileStore({
+    storage: memoryStorage(), initialToken: 'volunteer-session',
+    fetcher: async (url, init) => { calls.push({ url, init }); return response({ data: {} }); },
+  });
+  await store.transitionDutyShift('shift-1', 'check-in');
+  await store.transitionDutyShift('shift-1', 'check-out', 'Đã bàn giao');
+  await store.transitionCollectionTask('task-1', 'start');
+  await store.transitionCollectionTask('task-1', 'complete', 'Đã gom giấy');
+  assert.ok(calls[0].url.endsWith('/api/mobile/operations/shifts/shift-1/check-in'));
+  assert.equal(JSON.parse(calls[1].init.body).note, 'Đã bàn giao');
+  assert.ok(calls[3].url.endsWith('/api/mobile/operations/tasks/task-1/complete'));
+  assert.equal(calls[3].init.headers.Authorization, 'Bearer volunteer-session');
+});
+
+test('password recovery sends email and one-use code to public backend endpoints', async () => {
+  const calls: Array<{ url: string; body: any }> = [];
+  const store = createBackendMobileStore({
+    storage: memoryStorage(),
+    fetcher: async (url, init) => {
+      calls.push({ url, body: JSON.parse(init.body) });
+      return response({ message: 'Mã đã gửi', ok: true });
+    },
+  });
+  assert.equal(await store.requestPasswordRecovery(' student@hyute.edu.vn '), 'Mã đã gửi');
+  await store.resetPassword('student@hyute.edu.vn', ' 12345678 ', 'NewPassword');
+  assert.ok(calls[0].url.endsWith('/api/auth/forgot-password'));
+  assert.equal(calls[0].body.email, 'student@hyute.edu.vn');
+  assert.deepEqual(calls[1].body, { email: 'student@hyute.edu.vn', code: '12345678', newPassword: 'NewPassword' });
+});
+
+test('expired backend session clears storage and notifies the app', async () => {
+  let expired = 0;
+  const storage = memoryStorage();
+  await storage.setItem('ecoloop_backend_token', 'old-session');
+  const store = createBackendMobileStore({
+    storage,
+    onSessionExpired: () => { expired += 1; },
+    fetcher: async () => response({ detail: 'SESSION_EXPIRED' }, false, 401),
+  });
+  await assert.rejects(() => store.loadSessionProfile(), /đăng nhập lại/);
+  assert.equal(expired, 1);
+  assert.equal(await storage.getItem('ecoloop_backend_token'), null);
+});
+
+test('changing password clears the current session after server revocation', async () => {
+  let expired = false;
+  const store = createBackendMobileStore({
+    initialToken: 'active-session', storage: memoryStorage(),
+    onSessionExpired: () => { expired = true; },
+    fetcher: async () => response({ ok: true }),
+  });
+  await store.updatePassword('student@hyute.edu.vn', 'OldPassword', 'NewPassword');
+  assert.equal(expired, true);
+  assert.equal(await store.loadSessionProfile(), undefined);
+});
+
+test('risk review from confirmation cannot become a local point award', async () => {
+  const store = createBackendMobileStore({
+    storage: memoryStorage(),
+    fetcher: async () => response({ data: { status: 'PENDING_REVIEW', points: 0 } }),
+  });
+  await assert.rejects(() => store.confirmSubmission('submission-1', 50, 'volunteer-1', '', []), /chuyển đến quản trị viên/);
+});
+
 test('backend mobile store signs in through FastAPI auth and stores bearer token', async () => {
   const calls: Array<{ url: string; init?: any }> = [];
   const store = createBackendMobileStore({

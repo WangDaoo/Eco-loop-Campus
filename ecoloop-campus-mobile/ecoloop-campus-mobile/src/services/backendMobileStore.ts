@@ -1,6 +1,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   AvatarPreset,
+  DutyShift,
+  CollectionTask,
   BinStation,
   CreateFeedbackInput,
   CreateProofImageInput,
@@ -49,6 +51,9 @@ type StorageLike = {
 };
 
 export type MobileInitialData = {
+  offlineCached?: boolean;
+  dutyShifts?: DutyShift[];
+  collectionTasks?: CollectionTask[];
   currentUser?: UserProfile;
   users: UserProfile[];
   stations: BinStation[];
@@ -77,6 +82,11 @@ export type OperatingReadiness = {
 };
 
 export type BackendMobileStore = {
+  engagementRequest(path?: string, body?: Record<string, unknown>): Promise<Record<string, any>>;
+  dailyRequest(path?: string, body?: Record<string, unknown>): Promise<Record<string, any>>;
+  uploadSubmissionImage(uri: string, owner: string): Promise<string>;
+  transitionDutyShift(id: string, action: 'check-in' | 'check-out', note?: string): Promise<void>;
+  transitionCollectionTask(id: string, action: 'start' | 'complete', note?: string): Promise<void>;
   checkSchema(): Promise<SchemaHealth>;
   getOperatingReadiness(data: Pick<MobileInitialData, 'stations' | 'wasteTypes'>): OperatingReadiness;
   signIn(role: UserRole, email: string, password: string): Promise<UserProfile>;
@@ -85,6 +95,8 @@ export type BackendMobileStore = {
   updateProfile(profile: StudentProfileInput): Promise<UserProfile>;
   updatePassword(email: string, currentPassword: string, newPassword: string): Promise<void>;
   signOut(): Promise<void>;
+  requestPasswordRecovery(email: string): Promise<string>;
+  resetPassword(email: string, code: string, newPassword: string): Promise<void>;
   loadSessionProfile(): Promise<UserProfile | undefined>;
   loadInitialData(profile: UserProfile): Promise<MobileInitialData>;
   updateAvatar(userId: string, avatarKey: string): Promise<UserProfile>;
@@ -110,6 +122,11 @@ export type BackendMobileStore = {
 
 const DEFAULT_API_URL = 'http://10.0.2.2:8000';
 const TOKEN_KEY = 'ecoloop_backend_token';
+const LAST_USER_KEY = 'ecoloop_last_verified_user';
+export function isTemporaryFailure(error: unknown) {
+  const status = Number((error as { status?: number })?.status || 0);
+  return status === 0 || status >= 500 || status === 408 || status === 429;
+}
 
 function normalizedBaseUrl(baseUrl: string) {
   return baseUrl.replace(/\/+$/, '');
@@ -155,6 +172,17 @@ const BACKEND_ERROR_MESSAGES: Record<string, string> = {
   INVALID_STATION: 'Trạm không hợp lệ hoặc đang tạm dừng.',
   INVALID_WASTE_TYPE: 'Loại rác không hợp lệ hoặc chưa được bật.',
   INVALID_QUANTITY: 'Số lượng chưa đúng.',
+  VOLUNTEER_DUTY_REQUIRED: 'Bạn cần check-in ca được phân công tại đúng trạm trước khi xác nhận.',
+  SHIFT_OUTSIDE_WINDOW: 'Chưa đến giờ trực hoặc ca đã kết thúc.',
+  SHIFT_PENDING_SUBMISSIONS: 'Hãy xử lý các QR đã nhận trước khi kết thúc ca.',
+  SHIFT_ALREADY_CHECKED_IN: 'Bạn đang check-in một ca khác.',
+  OPERATION_FORBIDDEN: 'Công việc này được phân công cho người khác.',
+  INVALID_OPERATION_INPUT: 'Hãy điền đầy đủ thông tin và kết quả xử lý.',
+  INVALID_OPERATION_STATUS: 'Trạng thái đã thay đổi. Hãy tải lại dữ liệu.',
+  SESSION_EXPIRED: 'Phiên đăng nhập đã hết hiệu lực. Hãy đăng nhập lại.',
+  INVALID_RESET_CODE: 'Mã khôi phục không hợp lệ, đã hết hạn hoặc vượt số lần thử.',
+  EMAIL_SERVICE_UNAVAILABLE: 'Dịch vụ email chưa sẵn sàng. Hãy liên hệ quản trị viên.',
+  RISK_REVIEW_REQUIRED: 'Giao dịch cần quản trị viên kiểm tra trước khi cộng điểm.',
 };
 
 function friendlyBackendErrorMessage(value: unknown) {
@@ -207,7 +235,8 @@ export function createBackendMobileStore({
   fetcher = fetch as FetchLike,
   storage = AsyncStorage as StorageLike,
   initialToken = '',
-}: { baseUrl?: string; fetcher?: FetchLike; storage?: StorageLike; initialToken?: string } = {}): BackendMobileStore {
+  onSessionExpired,
+}: { baseUrl?: string; fetcher?: FetchLike; storage?: StorageLike; initialToken?: string; onSessionExpired?: () => void } = {}): BackendMobileStore {
   const endpointBaseUrl = normalizedBaseUrl(baseUrl);
   let token = initialToken;
 
@@ -220,7 +249,7 @@ export function createBackendMobileStore({
   async function setToken(nextToken: string) {
     token = nextToken;
     if (nextToken) await storage.setItem(TOKEN_KEY, nextToken);
-    else await storage.removeItem(TOKEN_KEY);
+    else { await storage.removeItem(TOKEN_KEY); await storage.removeItem(LAST_USER_KEY); }
   }
 
   async function request(path: string, init: any = {}) {
@@ -232,7 +261,14 @@ export function createBackendMobileStore({
     const currentToken = await getToken();
     if (currentToken) headers.Authorization = `Bearer ${currentToken}`;
     const response = await fetcher(`${endpointBaseUrl}${path}`, { ...init, headers });
-    if (!response.ok) throw new Error(await readError(response));
+    if (!response.ok) {
+      const message = await readError(response);
+      if (response.status === 401 && currentToken) {
+        await setToken('');
+        onSessionExpired?.();
+      }
+      throw Object.assign(new Error(message), { status: response.status || 0 });
+    }
     return response.json() as Promise<Row>;
   }
 
@@ -253,6 +289,26 @@ export function createBackendMobileStore({
   }
 
   return {
+    async engagementRequest(path = '', body) {
+      return request(`/api/mobile/engagement${path}`, body === undefined ? {} : { method: 'POST', body });
+    },
+    async dailyRequest(path = '', body) {
+      return request(`/api/mobile/daily${path}`, body === undefined ? {} : { method: 'POST', body });
+    },
+    async uploadSubmissionImage(uri, owner) {
+      const formData = new FormData();
+      formData.append('file', { uri, name: 'waste-capture.jpg', type: 'image/jpeg' } as any);
+      const payload = await request('/api/uploads/predictions', { method: 'POST', body: formData, headers: { 'X-Client-Owner-Id': owner } });
+      return String(payload.data.imageUrl);
+    },
+    async transitionDutyShift(id, action, note = '') {
+      await request(`/api/mobile/operations/shifts/${encodeURIComponent(id)}/${action}`, { method: 'POST', body: { note } });
+    },
+
+    async transitionCollectionTask(id, action, note = '') {
+      await request(`/api/mobile/operations/tasks/${encodeURIComponent(id)}/${action}`, { method: 'POST', body: { note } });
+    },
+
     async checkSchema() {
       const payload = await request('/api/health/db');
       const ok = payload.status === 'ok';
@@ -269,11 +325,12 @@ export function createBackendMobileStore({
 
     async signIn(role, email, password) {
       const payload = await request('/api/auth/login', { method: 'POST', body: { email: email.trim(), password } });
-      await setToken(String(payload.token ?? ''));
       const user = normalizeUser(payload.user ?? {}, endpointBaseUrl);
       if (user.status === 'pending') throw new Error('Tài khoản tình nguyện viên đang chờ admin phê duyệt.');
       if (user.status !== 'active') throw new Error('Tài khoản không được phép đăng nhập');
       if (user.role !== role) throw new Error('Tài khoản này không thuộc vai trò đang chọn');
+      await setToken(String(payload.token ?? ''));
+      await storage.setItem(LAST_USER_KEY, JSON.stringify(user));
       return user;
     },
 
@@ -303,13 +360,24 @@ export function createBackendMobileStore({
 
     async updatePassword(_email, currentPassword, newPassword) {
       await request('/api/auth/change-password', { method: 'POST', body: { currentPassword, newPassword } });
+      await setToken('');
+      onSessionExpired?.();
+    },
+
+    async requestPasswordRecovery(email) {
+      const result = await request('/api/auth/forgot-password', { method: 'POST', body: { email: email.trim() } });
+      return String(result.message);
+    },
+
+    async resetPassword(email, code, newPassword) {
+      await request('/api/auth/reset-password', { method: 'POST', body: { email: email.trim(), code: code.trim(), newPassword } });
     },
 
     async signOut() {
       try {
         await request('/api/auth/logout', { method: 'POST' });
       } catch (error) {
-        if (!messageOf(error).includes('401')) throw error;
+        if (await getToken()) throw error;
       } finally {
         await setToken('');
       }
@@ -317,12 +385,34 @@ export function createBackendMobileStore({
 
     async loadSessionProfile() {
       if (!(await getToken())) return undefined;
-      const payload = await request('/api/auth/me');
-      return normalizeUser(payload.user ?? {}, endpointBaseUrl);
+      try {
+        const payload = await request('/api/auth/me');
+        const user = normalizeUser(payload.user ?? {}, endpointBaseUrl);
+        await storage.setItem(LAST_USER_KEY, JSON.stringify(user));
+        return user;
+      } catch (error) {
+        if (!isTemporaryFailure(error)) throw error;
+        const cached = await storage.getItem(LAST_USER_KEY);
+        if (cached) return JSON.parse(cached) as UserProfile;
+        throw error;
+      }
     },
 
     async loadInitialData(profile) {
-      const payload = await request('/api/mobile/initial-data');
+      let payload: Row;
+      let offlineCached = false;
+      const cacheKey = `ecoloop_initial_data_v1_${encodeURIComponent(profile.id)}`;
+      try {
+        payload = await request('/api/mobile/initial-data');
+        if (payload.currentUser?.id && payload.currentUser.id !== profile.id) throw Object.assign(new Error('Tài khoản đã thay đổi.'), { status: 409 });
+        await storage.setItem(cacheKey, JSON.stringify(payload)).catch(() => undefined);
+      } catch (error) {
+        if (!isTemporaryFailure(error)) throw error;
+        const cached = await storage.getItem(cacheKey);
+        if (!cached) throw error;
+        payload = JSON.parse(cached);
+        offlineCached = true;
+      }
       const proofImages = (payload.proofImages ?? []).map((row: Row) => normalizeProofImage(row, endpointBaseUrl));
       const currentUser = payload.currentUser ? normalizeUser(payload.currentUser, endpointBaseUrl) : undefined;
       const users = (payload.users ?? []).map((row: Row) => normalizeUser(row, endpointBaseUrl));
@@ -338,7 +428,10 @@ export function createBackendMobileStore({
       const rewardRedemptions = (payload.rewardRedemptions ?? []).map((row: Row) => mapRewardRedemptionRow(row));
       const qrScanLogs = (payload.qrScanLogs ?? []).map((row: Row) => mapQrScanLogRow(row));
       return {
+        offlineCached,
         currentUser,
+        dutyShifts: payload.dutyShifts ?? [],
+        collectionTasks: payload.collectionTasks ?? [],
         users: usersWithCurrent,
         stations: (payload.stations ?? []).map((row: Row) => mapBinRow(row)),
         wasteTypes: (payload.wasteTypes ?? []).map((row: Row) => mapWasteTypeRow(row)),
@@ -361,7 +454,14 @@ export function createBackendMobileStore({
     },
 
     async createSubmission(_userId, input) {
-      const payload = await request('/api/mobile/recycling-submissions', { method: 'POST', body: input });
+      let body = { ...input, clientOwnerId: input.clientOwnerId || _userId };
+      if (isLocalImageUri(body.proofImageUrl)) {
+        const formData = new FormData();
+        formData.append('file', { uri: body.proofImageUrl, name: 'waste-capture.jpg', type: 'image/jpeg' } as any);
+        const upload = await request('/api/uploads/predictions', { method: 'POST', body: formData, headers: { 'X-Client-Owner-Id': body.clientOwnerId } });
+        body = { ...body, proofImageUrl: String(upload.data.imageUrl) };
+      }
+      const payload = await request('/api/mobile/recycling-submissions', { method: 'POST', body });
       return mapSubmissionRow(payload.data ?? {});
     },
 
@@ -396,6 +496,7 @@ export function createBackendMobileStore({
         body: { actualQuantity, note: volunteerNote ?? '' },
       });
       const data = payload.data ?? {};
+      if (data.status === 'PENDING_REVIEW') throw new Error('Giao dịch vượt ngưỡng và đã được chuyển đến quản trị viên kiểm tra.');
       return {
         submission: data.submission ? mapSubmissionRow(data.submission) : fallbackSubmission(String(data.submissionId ?? submissionId), 'POINT_CONFIRMED'),
         point: data.point ? mapPointHistoryRow(data.point) : fallbackPoint(String(data.submissionId ?? submissionId), Number(data.points ?? 0)),

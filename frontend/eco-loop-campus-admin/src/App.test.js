@@ -95,6 +95,19 @@ function mockBackendFetch(rawUrl, init = {}) {
   const url = new URL(String(rawUrl), "http://127.0.0.1:8000");
   const path = url.pathname;
   const method = String(init.method || "GET").toUpperCase();
+  if (path === "/api/admin/integrity/point-rates") {
+    if (method === "POST") {
+      const body = readRequestBody(init);
+      body.rates.forEach(rate => {
+        const current = mockTables.point_rules.find(row => row.id === rate.id);
+        recordBackendWrite("point_rules", { ...current, ...rate });
+      });
+    }
+    return jsonResponse({ data: mockTables.point_rules.map(row => ({
+      id: row.id, label: row.label, classKeys: row.class_keys, binGroup: row.bin_group,
+      points: row.points, enabled: row.enabled, unit: "item", legacyRules: [],
+    })) });
+  }
   if (path === "/api/auth/me") {
     if (mockBackendSessionError) return jsonResponse({ detail: mockBackendSessionError.message }, 401);
     const user = backendUserFromAuth();
@@ -389,7 +402,7 @@ test("backend store list functions read configured API resources", async () => {
     "http://127.0.0.1:8000/api/admin/bins",
     "http://127.0.0.1:8000/api/admin/predictions",
     "http://127.0.0.1:8000/api/admin/feedback",
-    "http://127.0.0.1:8000/api/admin/point-rules",
+    "http://127.0.0.1:8000/api/admin/integrity/point-rates",
     "http://127.0.0.1:8000/api/admin/point-history",
     "http://127.0.0.1:8000/api/admin/reward-redemptions",
     "http://127.0.0.1:8000/api/admin/settings",
@@ -419,7 +432,7 @@ test("backend store save and update functions use API payloads with bearer auth"
     expect.objectContaining({ url: "http://127.0.0.1:8000/api/admin/bins" }),
     expect.objectContaining({ url: "http://127.0.0.1:8000/api/admin/predictions" }),
     expect.objectContaining({ url: "http://127.0.0.1:8000/api/admin/feedback" }),
-    expect.objectContaining({ url: "http://127.0.0.1:8000/api/admin/point-rules" }),
+    expect.objectContaining({ url: "http://127.0.0.1:8000/api/admin/integrity/point-rates" }),
     expect.objectContaining({ url: "http://127.0.0.1:8000/api/admin/reward-redemptions" }),
     expect.objectContaining({ url: "http://127.0.0.1:8000/api/admin/settings" }),
   ]));

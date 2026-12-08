@@ -83,7 +83,7 @@ function feedbackType(value: unknown): Feedback['type'] {
 function feedbackStatus(value: unknown): Feedback['status'] {
   const normalized = text(value, 'new').trim().toLowerCase();
   if (normalized === 'unread') return 'new';
-  if (normalized === 'in_progress' || normalized === 'resolved') return normalized;
+  if (normalized === 'in_progress' || normalized === 'resolved' || normalized === 'rejected') return normalized;
   return 'new';
 }
 
@@ -268,6 +268,8 @@ export function buildSubmissionDraft({
 
 export function mapSubmissionRow(row: Row): RecyclingSubmission {
   return {
+    pointsPerUnitSnapshot: (row.pointsPerUnitSnapshot ?? row.points_per_unit_snapshot) == null ? undefined : number(row.pointsPerUnitSnapshot ?? row.points_per_unit_snapshot),
+    riskReasons: Array.isArray(row.riskReasons ?? row.risk_reasons) ? (row.riskReasons ?? row.risk_reasons) as string[] : [],
     id: text(row.id),
     userId: text(row.userId ?? row.user_id),
     binId: text(row.binId ?? row.bin_id ?? row.station_id),
@@ -414,6 +416,7 @@ export function mapFeedbackRow(row: Row): Feedback {
     stationId: text(row.stationId ?? row.station_id ?? row.binId ?? row.bin_id) || undefined,
     type: feedbackType(row.type ?? row.category),
     message: text(row.message),
+    adminNote: text(row.adminNote ?? row.admin_note) || undefined,
     status: feedbackStatus(row.status),
     createdAt: date(row.createdAt ?? row.created_at ?? row.timestamp)
   };

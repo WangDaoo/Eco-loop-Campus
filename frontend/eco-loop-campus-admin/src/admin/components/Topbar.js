@@ -28,7 +28,7 @@ export default function Topbar({ onToggleSidebar, sidebarOpen }) {
       <div className="eg-top-actions">
         <span className="eg-live-pill"><CheckCircle size={16} weight="fill" aria-hidden="true" /> Trực tuyến</span>
         <span className="eg-date">{today}</span>
-        <button type="button" className="eg-icon-btn" aria-label="Thông báo">
+        <button type="button" className="eg-icon-btn" aria-label="Thông báo" onClick={() => navigate('/daily')}>
           <Bell size={20} />
         </button>
         <button type="button" className="eg-profile-btn">

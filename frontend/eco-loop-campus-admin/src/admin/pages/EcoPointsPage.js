@@ -199,10 +199,12 @@ export default function EcoPointsPage() {
   };
 
   const approveRecyclingSubmission = async row => {
+    const riskNote = row.riskReasons?.length ? window.prompt("Giao dịch có cảnh báo. Nhập kết quả kiểm tra và lý do duyệt", "") : null;
+    if (row.riskReasons?.length && !riskNote?.trim()) return;
     const response = await updateRecyclingSubmissionReview(row, {
       status: "POINT_CONFIRMED",
       actualQuantity: row.actualQuantity || row.quantity || 1,
-      volunteerNote: row.volunteerNote || "Admin duyệt trên web",
+      volunteerNote: riskNote?.trim() || row.volunteerNote || "Admin duyệt trên web",
     });
     if (response.error || !response.data) {
       showToast(response.error?.message || "Không thể duyệt giao dịch gửi rác", "danger");
@@ -285,11 +287,15 @@ export default function EcoPointsPage() {
   };
 
   const saveRules = async () => {
-    if (rules.some(rule => !Number.isFinite(Number(rule.points)) || Number(rule.points) < 0)) {
+    if (rules.some(rule => !Number.isInteger(Number(rule.points)) || Number(rule.points) < 0)) {
       showToast("Điểm quy tắc không được âm hoặc không hợp lệ", "danger");
       return;
     }
     const response = await savePointRules(rules);
+    if (response.error || !response.data) {
+      showToast(response.error?.message || "Không thể lưu quy tắc điểm", "danger");
+      return;
+    }
     setRules(response.data);
     setError(response.error);
     showToast("Đã lưu quy tắc điểm");
@@ -492,7 +498,7 @@ export default function EcoPointsPage() {
     { key: "wasteTypeName", label: "Loại rác", render: row => <div><strong>{row.wasteTypeName}</strong><span className="eg-muted-block">{formatSubmissionQuantity(row)}</span></div> },
     { key: "status", label: "Trạng thái", render: row => <StatusBadge status={row.status}>{submissionStatusLabel(row.status)}</StatusBadge> },
     { key: "proof", label: "Minh chứng", render: row => row.proofImageUrl ? <a href={row.proofImageUrl} target="_blank" rel="noreferrer">Xem ảnh</a> : `${row.proofCount || 0} ảnh` },
-    { key: "volunteerNote", label: "Ghi chú", render: row => <span className="eg-text-cell">{row.volunteerNote || "-"}</span> },
+    { key: "volunteerNote", label: "Ghi chú", render: row => <span className="eg-text-cell">{row.volunteerNote || "-"}{row.riskReasons?.length > 0 && <strong className="eg-muted-block">Cần kiểm tra — {row.riskReasons.map(reason => ({ DUPLICATE_IMAGE: "Ảnh dùng lại", QUANTITY_LIMIT: "Vượt ngưỡng số lượng", FREQUENCY_LIMIT: "Gửi quá thường xuyên" }[reason] || reason)).join(", ")}</strong>}{row.pointsPerUnitSnapshot != null && <span className="eg-muted-block">Đơn giá khi tạo — {row.pointsPerUnitSnapshot} điểm/{row.unit || row.wasteTypeUnit}</span>}</span> },
     {
       key: "actions",
       label: "Thao tác",
@@ -671,9 +677,10 @@ export default function EcoPointsPage() {
                   <StatusBadge group={rule.binGroup}>{rule.binGroup}</StatusBadge>
                 </div>
                 <label>
-                  Điểm cho {rule.binGroup}
+                  Điểm mỗi {rule.unit === "item" ? "món" : rule.unit || "đơn vị"}
                   <input type="number" min="0" value={rule.points} onChange={event => updateRule(rule.id, { points: Number(event.target.value) })} />
                 </label>
+                {rule.legacyRules?.some(legacy => legacy.points !== rule.points || legacy.enabled !== rule.enabled) && <p role="status">Quy tắc cũ cần đối chiếu — {rule.legacyRules.map(legacy => `${legacy.id} (${legacy.points} điểm, ${legacy.enabled ? "bật" : "tắt"})`).join(", ")}</p>}
                 <label className="eg-switch">
                   <input type="checkbox" checked={rule.enabled} onChange={event => updateRule(rule.id, { enabled: event.target.checked })} />
                   <span>Đang áp dụng</span>

@@ -56,21 +56,36 @@ function authHeaders(extra = {}) {
 async function readError(response) {
   try {
     const payload = await response.json();
+    const messages = {
+      SESSION_EXPIRED: "Phiên đăng nhập đã hết hiệu lực. Hãy đăng nhập lại.",
+      INVALID_RESET_CODE: "Mã khôi phục không hợp lệ, đã hết hạn hoặc vượt số lần thử.",
+      EMAIL_SERVICE_UNAVAILABLE: "Dịch vụ email chưa sẵn sàng. Hãy liên hệ quản trị viên.",
+      INVALID_RISK_SETTINGS: "Ngưỡng kiểm tra phải nằm trong khoảng 0 đến 1.000.000.",
+      INVALID_POINT_RATES: "Mức điểm phải là số nguyên từ 0 đến 1.000.000 và danh mục loại rác phải có dữ liệu.",
+    };
+    if (messages[payload?.code || payload?.detail]) return messages[payload.code || payload.detail];
     return payload?.detail || payload?.error || payload?.message || `Backend lỗi HTTP ${response.status}`;
   } catch {
     return `Backend lỗi HTTP ${response.status}`;
   }
 }
 
-async function requestBackend(path, options = {}) {
-  const headers = authHeaders(options.headers || {});
-  const init = { ...options, headers };
+export async function requestBackend(path, options = {}) {
+  const { publicRequest = false, ...requestOptions } = options;
+  const headers = publicRequest ? (options.headers || {}) : authHeaders(options.headers || {});
+  const init = { ...requestOptions, headers };
   if (init.body && !(init.body instanceof FormData)) {
     init.headers = { "Content-Type": "application/json", ...headers };
     init.body = JSON.stringify(init.body);
   }
   const response = await fetch(`${apiUrl()}${path}`, init);
-  if (!response.ok) throw new Error(await readError(response));
+  if (!response.ok) {
+    if (!publicRequest && response.status === 401 && localStorage.getItem(TOKEN_KEY)) {
+      localStorage.removeItem(TOKEN_KEY);
+      window.dispatchEvent(new Event("ecoloop-session-expired"));
+    }
+    throw new Error(await readError(response));
+  }
   return response.json();
 }
 
@@ -81,6 +96,14 @@ async function requestBackendBlob(path) {
     blob: await response.blob(),
     contentDisposition: response.headers.get("content-disposition") || "",
   };
+}
+
+export function downloadSystemBackup(name) {
+  return requestBackendBlob(`/api/admin/backups/${encodeURIComponent(name)}/download`);
+}
+
+export function downloadImpactReport() {
+  return requestBackendBlob('/api/admin/engagement/impact.csv');
 }
 
 function reportQuery(filters = {}) {
@@ -626,6 +649,9 @@ function fromRecyclingSubmission(row = {}) {
     wasteTypeId: row?.wasteTypeId || wasteTypeIdSnake || "",
     predictionId: row?.predictionId || predictionIdSnake || "",
     correctedClass: row?.correctedClass || correctedClassSnake || "",
+    pointsPerUnitSnapshot: row.pointsPerUnitSnapshot ?? row.points_per_unit_snapshot,
+    riskReasons: row.riskReasons ?? row.risk_reasons ?? [],
+    riskReviewNote: row.riskReviewNote ?? row.risk_review_note ?? "",
     correctedWasteTypeId: row?.correctedWasteTypeId || correctedWasteTypeIdSnake || "",
     quantity: Number.isFinite(quantity) ? quantity : 0,
     actualQuantity,
@@ -798,6 +824,28 @@ export async function signInAdmin(email, password) {
   if (!isActiveAdminProfile(profile)) throw new Error("Tài khoản chưa có quyền admin hoặc đang bị khóa.");
   localStorage.setItem(TOKEN_KEY, payload.token || "");
   return { user: profile, token: payload.token, session: { user: profile } };
+}
+
+export function requestPasswordRecovery(email) {
+  return requestBackend("/api/auth/forgot-password", { method: "POST", body: { email } });
+}
+
+export function resetPassword(email, code, newPassword) {
+  return requestBackend("/api/auth/reset-password", { method: "POST", body: { email, code, newPassword } });
+}
+
+export function loadRiskSettings() {
+  return requestBackend("/api/admin/integrity/risk-settings");
+}
+
+export function saveRiskSettings(settings) {
+  return requestBackend("/api/admin/integrity/risk-settings", { method: "POST", body: settings });
+}
+
+export function loadAuditLog(resource = "", beforeId = null) {
+  const params = new URLSearchParams({ resource });
+  if (beforeId) params.set("beforeId", beforeId);
+  return requestBackend(`/api/admin/integrity/audit?${params}`);
 }
 
 export async function signOutAdmin() {
@@ -1027,15 +1075,21 @@ export async function updateFeedbackStatus(feedback, status) {
 }
 
 export async function listPointRules() {
-  return listResource("point-rules", fromPointRule);
+  try {
+    const payload = await requestBackend("/api/admin/integrity/point-rates");
+    return result(payload.data || []);
+  } catch (error) {
+    return result([], BACKEND, error);
+  }
 }
 
 export async function savePointRules(rules) {
   if (!Array.isArray(rules)) return result([], BACKEND, new Error("Invalid point rules"));
   try {
-    const saved = await Promise.all(rules.map(rule => saveResource("point-rules", toPointRule(rule), fromPointRule)));
-    const error = saved.find(item => item.error)?.error || null;
-    return result(saved.map(item => item.data).filter(Boolean), BACKEND, error);
+    const payload = await requestBackend("/api/admin/integrity/point-rates", {
+      method: "POST", body: { rates: rules.map(({ id, points, enabled }) => ({ id, points, enabled })) },
+    });
+    return result(payload.data || []);
   } catch (error) {
     return result(null, BACKEND, error);
   }

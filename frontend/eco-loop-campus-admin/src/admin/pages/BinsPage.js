@@ -394,7 +394,7 @@ export default function BinsPage() {
         {!contentsLoading && binContents && (
           <div className="eg-bin-contents">
             <div className="eg-filter-row">
-              <strong>Tổng hiện tại: {binContents.totalQuantity || 0}</strong>
+              <strong>Tổng hiện tại: {binContents.totalsByUnit?.length ? binContents.totalsByUnit.map(item => `${item.quantity} ${item.unit}`).join(" · ") : (binContents.totalQuantity || 0)}</strong>
               <span className="eg-muted-block">
                 Thu gom gần nhất: {binContents.lastCollectedAt ? new Date(binContents.lastCollectedAt).toLocaleString("vi-VN") : "Chưa thu gom"}
               </span>

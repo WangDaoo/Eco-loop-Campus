@@ -161,6 +161,14 @@ def test_student_submission_can_carry_initial_proof_for_admin_confirmation_witho
     disable_missions(postgres_test_url)
     student = login_headers(api_client, "student.a@hyute.edu.vn")
     admin = login_headers(api_client, "admin.test@hyute.edu.vn")
+    import hashlib
+    image_content = b"student-proof-upload-content"
+    uploaded = api_client.post(
+        "/api/uploads/predictions", headers=student,
+        files={"file": ("student-proof.jpg", image_content, "image/jpeg")},
+    )
+    assert uploaded.status_code == 201
+    image_url = uploaded.json()["data"]["imageUrl"]
 
     created_response = api_client.post(
         "/api/mobile/recycling-submissions",
@@ -169,7 +177,7 @@ def test_student_submission_can_carry_initial_proof_for_admin_confirmation_witho
             "binId": SEED_IDS["bin_a"],
             "wasteTypeId": SEED_IDS["waste_plastic"],
             "quantity": 2,
-            "proofImageUrl": "/uploads/predictions/student-proof.jpg",
+            "proofImageUrl": image_url,
             "proofImageHash": "student-proof-hash",
         },
     )
@@ -184,7 +192,7 @@ def test_student_submission_can_carry_initial_proof_for_admin_confirmation_witho
             """,
             (created["id"],),
         ).fetchone()
-    assert proof == ("/uploads/predictions/student-proof.jpg", "student-proof-hash", "pending")
+    assert proof == (image_url, hashlib.sha256(image_content).hexdigest(), "pending")
 
     confirmed = api_client.post(
         f"/api/mobile/recycling-submissions/{created['id']}/confirm",

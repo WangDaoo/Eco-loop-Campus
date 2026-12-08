@@ -149,7 +149,7 @@ export default function AiTesterPage() {
         imageUrl: imageMeta.imageUrl,
         thumbnailUrl: imageMeta.thumbnailUrl,
       });
-      setResult(record.data);
+      setResult({...record.data,modelVersion:prediction.modelVersion,inferenceId:prediction.inferenceId});
       setToastTone("success");
       setToast(imageUpload.error ? "Đã lưu lượt kiểm thử AI, nhưng chưa lưu được ảnh xem trước." : "Đã lưu lượt kiểm thử AI vào backend PostgreSQL.");
     } catch (error) {
@@ -302,6 +302,7 @@ export default function AiTesterPage() {
           </div>
           <StatusBadge group={getBinGroup(result.class)}>{getBinGroup(result.class)}</StatusBadge>
           <strong>{formatPercent(result.confidence)}</strong>
+          {result.modelVersion && <p>Phiên bản model {result.modelVersion} · Lượt suy luận {result.inferenceId}</p>}
           <StatusBadge status={result.status} />
         </section>
       )}

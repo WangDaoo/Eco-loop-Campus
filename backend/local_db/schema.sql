@@ -656,6 +656,8 @@ begin
   end loop;
   if v_balance < v_points then raise exception 'INSUFFICIENT_POINTS'; end if;
   update users set points = points - v_points, updated_at = now() where id = v_batch.student_id;
+  perform set_config('ecoloop.stock_kind','redemption',true);
+  perform set_config('ecoloop.stock_reference',v_batch.id,true);
   update rewards r set stock = case when r.stock is null then null else r.stock - i.quantity end, updated_at = now()
   from reward_redemption_items i where i.batch_id = v_batch.id and r.id = i.reward_id;
   update reward_redemption_batches
@@ -702,6 +704,8 @@ begin
   if v_batch.status <> 'fulfilled' then raise exception 'INVALID_REDEMPTION_STATUS'; end if;
   select coalesce(sum(points_total), 0)::integer into v_points from reward_redemption_items where batch_id = p_batch_id;
   update users set points = points + v_points, updated_at = now() where id = v_batch.student_id;
+  perform set_config('ecoloop.stock_kind','refund',true);
+  perform set_config('ecoloop.stock_reference',v_batch.id,true);
   update rewards r
   set stock = case when r.stock is null then null else r.stock + i.quantity end,
       updated_at = now()
@@ -877,7 +881,7 @@ begin
   if not exists (select 1 from bins where id = p_bin_id and status = 'active') then
     raise exception 'INVALID_STATION';
   end if;
-  select * into v_waste from waste_types where id = p_waste_type_id and status = 'active';
+  select * into v_waste from waste_types where id = p_waste_type_id and status = 'active' for share;
   if not found then
     raise exception 'INVALID_WASTE_TYPE';
   end if;
@@ -925,14 +929,23 @@ begin
     );
   end if;
 
+  select * into v_submission from recycling_submissions where id = v_submission.id;
   return jsonb_build_object(
     'id', v_submission.id,
+    'userId', v_submission.user_id,
+    'binId', v_submission.bin_id,
+    'wasteTypeId', v_submission.waste_type_id,
+    'quantity', v_submission.quantity,
+    'unit', v_submission.unit,
+    'createdAt', v_submission.created_at,
     'qrToken', v_submission.qr_token,
     'expiredAt', v_submission.expired_at,
     'status', v_submission.status,
     'predictionId', v_submission.prediction_id,
     'correctedClass', v_submission.corrected_class,
-    'correctedWasteTypeId', v_submission.corrected_waste_type_id
+    'correctedWasteTypeId', v_submission.corrected_waste_type_id,
+    'pointsPerUnitSnapshot', v_submission.points_per_unit_snapshot,
+    'riskReasons', v_submission.risk_reasons
   );
 end;
 $$;
@@ -968,6 +981,7 @@ begin
   elsif v_submission.bin_id <> p_station_id then
     v_result := 'WRONG_STATION';
   else
+    perform require_volunteer_duty(p_scanned_by, p_station_id);
     v_result := 'SUCCESS';
     update recycling_submissions
     set status = 'QR_SCANNED', verified_by = p_scanned_by, verified_at = now()
@@ -995,6 +1009,7 @@ declare
   v_waste waste_types%rowtype;
   v_points integer;
   v_actor_role text;
+  v_max numeric;
 begin
   select role into v_actor_role
   from users
@@ -1003,6 +1018,7 @@ begin
     raise exception 'INVALID_VOLUNTEER';
   end if;
 
+  perform 1 from bins where id=(select bin_id from recycling_submissions where id=p_submission_id) for no key update;
   select * into v_submission from recycling_submissions where id = p_submission_id for update;
   if not found then
     raise exception 'SUBMISSION_NOT_FOUND';
@@ -1020,12 +1036,30 @@ begin
   if v_actor_role <> 'admin' and v_submission.verified_by is distinct from p_volunteer_id then
     raise exception 'SUBMISSION_ACTOR_MISMATCH';
   end if;
+  perform require_volunteer_duty(p_volunteer_id, v_submission.bin_id);
   if not exists (select 1 from proof_images where submission_id = p_submission_id and status <> 'rejected') then
     raise exception 'PROOF_IMAGE_REQUIRED';
   end if;
 
+  select case v_submission.unit when 'kg' then max_kg_quantity when 'g' then max_g_quantity else max_item_quantity end
+  into v_max from risk_settings where id = 'default';
+  if v_max > 0 and p_actual_quantity > v_max then
+    update recycling_submissions set risk_reasons = case when risk_reasons ? 'QUANTITY_LIMIT' then risk_reasons else risk_reasons || '["QUANTITY_LIMIT"]'::jsonb end
+    where id = p_submission_id returning * into v_submission;
+    if v_actor_role <> 'admin' then
+      update recycling_submissions set status = 'PENDING_REVIEW', actual_quantity = p_actual_quantity where id = p_submission_id;
+      return jsonb_build_object('status', 'PENDING_REVIEW', 'points', 0, 'submissionId', p_submission_id);
+    end if;
+  end if;
+  if jsonb_array_length(v_submission.risk_reasons) > 0 then
+    if v_actor_role <> 'admin' then raise exception 'RISK_REVIEW_REQUIRED'; end if;
+    if nullif(trim(p_note), '') is null then raise exception 'REVIEW_REASON_REQUIRED'; end if;
+    update recycling_submissions set risk_reviewed_by = p_volunteer_id, risk_review_note = p_note where id = p_submission_id;
+  end if;
+  perform set_config('ecoloop.actor_id', p_volunteer_id, true);
+  perform set_config('ecoloop.reason', coalesce(p_note, ''), true);
   select * into v_waste from waste_types where id = v_submission.waste_type_id;
-  v_points := greatest(0, ceil(coalesce(p_actual_quantity, v_submission.quantity) * coalesce(v_waste.point_per_unit, 0))::integer);
+  v_points := greatest(0, ceil(coalesce(p_actual_quantity, v_submission.quantity) * coalesce(v_submission.points_per_unit_snapshot, v_waste.point_per_unit, 0))::integer);
 
   update recycling_submissions
   set status = 'POINT_CONFIRMED',
@@ -1138,3 +1172,666 @@ begin
   return jsonb_build_object('status', 'PENDING_REVIEW', 'submissionId', p_submission_id);
 end;
 $$;
+
+
+-- Transaction integrity upgrade, safe to reapply to an existing installation.
+create table if not exists auth_sessions (
+  id text primary key,
+  user_id text not null references users(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  expires_at timestamptz not null,
+  revoked_at timestamptz
+);
+create index if not exists idx_auth_sessions_user on auth_sessions(user_id);
+
+create table if not exists password_reset_requests (
+  id text primary key,
+  email_digest text not null,
+  user_id text references users(id) on delete cascade,
+  code_hash text not null,
+  attempts integer not null default 0 check (attempts between 0 and 5),
+  created_at timestamptz not null default now(),
+  expires_at timestamptz not null,
+  consumed_at timestamptz
+);
+create index if not exists idx_password_reset_email_time on password_reset_requests(email_digest, created_at desc);
+
+create table if not exists audit_logs (
+  id bigint generated always as identity primary key,
+  actor_id text,
+  action text not null,
+  resource text not null,
+  resource_id text not null,
+  reason text not null default '',
+  before_data jsonb,
+  after_data jsonb,
+  created_at timestamptz not null default now()
+);
+create index if not exists idx_audit_logs_time on audit_logs(created_at desc, id desc);
+create index if not exists idx_audit_logs_resource on audit_logs(resource, resource_id);
+
+create table if not exists risk_settings (
+  id text primary key default 'default' check (id = 'default'),
+  duplicate_image_enabled boolean not null default true,
+  max_item_quantity numeric not null default 0 check (max_item_quantity >= 0),
+  max_kg_quantity numeric not null default 0 check (max_kg_quantity >= 0),
+  max_g_quantity numeric not null default 0 check (max_g_quantity >= 0),
+  max_submissions_per_hour integer not null default 0 check (max_submissions_per_hour >= 0),
+  updated_at timestamptz not null default now()
+);
+insert into risk_settings(id) values ('default') on conflict do nothing;
+
+alter table recycling_submissions add column if not exists points_per_unit_snapshot integer check (points_per_unit_snapshot >= 0);
+alter table recycling_submissions add column if not exists risk_reasons jsonb not null default '[]'::jsonb;
+alter table recycling_submissions add column if not exists risk_reviewed_by text references users(id) on delete set null;
+alter table recycling_submissions add column if not exists risk_review_note text not null default '';
+alter table waste_types add column if not exists points_enabled boolean not null default true;
+-- Existing open transactions obtain their baseline from the current catalog once.
+update recycling_submissions s set points_per_unit_snapshot = w.point_per_unit
+from waste_types w where s.waste_type_id = w.id and s.points_per_unit_snapshot is null
+and s.status in ('CREATED', 'QR_SCANNED', 'PENDING_REVIEW');
+create index if not exists idx_proof_images_hash on proof_images(image_hash) where image_hash <> '';
+create index if not exists idx_submission_user_created on recycling_submissions(user_id, created_at);
+
+create or replace function record_audit_change() returns trigger language plpgsql as $$
+declare
+  v_before jsonb;
+  v_after jsonb;
+  v_actor text := nullif(current_setting('ecoloop.actor_id', true), '');
+  v_reason text := coalesce(current_setting('ecoloop.reason', true), '');
+begin
+  if TG_TABLE_NAME='iot_devices' and TG_OP='UPDATE' then
+    if (OLD.name,OLD.bin_id,OLD.key_hash,OLD.key_version,OLD.status) is not distinct from
+       (NEW.name,NEW.bin_id,NEW.key_hash,NEW.key_version,NEW.status) then return null; end if;
+  end if;
+  if TG_OP <> 'INSERT' then v_before := to_jsonb(OLD) - 'password_hash' - 'partner_token_hash' - 'key_hash'; end if;
+  if TG_OP <> 'DELETE' then v_after := to_jsonb(NEW) - 'password_hash' - 'partner_token_hash' - 'key_hash'; end if;
+  if TG_TABLE_NAME = 'users' and TG_OP = 'UPDATE' then
+    if OLD.password_hash is distinct from NEW.password_hash then
+      v_before := v_before || jsonb_build_object('passwordChanged', false);
+      v_after := v_after || jsonb_build_object('passwordChanged', true);
+    end if;
+  end if;
+  if v_before is not distinct from v_after then return null; end if;
+  insert into audit_logs(actor_id, action, resource, resource_id, reason, before_data, after_data)
+  values (v_actor, TG_OP, TG_TABLE_NAME, coalesce(v_after->>'id', v_before->>'id', v_after->>'submission_id', v_before->>'submission_id',
+    (v_after->>'group_id')||':'||(v_after->>'user_id'),(v_before->>'group_id')||':'||(v_before->>'user_id'),v_after->>'key',v_before->>'key',''),
+    coalesce(nullif(v_reason, ''), v_after->>'volunteer_note', v_after->>'admin_note', ''), v_before, v_after);
+  return null;
+end;
+$$;
+
+do $$
+declare v_table text;
+begin
+  foreach v_table in array array['users','waste_types','point_rules','recycling_submissions','point_history','rewards','reward_redemption_batches','risk_settings','settings'] loop
+    execute format('drop trigger if exists integrity_audit on %I', v_table);
+    execute format('create trigger integrity_audit after insert or update or delete on %I for each row execute function record_audit_change()', v_table);
+  end loop;
+end;
+$$;
+
+create or replace function revoke_password_sessions() returns trigger language plpgsql as $$
+begin
+  if OLD.password_hash is distinct from NEW.password_hash or OLD.status is distinct from NEW.status then
+    update auth_sessions set revoked_at = now() where user_id = NEW.id and revoked_at is null;
+    update password_reset_requests set consumed_at = now() where user_id = NEW.id and consumed_at is null;
+  end if;
+  return NEW;
+end;
+$$;
+drop trigger if exists integrity_password_sessions on users;
+create trigger integrity_password_sessions after update of password_hash, status on users
+for each row execute function revoke_password_sessions();
+
+create or replace function prepare_submission_integrity() returns trigger language plpgsql as $$
+declare
+  v_settings risk_settings%rowtype;
+  v_max numeric;
+  v_recent integer;
+begin
+  -- Serializes submissions from the same account for frequency checks.
+  perform 1 from users where id = NEW.user_id for update;
+  select * into v_settings from risk_settings where id = 'default';
+  if NEW.points_per_unit_snapshot is null then
+    select case when points_enabled then point_per_unit else 0 end into NEW.points_per_unit_snapshot from waste_types where id = NEW.waste_type_id;
+  end if;
+  v_max := case NEW.unit when 'kg' then v_settings.max_kg_quantity when 'g' then v_settings.max_g_quantity else v_settings.max_item_quantity end;
+  if v_max > 0 and NEW.quantity > v_max then
+    NEW.risk_reasons := NEW.risk_reasons || '["QUANTITY_LIMIT"]'::jsonb;
+  end if;
+  if v_settings.max_submissions_per_hour > 0 then
+    select count(*) into v_recent from recycling_submissions where user_id = NEW.user_id and created_at > now() - interval '1 hour';
+    if v_recent >= v_settings.max_submissions_per_hour then
+      NEW.risk_reasons := NEW.risk_reasons || '["FREQUENCY_LIMIT"]'::jsonb;
+    end if;
+  end if;
+  if jsonb_array_length(NEW.risk_reasons) > 0 and NEW.status = 'CREATED' then NEW.status := 'PENDING_REVIEW'; end if;
+  return NEW;
+end;
+$$;
+drop trigger if exists integrity_submission_insert on recycling_submissions;
+create trigger integrity_submission_insert before insert on recycling_submissions
+for each row execute function prepare_submission_integrity();
+
+create or replace function flag_duplicate_proof() returns trigger language plpgsql as $$
+begin
+  if coalesce(NEW.image_hash, '') = '' then return NEW; end if;
+  if not (select duplicate_image_enabled from risk_settings where id = 'default') then return NEW; end if;
+  -- Serialize identical hashes so simultaneous uploads cannot evade comparison.
+  perform pg_advisory_xact_lock(hashtextextended(NEW.image_hash, 0));
+  if exists (select 1 from proof_images where image_hash = NEW.image_hash and submission_id <> NEW.submission_id) then
+    update recycling_submissions set status = 'PENDING_REVIEW',
+      risk_reasons = case when risk_reasons ? 'DUPLICATE_IMAGE' then risk_reasons else risk_reasons || '["DUPLICATE_IMAGE"]'::jsonb end
+    where id = NEW.submission_id and status in ('CREATED', 'QR_SCANNED', 'PENDING_REVIEW');
+  end if;
+  return NEW;
+end;
+$$;
+drop trigger if exists integrity_proof_duplicate on proof_images;
+create trigger integrity_proof_duplicate before insert on proof_images
+for each row execute function flag_duplicate_proof();
+
+
+-- Legacy API/seed updates also affect the canonical rates atomically.
+create or replace function legacy_rule_matches_waste(p_id text, p_name text, p_keys text[])
+returns boolean language sql immutable as $$
+  select exists (
+    select 1 from unnest(p_keys) as alias(key)
+    where lower(trim(key)) in (lower(trim(p_id)), lower(trim(p_name)))
+       or (ai_training_class_for_waste(p_id, p_name) <> 'trash'
+           and ai_training_class_for_waste(p_id, p_name) = ai_training_class_for_waste(key, key))
+  );
+$$;
+
+create or replace function apply_legacy_point_rule() returns trigger language plpgsql as $$
+begin
+  update waste_types set point_per_unit = NEW.points, points_enabled = NEW.enabled, updated_at = now()
+  where legacy_rule_matches_waste(id, name, NEW.class_keys);
+  return NEW;
+end;
+$$;
+drop trigger if exists integrity_legacy_point_rule on point_rules;
+create trigger integrity_legacy_point_rule after insert or update on point_rules
+for each row execute function apply_legacy_point_rule();
+
+
+-- Campus operations upgrade.
+create table if not exists duty_shifts (
+  id text primary key default gen_random_uuid()::text,
+  volunteer_id text not null references users(id) on delete restrict,
+  bin_id text not null references bins(id) on delete restrict,
+  starts_at timestamptz not null,
+  ends_at timestamptz not null,
+  status text not null default 'scheduled' check (status in ('scheduled','checked_in','completed','cancelled')),
+  checked_in_at timestamptz,
+  checked_out_at timestamptz,
+  note text not null default '',
+  created_by text references users(id) on delete set null,
+  created_at timestamptz not null default now(),
+  check (ends_at > starts_at)
+);
+create index if not exists idx_duty_volunteer_time on duty_shifts(volunteer_id, starts_at, ends_at);
+create index if not exists idx_duty_bin on duty_shifts(bin_id);
+create unique index if not exists idx_duty_one_checkin on duty_shifts(volunteer_id) where status='checked_in';
+
+create table if not exists collection_tasks (
+  id text primary key default gen_random_uuid()::text,
+  bin_id text not null references bins(id) on delete restrict,
+  assigned_to text not null references users(id) on delete restrict,
+  task_type text not null check (task_type in ('collection','maintenance')),
+  due_at timestamptz not null,
+  status text not null default 'scheduled' check (status in ('scheduled','in_progress','completed','cancelled')),
+  note text not null default '',
+  completion_note text not null default '',
+  created_by text references users(id) on delete set null,
+  created_at timestamptz not null default now(),
+  started_at timestamptz,
+  completed_at timestamptz
+);
+create index if not exists idx_task_assignee on collection_tasks(assigned_to, due_at);
+create index if not exists idx_task_bin on collection_tasks(bin_id);
+alter table bin_collections add column if not exists task_id text unique references collection_tasks(id) on delete restrict;
+alter table bin_collections add column if not exists snapshot_complete boolean not null default false;
+
+create table if not exists bin_collection_submissions (
+  submission_id text primary key references recycling_submissions(id) on delete restrict,
+  collection_id text not null references bin_collections(id) on delete restrict
+);
+create index if not exists idx_collection_submission_collection on bin_collection_submissions(collection_id);
+create table if not exists bin_collection_items (
+  id text primary key default gen_random_uuid()::text,
+  collection_id text not null references bin_collections(id) on delete restrict,
+  waste_type_id text references waste_types(id) on delete restrict,
+  waste_type_name text not null,
+  quantity numeric not null check (quantity > 0),
+  unit text not null
+);
+create index if not exists idx_collection_item_collection on bin_collection_items(collection_id);
+create index if not exists idx_collection_item_waste on bin_collection_items(waste_type_id);
+
+create table if not exists recycling_partners (
+  id text primary key default gen_random_uuid()::text,
+  name text not null,
+  contact_name text not null default '',
+  email text not null default '',
+  phone text not null default '',
+  status text not null default 'active' check (status in ('active','inactive')),
+  created_at timestamptz not null default now()
+);
+create table if not exists recycling_batches (
+  id text primary key default gen_random_uuid()::text,
+  partner_id text not null references recycling_partners(id) on delete restrict,
+  partner_name text not null,
+  status text not null default 'draft' check (status in ('draft','dispatched','received','cancelled')),
+  note text not null default '',
+  created_by text references users(id) on delete set null,
+  created_at timestamptz not null default now(),
+  dispatched_at timestamptz,
+  partner_token_hash text unique,
+  token_expires_at timestamptz,
+  received_at timestamptz,
+  received_by text not null default '',
+  receipt_note text not null default ''
+);
+create index if not exists idx_batch_partner on recycling_batches(partner_id);
+create table if not exists recycling_batch_items (
+  id text primary key default gen_random_uuid()::text,
+  batch_id text not null references recycling_batches(id) on delete restrict,
+  collection_item_id text not null references bin_collection_items(id) on delete restrict,
+  waste_type_name text not null,
+  sent_quantity numeric not null check (sent_quantity > 0),
+  unit text not null,
+  sent_weight_kg numeric(14,3) not null check (sent_weight_kg > 0),
+  received_quantity numeric check (received_quantity >= 0),
+  received_weight_kg numeric(14,3) check (received_weight_kg >= 0)
+);
+create index if not exists idx_batch_item_batch on recycling_batch_items(batch_id);
+drop index if exists idx_batch_item_source;
+create index if not exists idx_batch_item_source_history on recycling_batch_items(collection_item_id);
+create table if not exists recycling_batch_sources (
+  collection_item_id text primary key references bin_collection_items(id) on delete restrict,
+  batch_id text not null references recycling_batches(id) on delete restrict
+);
+create index if not exists idx_batch_source_batch on recycling_batch_sources(batch_id);
+
+do $$
+declare v_table text;
+begin
+  foreach v_table in array array['duty_shifts','collection_tasks','bin_collections','bin_collection_items','bin_collection_submissions','recycling_partners','recycling_batches','recycling_batch_items'] loop
+    execute format('drop trigger if exists integrity_audit on %I', v_table);
+    execute format('create trigger integrity_audit after insert or update or delete on %I for each row execute function record_audit_change()', v_table);
+  end loop;
+end;
+$$;
+
+create or replace function require_volunteer_duty(p_actor text, p_bin text)
+returns void language plpgsql as $$
+declare v_role text; v_shift text;
+begin
+  select role into v_role from users where id=p_actor and status='active';
+  if v_role='admin' then return; end if;
+  if v_role is distinct from 'volunteer' then raise exception 'INVALID_VOLUNTEER'; end if;
+  select id into v_shift from duty_shifts
+  where volunteer_id=p_actor and bin_id=p_bin and status='checked_in'
+    and starts_at<=now() and ends_at>now()
+  for share;
+  if v_shift is null then raise exception 'VOLUNTEER_DUTY_REQUIRED'; end if;
+end;
+$$;
+
+-- Daily tools. All events and ledger entries commit with their source transaction.
+create table if not exists client_requests (
+  user_id text not null references users(id) on delete cascade,
+  request_key text not null,
+  kind text not null check(kind in ('submission','feedback')),
+  payload_hash text not null,
+  resource_id text not null,
+  created_at timestamptz not null default now(),
+  primary key(user_id,kind,request_key)
+);
+create table if not exists user_notifications (
+  id bigint generated always as identity primary key,
+  user_id text not null references users(id) on delete cascade,
+  event_key text not null,
+  kind text not null,
+  title text not null,
+  body text not null default '',
+  resource_type text not null default '',
+  resource_id text not null default '',
+  read_at timestamptz,
+  created_at timestamptz not null default now(),
+  unique(user_id,event_key)
+);
+create index if not exists idx_notifications_user_time on user_notifications(user_id,id desc);
+create table if not exists push_devices (
+  token text primary key,
+  user_id text not null references users(id) on delete cascade,
+  session_id text not null references auth_sessions(id) on delete cascade,
+  updated_at timestamptz not null default now(),
+  enabled boolean not null default true
+);
+alter table push_devices add column if not exists enabled boolean not null default true;
+create index if not exists idx_push_devices_user on push_devices(user_id);
+create table if not exists notification_deliveries (
+  id bigint generated always as identity primary key,
+  notification_id bigint not null references user_notifications(id) on delete cascade,
+  device_token text not null references push_devices(token) on delete cascade,
+  status text not null default 'pending' check(status in ('pending','sent','failed','cancelled')),
+  attempts integer not null default 0,
+  next_attempt_at timestamptz not null default now(),
+  provider_ticket text not null default '',
+  last_error text not null default '',
+  unique(notification_id,device_token)
+);
+create index if not exists idx_push_pending on notification_deliveries(next_attempt_at,id) where status='pending';
+create or replace function queue_notification_delivery() returns trigger language plpgsql as $$
+begin
+  insert into notification_deliveries(notification_id,device_token)
+  select new.id,d.token from push_devices d join auth_sessions s on s.id=d.session_id
+  where d.user_id=new.user_id and d.enabled and s.revoked_at is null and s.expires_at>now();
+  return new;
+end; $$;
+
+-- Engagement and measurement. Funding records are evidence, never bank payments.
+create table if not exists model_versions (
+  id text primary key default gen_random_uuid()::text,
+  name text not null,
+  artifact_name text not null,
+  sha256 text not null unique,
+  class_keys jsonb not null,
+  evaluation_note text not null,
+  metrics jsonb not null default '{}',
+  validated_at timestamptz not null default now(),
+  created_by text not null references users(id) on delete restrict,
+  created_at timestamptz not null default now()
+);
+create table if not exists model_deployments (
+  id bigint generated always as identity primary key,
+  version_id text not null references model_versions(id) on delete restrict,
+  deployed_by text not null references users(id) on delete restrict,
+  note text not null,
+  created_at timestamptz not null default now()
+);
+create index if not exists idx_model_deployment_version on model_deployments(version_id);
+create table if not exists model_runtime_state (
+  id text primary key check(id='default'),
+  deployment_id bigint references model_deployments(id) on delete restrict
+);
+insert into model_runtime_state(id) values('default') on conflict do nothing;
+create table if not exists model_inference_events (
+  id text primary key default gen_random_uuid()::text,
+  version_id text not null references model_versions(id) on delete restrict,
+  user_id text references users(id) on delete set null,
+  image_hash text not null,
+  predicted_class text not null,
+  confidence double precision not null check(confidence between 0 and 1),
+  latency_ms double precision not null check(latency_ms>=0),
+  created_at timestamptz not null default now()
+);
+create index if not exists idx_model_inference_version on model_inference_events(version_id,created_at desc);
+create index if not exists idx_model_inference_user on model_inference_events(user_id);
+create table if not exists sponsors (
+  id text primary key default gen_random_uuid()::text,
+  name text not null,
+  contact text not null default '',
+  status text not null default 'active' check(status in ('active','inactive')),
+  created_at timestamptz not null default now()
+);
+create table if not exists campaigns (
+  id text primary key default gen_random_uuid()::text,
+  title text not null,
+  description text not null default '',
+  starts_at timestamptz not null,
+  ends_at timestamptz not null,
+  waste_type_id text references waste_types(id) on delete restrict,
+  status text not null default 'active' check(status in ('active','closed')),
+  created_by text references users(id) on delete restrict,
+  created_at timestamptz not null default now(),
+  check(ends_at>starts_at)
+);
+create index if not exists idx_campaign_waste on campaigns(waste_type_id);
+create table if not exists campaign_memberships (
+  id text primary key default gen_random_uuid()::text,
+  campaign_id text not null references campaigns(id) on delete restrict,
+  user_id text not null references users(id) on delete restrict,
+  joined_at timestamptz not null default now(),
+  left_at timestamptz
+);
+create unique index if not exists idx_campaign_membership_active on campaign_memberships(campaign_id,user_id) where left_at is null;
+create index if not exists idx_campaign_member_user on campaign_memberships(user_id,campaign_id,joined_at);
+create table if not exists campaign_funding (
+  id text primary key default gen_random_uuid()::text,
+  campaign_id text not null references campaigns(id) on delete restrict,
+  sponsor_id text references sponsors(id) on delete restrict,
+  kind text not null check(kind in ('pledge','receipt','expense')),
+  amount_vnd bigint not null check(amount_vnd>0 and amount_vnd<=1000000000000),
+  reference text not null,
+  note text not null,
+  recorded_by text not null references users(id) on delete restrict,
+  created_at timestamptz not null default now(),
+  unique(campaign_id,kind,reference)
+);
+create index if not exists idx_funding_sponsor on campaign_funding(sponsor_id);
+alter table campaign_funding add column if not exists voided_at timestamptz;
+alter table campaign_funding add column if not exists void_note text not null default '';
+alter table campaign_funding add column if not exists voided_by text references users(id) on delete restrict;
+create table if not exists community_groups (
+  id text primary key default gen_random_uuid()::text,
+  name text not null,
+  description text not null default '',
+  status text not null default 'active' check(status in ('active','archived')),
+  created_at timestamptz not null default now()
+);
+create table if not exists community_members (
+  group_id text not null references community_groups(id) on delete restrict,
+  user_id text not null references users(id) on delete restrict,
+  joined_at timestamptz not null default now(),
+  primary key(group_id,user_id)
+);
+create index if not exists idx_community_member_user on community_members(user_id);
+create table if not exists community_messages (
+  id text primary key default gen_random_uuid()::text,
+  group_id text not null references community_groups(id) on delete restrict,
+  user_id text not null references users(id) on delete restrict,
+  parent_id text references community_messages(id) on delete restrict,
+  message text not null check(length(trim(message)) between 1 and 2000),
+  status text not null default 'pending' check(status in ('pending','published','hidden')),
+  moderation_note text not null default '',
+  moderated_by text references users(id) on delete restrict,
+  moderated_at timestamptz,
+  created_at timestamptz not null default now()
+);
+create index if not exists idx_community_message_group on community_messages(group_id,created_at desc);
+create index if not exists idx_community_message_author on community_messages(user_id);
+create index if not exists idx_community_message_parent on community_messages(parent_id);
+create table if not exists impact_factors (
+  id text primary key default gen_random_uuid()::text,
+  waste_type_id text not null references waste_types(id) on delete restrict,
+  kg_co2_per_kg numeric(14,6) not null check(kg_co2_per_kg>=0 and kg_co2_per_kg<=100000),
+  source_url text not null,
+  methodology text not null,
+  effective_from timestamptz not null,
+  created_by text not null references users(id) on delete restrict,
+  created_at timestamptz not null default now(),
+  unique(waste_type_id,effective_from)
+);
+create index if not exists idx_impact_factor_effective on impact_factors(waste_type_id,effective_from desc);
+create table if not exists iot_devices (
+  id text primary key default gen_random_uuid()::text,
+  name text not null,
+  bin_id text not null references bins(id) on delete restrict,
+  key_hash text not null,
+  key_version integer not null default 1,
+  status text not null default 'active' check(status in ('active','revoked')),
+  last_sequence bigint not null default -1,
+  last_recorded_at timestamptz,
+  last_seen_at timestamptz,
+  created_at timestamptz not null default now()
+);
+alter table bins add column if not exists iot_recorded_at timestamptz;
+create index if not exists idx_iot_device_bin on iot_devices(bin_id);
+create table if not exists iot_readings (
+  id bigint generated always as identity primary key,
+  device_id text not null references iot_devices(id) on delete restrict,
+  key_version integer not null,
+  sequence bigint not null check(sequence>=0),
+  recorded_at timestamptz not null,
+  received_at timestamptz not null default now(),
+  fullness integer not null check(fullness between 0 and 100),
+  battery integer check(battery between 0 and 100),
+  weight_kg numeric(14,3) check(weight_kg>=0),
+  payload_hash text not null,
+  applied boolean not null default false,
+  unique(device_id,key_version,sequence)
+);
+alter table iot_readings add column if not exists applied boolean not null default false;
+create index if not exists idx_iot_readings_device_time on iot_readings(device_id,received_at desc);
+do $$ declare v_table text; begin
+  foreach v_table in array array['model_versions','model_deployments','model_runtime_state','sponsors','campaigns','campaign_memberships','campaign_funding','community_groups','community_members','community_messages','impact_factors','iot_devices'] loop
+    execute format('drop trigger if exists integrity_audit on %I',v_table);
+    execute format('create trigger integrity_audit after insert or update or delete on %I for each row execute function record_audit_change()',v_table);
+  end loop;
+end; $$;
+drop trigger if exists daily_push_queue on user_notifications;
+create trigger daily_push_queue after insert on user_notifications for each row execute function queue_notification_delivery();
+create table if not exists submission_appeals (
+  id text primary key default gen_random_uuid()::text,
+  user_id text not null references users(id) on delete restrict,
+  submission_id text not null references recycling_submissions(id) on delete restrict,
+  message text not null check(length(trim(message)) between 1 and 2000),
+  status text not null default 'open' check(status in ('open','accepted','rejected')),
+  admin_response text not null default '',
+  point_adjustment integer not null default 0,
+  reviewed_by text references users(id) on delete restrict,
+  reviewed_at timestamptz,
+  created_at timestamptz not null default now()
+);
+create unique index if not exists idx_appeals_open_submission on submission_appeals(submission_id) where status='open';
+create index if not exists idx_appeals_user on submission_appeals(user_id,created_at desc);
+create table if not exists feedback_messages (
+  id bigint generated always as identity primary key,
+  feedback_id text not null references feedback(id) on delete cascade,
+  author_id text not null references users(id) on delete restrict,
+  author_role text not null check(author_role in ('student','volunteer','admin')),
+  message text not null check(length(trim(message)) between 1 and 2000),
+  created_at timestamptz not null default now()
+);
+create index if not exists idx_feedback_messages_thread on feedback_messages(feedback_id,id);
+alter table rewards add column if not exists minimum_stock integer not null default 0 check(minimum_stock>=0);
+create table if not exists reward_stock_movements (
+  id bigint generated always as identity primary key,
+  reward_id text not null references rewards(id) on delete restrict,
+  stock_before integer,
+  stock_after integer,
+  delta integer,
+  kind text not null,
+  reason text not null default '',
+  reference_id text not null default '',
+  actor_id text,
+  created_at timestamptz not null default now()
+);
+create index if not exists idx_stock_movements_reward on reward_stock_movements(reward_id,id desc);
+insert into reward_stock_movements(reward_id,stock_after,kind,reason)
+select id,stock,'opening','Số dư đầu khi nâng cấp' from rewards r
+where not exists(select 1 from reward_stock_movements m where m.reward_id=r.id);
+
+create or replace function notify_user(p_user text,p_key text,p_kind text,p_title text,p_body text,p_type text,p_id text)
+returns void language sql as $$
+  insert into user_notifications(user_id,event_key,kind,title,body,resource_type,resource_id)
+  select p_user,p_key,p_kind,p_title,p_body,p_type,p_id where p_user is not null
+  on conflict(user_id,event_key) do nothing;
+$$;
+create or replace function notify_admins(p_key text,p_kind text,p_title text,p_body text,p_type text,p_id text)
+returns void language sql as $$
+  insert into user_notifications(user_id,event_key,kind,title,body,resource_type,resource_id)
+  select id,p_key,p_kind,p_title,p_body,p_type,p_id from users where role='admin' and status='active'
+  on conflict(user_id,event_key) do nothing;
+$$;
+create or replace function record_stock_movement() returns trigger language plpgsql as $$
+declare v_before integer; v_kind text; v_reason text; v_ref text;
+begin
+  if tg_op='UPDATE' then v_before:=old.stock; end if;
+  if tg_op='UPDATE' and new.stock is not distinct from old.stock then return new; end if;
+  v_kind:=coalesce(nullif(current_setting('ecoloop.stock_kind',true),''),case when tg_op='INSERT' then 'opening' else 'catalog' end);
+  v_reason:=coalesce(current_setting('ecoloop.stock_reason',true),'');
+  v_ref:=coalesce(current_setting('ecoloop.stock_reference',true),'');
+  insert into reward_stock_movements(reward_id,stock_before,stock_after,delta,kind,reason,reference_id,actor_id)
+  values(new.id,v_before,new.stock,new.stock-v_before,v_kind,v_reason,v_ref,nullif(current_setting('ecoloop.actor_id',true),''));
+  if new.stock is not null and new.stock<=new.minimum_stock then
+    perform notify_admins('stock:'||new.id||':'||gen_random_uuid()::text,'stock','Quà sắp hết',new.title||' còn '||new.stock::text,'reward',new.id);
+  end if;
+  return new;
+end;
+$$;
+drop trigger if exists daily_stock_ledger on rewards;
+create trigger daily_stock_ledger after insert or update of stock on rewards for each row execute function record_stock_movement();
+
+create or replace function guard_participating_mission() returns trigger language plpgsql as $$
+begin
+  if tg_op='DELETE' then
+    if exists(select 1 from mission_events where mission_id=old.id) then raise exception 'MISSION_HAS_PROGRESS'; end if;
+    return old;
+  end if;
+  if (new.target,new.reward_points,new.event_type,new.filter_waste_type_id) is distinct from
+     (old.target,old.reward_points,old.event_type,old.filter_waste_type_id)
+     and exists(select 1 from mission_events where mission_id=old.id) then
+    raise exception 'MISSION_HAS_PROGRESS';
+  end if;
+  return new;
+end;
+$$;
+drop trigger if exists daily_mission_guard on missions;
+create trigger daily_mission_guard before update or delete on missions for each row execute function guard_participating_mission();
+
+create or replace function daily_domain_notification() returns trigger language plpgsql as $$
+declare v_user text; v_body text; v_title text; v_kind text; v_key text; v_id text;
+begin
+  v_id:=new.id::text;
+  v_kind:=tg_table_name;
+  v_key:=tg_table_name||':'||v_id||':'||gen_random_uuid()::text;
+  if tg_table_name='recycling_submissions' then
+    if tg_op='INSERT' or new.status is not distinct from old.status or new.status not in ('POINT_CONFIRMED','REJECTED','PENDING_REVIEW') then return new; end if;
+    v_key:=tg_table_name||':'||v_id||':'||new.status;
+    v_user:=new.user_id; v_title:='Cập nhật lượt đóng góp'; v_body:=case new.status when 'POINT_CONFIRMED' then 'Lượt đóng góp đã được xác nhận và cộng điểm.' when 'REJECTED' then 'Lượt đóng góp bị từ chối. Bạn có thể gửi khiếu nại từ lịch sử.' else 'Lượt đóng góp đang được kiểm tra.' end;
+  elsif tg_table_name='reward_redemption_batches' then
+    if tg_op='UPDATE' and new.status is not distinct from old.status then return new; end if;
+    v_key:=tg_table_name||':'||v_id||':'||new.status;
+    v_user:=new.student_id; v_title:='Cập nhật đổi quà'; v_body:=case new.status when 'fulfilled' then 'Đổi quà thành công.' when 'cancelled' then 'Yêu cầu đổi quà đã hủy.' when 'expired' then 'Mã đổi quà đã hết hạn.' else 'Yêu cầu đổi quà đã được tạo.' end;
+  elsif tg_table_name='feedback' then
+    if tg_op='INSERT' then
+      perform notify_admins(v_key,v_kind,'Phản hồi mới',left(new.message,160),'feedback',v_id); return new;
+    end if;
+    if (new.status,new.admin_note) is not distinct from (old.status,old.admin_note) then return new; end if;
+    v_user:=new.user_id; v_title:='Cập nhật phản hồi'; v_body:=case when new.admin_note<>'' then new.admin_note else 'Trạng thái phản hồi đã được cập nhật.' end;
+  elsif tg_table_name='point_history' then
+    if new.source not in ('mission_reward','manual_adjustment','appeal_adjustment') then return new; end if;
+    v_key:=tg_table_name||':'||v_id;
+    v_user:=new.user_id; v_title:='Cập nhật điểm'; v_body:=new.action||' ('||new.points::text||' điểm)';
+  elsif tg_table_name='duty_shifts' then
+    if tg_op='UPDATE' and (new.status,new.starts_at,new.ends_at,new.bin_id) is not distinct from (old.status,old.starts_at,old.ends_at,old.bin_id) then return new; end if;
+    v_user:=new.volunteer_id; v_title:='Cập nhật ca trực'; v_body:='Bạn có ca trực mới hoặc ca trực đã thay đổi. Mở mục Trực trạm để xem.';
+  elsif tg_table_name='collection_tasks' then
+    if tg_op='UPDATE' and (new.status,new.due_at,new.assigned_to) is not distinct from (old.status,old.due_at,old.assigned_to) then return new; end if;
+    v_user:=new.assigned_to; v_title:='Cập nhật công việc'; v_body:='Công việc thu gom hoặc bảo trì đã được cập nhật.';
+  elsif tg_table_name='submission_appeals' then
+    if tg_op='INSERT' then
+      perform notify_admins(v_key,v_kind,'Khiếu nại mới',left(new.message,160),'appeal',v_id); return new;
+    end if;
+    if new.status is not distinct from old.status then return new; end if;
+    v_user:=new.user_id; v_title:='Kết quả khiếu nại'; v_body:=new.admin_response;
+  end if;
+  if v_user is not null then perform notify_user(v_user,v_key,v_kind,v_title,v_body,tg_table_name,v_id); end if;
+  return new;
+end;
+$$;
+do $$ declare v_table text; begin
+  foreach v_table in array array['recycling_submissions','reward_redemption_batches','feedback','point_history','duty_shifts','collection_tasks','submission_appeals'] loop
+    execute format('drop trigger if exists daily_notification on %I',v_table);
+    execute format('create trigger daily_notification after insert or update on %I for each row execute function daily_domain_notification()',v_table);
+  end loop;
+  foreach v_table in array array['submission_appeals','feedback_messages','reward_stock_movements','missions'] loop
+    execute format('drop trigger if exists integrity_audit on %I',v_table);
+    execute format('create trigger integrity_audit after insert or update or delete on %I for each row execute function record_audit_change()',v_table);
+  end loop;
+end; $$;

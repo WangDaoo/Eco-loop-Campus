@@ -7,6 +7,7 @@ import { SyncStatusBadge } from '../components/SyncStatusBadge';
 import { RootStackParamList, UserRole } from '../types';
 import { useAppContext } from '../context/AppContext';
 import { colors, radius } from '../theme/colors';
+import { PasswordRecoveryForm } from '../components/PasswordRecoveryForm';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Login'>;
 
@@ -19,6 +20,9 @@ export default function LoginScreen({ navigation }: Props) {
   const [role, setRole] = useState<UserRole>('student');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [recovering, setRecovering] = useState(false);
+
+  if (recovering) return <Screen scroll><View style={styles.wrap}><View style={styles.panel}><PasswordRecoveryForm onClose={() => setRecovering(false)} /></View></View></Screen>;
 
   const handleSubmit = async () => {
     if (!email.trim() || !password.trim()) return;
@@ -44,6 +48,7 @@ export default function LoginScreen({ navigation }: Props) {
           <TextInput value={password} onChangeText={setPassword} placeholder="Mật khẩu" secureTextEntry style={styles.input} placeholderTextColor={colors.muted} />
           <SyncStatusBadge syncSource={syncSource} syncError={syncError} />
           <AppButton title={isLoading ? 'Đang đăng nhập...' : 'Đăng nhập'} disabled={isLoading || !email.trim() || !password.trim()} onPress={handleSubmit} />
+          <Pressable accessibilityRole="button" onPress={() => setRecovering(true)}><Text style={styles.link}>Quên mật khẩu</Text></Pressable>
 
           <Text style={styles.link} onPress={() => navigation.navigate('Register')}>Chưa có tài khoản? Đăng ký</Text>
         </View>

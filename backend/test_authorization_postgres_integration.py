@@ -20,7 +20,11 @@ def login_headers(api_client, email):
 def token_headers(user_id, role):
     import app as backend_app
 
-    token = backend_app.create_auth_token({"sub": user_id, "role": role})
+    import uuid
+    session_id = str(uuid.uuid4())
+    with psycopg.connect(backend_app.require_database_url()) as connection:
+        connection.execute("insert into auth_sessions(id, user_id, expires_at) values (%s,%s,now()+interval '1 hour')", (session_id,user_id))
+    token = backend_app.create_auth_token({"sub": user_id, "role": role, "sid": session_id})
     return {"Authorization": f"Bearer {token}"}
 
 

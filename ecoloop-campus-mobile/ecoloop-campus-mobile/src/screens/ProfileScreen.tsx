@@ -105,6 +105,13 @@ export default function ProfileScreen({ navigation }: any) {
         ) : null}
 
         <View style={styles.actionList}>
+          <Pressable accessibilityRole="button" style={styles.actionButton} onPress={()=>navigation?.navigate('Engagement')}>
+            <Text style={styles.actionButtonText}>Chiến dịch và cộng đồng</Text><Text style={styles.actionIcon}>›</Text>
+          </Pressable>
+          <Pressable accessibilityRole="button" style={styles.actionButton} onPress={()=>navigation?.navigate('DailyTools')}>
+            <Text style={styles.actionButtonText}>Thông báo và bản nháp</Text>
+            <Text style={styles.actionIcon}>›</Text>
+          </Pressable>
           <Pressable
             style={({ pressed }) => [styles.actionButton, pressed && styles.actionButtonPressed]}
             onPress={() => navigation?.navigate('Leaderboard')}

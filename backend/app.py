@@ -12,6 +12,8 @@ import uuid
 import re
 import unicodedata
 import zipfile
+from contextlib import contextmanager
+from contextvars import ContextVar
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from xml.sax.saxutils import escape as xml_escape
@@ -31,6 +33,13 @@ import os
 import requests
 import h5py
 from pathlib import Path
+import transaction_security
+import campus_operations
+import daily_tools
+import push_delivery
+import backup_service
+import engagement
+import model_registry
 
 try:
     import psycopg
@@ -38,6 +47,32 @@ except Exception:
     psycopg = None
 
 app = FastAPI()
+request_actor = ContextVar("request_actor", default=None)
+
+
+@app.middleware("http")
+async def isolate_request_actor(request, call_next):
+    marker = request_actor.set(None)
+    try:
+        return await call_next(request)
+    finally:
+        request_actor.reset(marker)
+
+
+@contextmanager
+def business_connection(database_url):
+    with psycopg.connect(database_url) as connection:
+        actor = request_actor.get()
+        if actor:
+            with connection.cursor() as cursor:
+                cursor.execute("select set_config('ecoloop.actor_id', %s, true)", (actor,))
+        yield connection
+
+
+def issue_user_token(user, password):
+    return transaction_security.issue_session(
+        require_database_url(), user, create_auth_token, password, verify_password,
+    )
 
 
 def error_code_for(status_code, detail):
@@ -118,6 +153,23 @@ class ChangePasswordRequest(BaseModel):
     currentPassword: str
     newPassword: str
 
+
+class RecoveryRequest(BaseModel):
+    email: str
+
+
+class ResetPasswordRequest(RecoveryRequest):
+    code: str
+    newPassword: str
+
+
+class RiskSettingsRequest(BaseModel):
+    duplicateImageEnabled: bool = True
+    maxItemQuantity: int = 0
+    maxKgQuantity: float = 0
+    maxGQuantity: float = 0
+    maxSubmissionsPerHour: int = 0
+
 class UserStatusRequest(BaseModel):
     status: str
 
@@ -171,7 +223,8 @@ MODEL_PATH = os.path.join(BASE_DIR, "model", "mobilenetv2_model.h5")
 PROJECT_DIR = Path(BASE_DIR).parent
 RUNTIME_DATABASE_URL_PATH = PROJECT_DIR / ".runtime" / "DATABASE_URL.txt"
 RUNTIME_AUTH_SECRET_PATH = PROJECT_DIR / ".runtime" / "AUTH_SECRET.txt"
-UPLOADS_DIR = Path(BASE_DIR) / "uploads"
+UPLOADS_DIR = Path(os.getenv("UPLOADS_DIR",str(Path(BASE_DIR) / "uploads"))).resolve()
+BACKUP_DIR = Path(os.getenv("BACKUP_DIR",str(PROJECT_DIR / ".runtime" / "backups"))).resolve()
 AVATAR_UPLOADS_DIR = UPLOADS_DIR / "avatars"
 PROOF_UPLOADS_DIR = UPLOADS_DIR / "proofs"
 PREDICTION_UPLOADS_DIR = UPLOADS_DIR / "predictions"
@@ -243,6 +296,10 @@ classes = [
     "battery", "biological", "cardboard", "clothes",
     "glass", "metal", "paper", "plastic", "shoes", "trash"
 ]
+registered_models = model_registry.Registry(
+    os.getenv('MODEL_ARTIFACT_DIR',str(Path(BASE_DIR)/'model')),
+    load_waste_model, classes, business_connection, lambda: get_database_url(),
+)
 
 def cleanup_ai_jobs():
     cutoff = time.time() - AI_JOB_TTL_SECONDS
@@ -251,16 +308,18 @@ def cleanup_ai_jobs():
         ai_jobs.pop(job_id, None)
 
 def predict_image_bytes(image_bytes):
-    if model is None:
-        return {"error": "Model not loaded"}
-
     try:
+        registered=registered_models.resolve()
+        active_model,version=registered if registered else (model,None)
+        if active_model is None:
+            return {"error":"Model not loaded"}
+        started=time.perf_counter()
         img = Image.open(io.BytesIO(image_bytes)).convert("RGB")
         img = img.resize((224, 224))
         img = np.array(img) / 255.0
         img = np.expand_dims(img, axis=0)
 
-        prediction = np.asarray(model.predict(img), dtype=float)
+        prediction = np.asarray(active_model.predict(img), dtype=float)
         scores = prediction.reshape(-1)
         if scores.size != len(classes):
             raise ValueError("Prediction failed: model output class count mismatch")
@@ -272,47 +331,92 @@ def predict_image_bytes(image_bytes):
         index = int(np.argmax(scores))
         confidence = float(np.max(scores))
 
-        return {
+        result = {
             "class": classes[index],
             "confidence": round(confidence, 4)
         }
+        if version:
+            result['modelVersion']=version['versionId']
+            result['inferenceId']=registered_models.log_inference(version,request_actor.get(),image_bytes,result,(time.perf_counter()-started)*1000)
+        return result
 
     except Exception as e:
         return {"error": f"Image processing failed: {str(e)}"}
 
-async def ai_queue_worker():
+async def ai_queue_worker(worker_queue=None):
+    worker_queue = worker_queue if worker_queue is not None else ai_queue
     while True:
-        job_id = await ai_queue.get()
+        job_id = await worker_queue.get()
         job = ai_jobs.get(job_id)
         if not job:
-            ai_queue.task_done()
+            worker_queue.task_done()
             continue
         job["status"] = "processing"
         job["updated_at"] = time.time()
         try:
-            result = await asyncio.to_thread(predict_image_bytes, job["image_bytes"])
+            actor_marker=request_actor.set(job.get('user_id'))
+            try:
+                result = await asyncio.to_thread(predict_image_bytes, job["image_bytes"])
+            finally:
+                request_actor.reset(actor_marker)
             if result.get("error"):
                 job.update({"status": "failed", "error": result["error"]})
             else:
                 job.update({"status": "done", "class": result["class"], "confidence": result["confidence"]})
+                for field in ('modelVersion','inferenceId'):
+                    if field in result: job[field]=result[field]
         except Exception as e:
             job.update({"status": "failed", "error": f"Image processing failed: {str(e)}"})
         finally:
             job.pop("image_bytes", None)
             job["updated_at"] = time.time()
-            ai_queue.task_done()
+            worker_queue.task_done()
 
 def ensure_ai_workers():
     global ai_worker_tasks
-    running = [task for task in ai_worker_tasks if not task.done()]
+    loop = asyncio.get_running_loop()
+    running = [task for task in ai_worker_tasks if not task.done() and task.get_loop() is loop]
     ai_worker_tasks = running
     missing = max(0, AI_QUEUE_WORKERS - len(running))
     for _ in range(missing):
-        ai_worker_tasks.append(asyncio.create_task(ai_queue_worker()))
+        ai_worker_tasks.append(asyncio.create_task(ai_queue_worker(ai_queue)))
 
 @app.on_event("startup")
 async def start_ai_workers():
     ensure_ai_workers()
+    if os.getenv("EXPO_PUSH_ENABLED","false").lower()=="true":
+        app.state.push_worker=asyncio.create_task(push_outbox_worker())
+    if float(os.getenv("BACKUP_INTERVAL_HOURS","0"))>0:
+        app.state.backup_worker=asyncio.create_task(periodic_backup_worker())
+
+async def periodic_backup_worker():
+    interval=max(3600,float(os.getenv("BACKUP_INTERVAL_HOURS","0"))*3600)
+    while True:
+        try:
+            await asyncio.to_thread(backup_service.create_backup,require_database_url(),UPLOADS_DIR,BACKUP_DIR)
+            app.state.last_backup_error=''
+        except Exception as error:
+            app.state.last_backup_error=str(error) if isinstance(error,backup_service.BackupError) else 'BACKUP_FAILED'
+        await asyncio.sleep(interval)
+
+async def push_outbox_worker():
+    while True:
+        try:
+            delivered=await asyncio.to_thread(push_delivery.deliver_one,require_database_url())
+        except Exception:
+            delivered=False
+        await asyncio.sleep(0.2 if delivered else 15)
+
+@app.on_event("shutdown")
+async def stop_daily_workers():
+    for name in ("push_worker","backup_worker"):
+        task=getattr(app.state,name,None)
+        if task:
+            task.cancel()
+            try:
+                await task
+            except asyncio.CancelledError:
+                pass
 
 
 # ---------------- DEFAULT ROUTE ----------------
@@ -523,7 +627,7 @@ left join faculties f on f.code = u.faculty_code
 
 def get_user_account(user_id):
     database_url = require_database_url()
-    with psycopg.connect(database_url) as connection:
+    with business_connection(database_url) as connection:
         with connection.cursor() as cursor:
             cursor.execute(USER_SELECT + " where u.id = %s", (user_id,))
             row = cursor.fetchone()
@@ -548,7 +652,7 @@ def register_user_account(payload):
 
     status = "pending" if role == "volunteer" else "active"
     database_url = require_database_url()
-    with psycopg.connect(database_url) as connection:
+    with business_connection(database_url) as connection:
         with connection.cursor() as cursor:
             cursor.execute("select 1 from users where lower(email) = lower(%s)", (email,))
             if cursor.fetchone():
@@ -579,7 +683,7 @@ def register_user_account(payload):
 
 def login_user_account(email, password):
     database_url = require_database_url()
-    with psycopg.connect(database_url) as connection:
+    with business_connection(database_url) as connection:
         with connection.cursor() as cursor:
             cursor.execute(
                 """
@@ -602,9 +706,9 @@ def login_user_account(email, password):
 def change_user_password(user_id, current_password, new_password):
     validate_password(new_password)
     database_url = require_database_url()
-    with psycopg.connect(database_url) as connection:
+    with business_connection(database_url) as connection:
         with connection.cursor() as cursor:
-            cursor.execute("select password_hash from users where id = %s", (user_id,))
+            cursor.execute("select password_hash from users where id = %s for update", (user_id,))
             row = cursor.fetchone()
             if not row:
                 raise AuthError(404, "Không tìm thấy tài khoản")
@@ -622,7 +726,7 @@ def update_user_account_status(user_id, status):
     if cleaned not in {"active", "locked", "pending", "rejected"}:
         raise AuthError(400, "Trạng thái tài khoản không hợp lệ")
     database_url = require_database_url()
-    with psycopg.connect(database_url) as connection:
+    with business_connection(database_url) as connection:
         with connection.cursor() as cursor:
             cursor.execute(
                 """
@@ -640,7 +744,7 @@ def update_user_account_status(user_id, status):
 
 def list_active_faculties():
     database_url = require_database_url()
-    with psycopg.connect(database_url) as connection:
+    with business_connection(database_url) as connection:
         with connection.cursor() as cursor:
             cursor.execute(
                 """
@@ -661,7 +765,7 @@ def update_user_profile(user_id, payload):
     faculty_code = str(payload.get("facultyCode") or "").strip().lower()
     phone_number = normalize_phone_number(payload.get("phoneNumber"))
     database_url = require_database_url()
-    with psycopg.connect(database_url) as connection:
+    with business_connection(database_url) as connection:
         with connection.cursor() as cursor:
             cursor.execute("select name from faculties where code = %s and status = 'active'", (faculty_code,))
             faculty = cursor.fetchone()
@@ -706,6 +810,8 @@ def current_user_from_authorization(authorization):
         raise HTTPException(status_code=error.status_code, detail=error.detail)
     if str(user.get("status") or "").strip().lower() != "active":
         raise HTTPException(status_code=403, detail="Tài khoản không hoạt động")
+    transaction_security.require_session(require_database_url(), payload)
+    request_actor.set(user["id"])
     return user
 
 def require_admin_user(authorization):
@@ -722,6 +828,23 @@ def require_role_user(authorization, allowed_roles):
         raise HTTPException(status_code=403, detail="PROFILE_INCOMPLETE")
     return user
 
+app.include_router(campus_operations.build_router(
+    require_admin_user, require_role_user, business_connection, require_database_url,
+))
+app.include_router(daily_tools.build_router(
+    require_admin_user, require_role_user, business_connection, require_database_url,
+    lambda authorization: verify_auth_token(authorization.split(" ",1)[1]).get("sid"),
+))
+app.include_router(backup_service.build_router(
+    require_admin_user, require_database_url, UPLOADS_DIR, BACKUP_DIR,
+    lambda: getattr(app.state,'last_backup_error',''),
+))
+app.include_router(engagement.build_router(
+    require_admin_user, require_role_user, business_connection, require_database_url,
+))
+app.include_router(registered_models.router(require_admin_user))
+
+
 @app.post("/api/auth/register", status_code=201)
 def auth_register(request: RegisterRequest):
     try:
@@ -731,7 +854,7 @@ def auth_register(request: RegisterRequest):
     response = {"user": user}
     if user["status"] == "active":
         response.update({
-            "token": create_auth_token({"sub": user["id"], "role": user["role"]}),
+            "token": issue_user_token(user, request.password),
             "tokenType": "Bearer",
         })
     return response
@@ -742,7 +865,7 @@ def auth_login(request: LoginRequest):
         user = login_user_account(request.email, request.password)
     except AuthError as error:
         raise HTTPException(status_code=error.status_code, detail=error.detail)
-    token = create_auth_token({"sub": user["id"], "role": user["role"]})
+    token = issue_user_token(user, request.password)
     return {"user": user, "token": token, "tokenType": "Bearer"}
 
 @app.get("/api/auth/me")
@@ -770,7 +893,30 @@ def auth_change_password(request: ChangePasswordRequest, authorization: str | No
         raise HTTPException(status_code=error.status_code, detail=error.detail)
 
 @app.post("/api/auth/logout")
-def auth_logout():
+def auth_logout(authorization: str | None = Header(default=None)):
+    current_user_from_authorization(authorization)
+    payload = verify_auth_token(authorization.split(" ", 1)[1])
+    transaction_security.revoke_session(require_database_url(), payload)
+    return {"ok": True}
+
+
+@app.post("/api/auth/forgot-password", status_code=202)
+def auth_forgot_password(request: RecoveryRequest):
+    if len(request.email) > 254 or "@" not in request.email:
+        raise HTTPException(400, "INVALID_EMAIL")
+    transaction_security.request_recovery(require_database_url(), request.email)
+    return {"message": "Nếu tài khoản hợp lệ, mã khôi phục đã được gửi qua email."}
+
+
+@app.post("/api/auth/reset-password")
+def auth_reset_password(request: ResetPasswordRequest):
+    try:
+        validate_password(request.newPassword)
+    except AuthError as error:
+        raise_auth_error(error)
+    transaction_security.redeem_recovery(
+        require_database_url(), request.email, request.code, request.newPassword, hash_password,
+    )
     return {"ok": True}
 
 @app.patch("/api/users/{user_id}/status")
@@ -783,6 +929,11 @@ def users_update_status(user_id: str, request: UserStatusRequest, authorization:
 
 
 CAMEL_ALIASES = {
+    "points_enabled": "pointsEnabled",
+    "points_per_unit_snapshot": "pointsPerUnitSnapshot",
+    "risk_reasons": "riskReasons",
+    "risk_reviewed_by": "riskReviewedBy",
+    "risk_review_note": "riskReviewNote",
     "avatar_key": "avatarKey",
     "avatar_url": "avatarUrl",
     "student_code": "studentCode",
@@ -866,7 +1017,7 @@ ADMIN_RESOURCES = {
     },
     "waste-types": {
         "table": "waste_types",
-        "columns": ["id", "name", "unit", "point_per_unit", "recycle_method", "status", "created_at", "updated_at"],
+        "columns": ["id", "name", "unit", "point_per_unit", "points_enabled", "recycle_method", "status", "created_at", "updated_at"],
         "writable": ["id", "name", "unit", "point_per_unit", "recycle_method", "status"],
         "order": "name asc",
     },
@@ -926,7 +1077,7 @@ ADMIN_RESOURCES = {
     },
     "recycling-submissions": {
         "table": "recycling_submissions",
-        "columns": ["id", "user_id", "bin_id", "waste_type_id", "prediction_id", "corrected_class", "corrected_waste_type_id", "quantity", "unit", "qr_token", "qr_signature", "status", "created_at", "expired_at", "verified_by", "verified_at", "actual_quantity", "volunteer_note"],
+        "columns": ["id", "user_id", "bin_id", "waste_type_id", "prediction_id", "corrected_class", "corrected_waste_type_id", "points_per_unit_snapshot", "risk_reasons", "risk_reviewed_by", "risk_review_note", "quantity", "unit", "qr_token", "qr_signature", "status", "created_at", "expired_at", "verified_by", "verified_at", "actual_quantity", "volunteer_note"],
         "writable": ["id", "user_id", "bin_id", "waste_type_id", "prediction_id", "corrected_class", "corrected_waste_type_id", "quantity", "unit", "qr_token", "qr_signature", "status", "expired_at", "verified_by", "verified_at", "actual_quantity", "volunteer_note"],
         "order": "created_at desc",
     },
@@ -982,7 +1133,10 @@ def payload_value(payload, column):
     return payload.get(column)
 
 def admin_row_to_json(columns, row):
-    return {to_camel_field(column): json_value(value) for column, value in zip(columns, row)}
+    result = {to_camel_field(column): json_value(value) for column, value in zip(columns, row)}
+    if result.get("pointsEnabled") is False:
+        result["pointPerUnit"] = 0
+    return result
 
 def select_admin_columns(config):
     return ", ".join(quote_identifier(column) for column in config["columns"])
@@ -993,14 +1147,14 @@ def list_rows_from_config(config, where_sql="", params=()):
     if where_sql:
         query += f" where {where_sql}"
     query += f" order by {config['order']}"
-    with psycopg.connect(database_url) as connection:
+    with business_connection(database_url) as connection:
         with connection.cursor() as cursor:
             cursor.execute(query, params)
             return [admin_row_to_json(config["columns"], row) for row in cursor.fetchall()]
 
 def reconcile_confirmed_recycling_submissions():
     database_url = require_database_url()
-    with psycopg.connect(database_url) as connection:
+    with business_connection(database_url) as connection:
         with connection.cursor() as cursor:
             cursor.execute(
                 """
@@ -1039,7 +1193,7 @@ def attach_reward_batch_items(rows):
     batch_ids = [row["id"] for row in rows]
     placeholders = ", ".join(["%s"] * len(batch_ids))
     database_url = require_database_url()
-    with psycopg.connect(database_url) as connection:
+    with business_connection(database_url) as connection:
         with connection.cursor() as cursor:
             cursor.execute(
                 f"select {', '.join(REWARD_BATCH_ITEM_COLUMNS)} "
@@ -1123,7 +1277,7 @@ def save_admin_resource(resource, payload):
     """
 
     database_url = require_database_url()
-    with psycopg.connect(database_url) as connection:
+    with business_connection(database_url) as connection:
         with connection.cursor() as cursor:
             cursor.execute(query, values)
             row = cursor.fetchone()
@@ -1152,7 +1306,7 @@ def validate_admin_resource_write(resource, payload):
 def delete_admin_resource(resource, item_id):
     config = admin_resource_config(resource)
     database_url = require_database_url()
-    with psycopg.connect(database_url) as connection:
+    with business_connection(database_url) as connection:
         with connection.cursor() as cursor:
             if resource == "reward-categories":
                 cursor.execute("select count(*) from rewards where category_id = %s", (item_id,))
@@ -1228,7 +1382,7 @@ def build_student_contribution_report(date_from=None, date_to=None):
         (%s::date is null or {field} >= %s::date)
         and (%s::date is null or {field} < (%s::date + interval '1 day'))
     """
-    with psycopg.connect(database_url) as connection:
+    with business_connection(database_url) as connection:
         with connection.cursor() as cursor:
             cursor.execute(
                 """
@@ -1406,106 +1560,15 @@ def admin_student_contribution_export(format: str = "csv", dateFrom: str | None 
         headers={"Content-Disposition": f'attachment; filename="{filename}.csv"'},
     )
 
-BIN_COLLECTION_COLUMNS = ["id", "bin_id", "collected_by", "collected_at", "note"]
-
-def json_number(value):
-    if value is None:
-        return 0
-    numeric = float(value)
-    return int(numeric) if numeric.is_integer() else numeric
-
 def get_admin_bin_contents(bin_id):
-    database_url = require_database_url()
-    with psycopg.connect(database_url) as connection:
-        with connection.cursor() as cursor:
-            cursor.execute("select id from bins where id = %s", (bin_id,))
-            if not cursor.fetchone():
-                raise HTTPException(status_code=404, detail="Không tìm thấy thùng rác")
+    with business_connection(require_database_url()) as connection:
+        return campus_operations.bin_contents(connection, bin_id)
 
-            cursor.execute(
-                "select max(collected_at) from bin_collections where bin_id = %s",
-                (bin_id,),
-            )
-            last_collected_at = cursor.fetchone()[0]
-
-            cursor.execute(
-                """
-                select s.waste_type_id,
-                       coalesce(w.name, s.waste_type_id, 'Không rõ') as waste_type_name,
-                       coalesce(sum(coalesce(s.actual_quantity, s.quantity)), 0) as quantity,
-                       coalesce(nullif(s.unit, ''), w.unit, 'item') as unit
-                from recycling_submissions s
-                left join waste_types w on w.id = s.waste_type_id
-                where s.bin_id = %s
-                  and upper(s.status) = 'POINT_CONFIRMED'
-                  and (
-                    %s is null
-                    or coalesce(s.verified_at, s.created_at) > %s
-                  )
-                group by s.waste_type_id, w.name, s.unit, w.unit
-                order by waste_type_name asc
-                """,
-                (bin_id, last_collected_at, last_collected_at),
-            )
-            item_rows = cursor.fetchall()
-
-            cursor.execute(
-                f"""
-                select {", ".join(quote_identifier(column) for column in BIN_COLLECTION_COLUMNS)}
-                from bin_collections
-                where bin_id = %s
-                order by collected_at desc
-                """,
-                (bin_id,),
-            )
-            collection_rows = cursor.fetchall()
-
-    items = [
-        {
-            "wasteTypeId": row[0],
-            "wasteTypeName": row[1],
-            "quantity": json_number(row[2]),
-            "unit": row[3] or "item",
-        }
-        for row in item_rows
-    ]
-    return {
-        "binId": bin_id,
-        "lastCollectedAt": last_collected_at.isoformat() if last_collected_at else None,
-        "totalQuantity": json_number(sum(float(item["quantity"]) for item in items)),
-        "items": items,
-        "collections": [admin_row_to_json(BIN_COLLECTION_COLUMNS, row) for row in collection_rows],
-    }
 
 def collect_admin_bin(actor_id, bin_id, payload):
-    note = str((payload or {}).get("note") or "").strip()
-    database_url = require_database_url()
-    with psycopg.connect(database_url) as connection:
-        with connection.cursor() as cursor:
-            cursor.execute("select id from bins where id = %s for update", (bin_id,))
-            if not cursor.fetchone():
-                raise HTTPException(status_code=404, detail="Không tìm thấy thùng rác")
-            cursor.execute(
-                """
-                insert into bin_collections (bin_id, collected_by, note)
-                values (%s, %s, %s)
-                returning id, bin_id, collected_by, collected_at, note
-                """,
-                (bin_id, actor_id, note),
-            )
-            row = cursor.fetchone()
-            cursor.execute(
-                """
-                update bins
-                set capacity = 0,
-                    status = case when status = 'full' then 'active' else status end,
-                    updated_at = now()
-                where id = %s
-                """,
-                (bin_id,),
-            )
-        connection.commit()
-    return admin_row_to_json(BIN_COLLECTION_COLUMNS, row)
+    with business_connection(require_database_url()) as connection:
+        return campus_operations.collect_bin(connection, actor_id, bin_id, str((payload or {}).get("note") or "").strip())
+
 
 @app.get("/api/admin/bins/{bin_id}/contents")
 def admin_bin_contents(bin_id: str, authorization: str | None = Header(default=None)):
@@ -1516,6 +1579,96 @@ def admin_bin_contents(bin_id: str, authorization: str | None = Header(default=N
 def admin_collect_bin(bin_id: str, payload: dict, authorization: str | None = Header(default=None)):
     user = require_admin_user(authorization)
     return {"data": collect_admin_bin(user["id"], bin_id, payload)}
+
+@app.get("/api/admin/integrity/point-rates")
+def admin_point_rates(authorization: str | None = Header(default=None)):
+    require_admin_user(authorization)
+    with business_connection(require_database_url()) as connection:
+        rows = connection.execute(
+            "select id, name, unit, point_per_unit, points_enabled, ai_training_class_for_waste(id, name) "
+            "from waste_types order by name"
+        ).fetchall()
+        legacy = connection.execute(
+            "select r.id, r.label, r.class_keys, r.points, r.enabled, w.id from point_rules r "
+            "join waste_types w on legacy_rule_matches_waste(w.id, w.name, r.class_keys) order by r.id"
+        ).fetchall()
+    return {"data": [
+        {"id": row[0], "label": row[1], "unit": row[2], "points": row[3], "enabled": row[4],
+         "classKeys": [row[0], row[5]] if row[5] != "trash" or row[0] == "trash" else
+                      [row[0], *dict.fromkeys(key for rule in legacy if rule[5] == row[0] for key in rule[2])],
+         "binGroup": prediction_bin_group(row[5]),
+         "legacyRules": [{"id": rule[0], "points": rule[3], "enabled": rule[4]}
+                         for rule in legacy if rule[5] == row[0]]}
+        for row in rows
+    ]}
+
+
+@app.post("/api/admin/integrity/point-rates")
+def admin_save_point_rates(payload: dict, authorization: str | None = Header(default=None)):
+    require_admin_user(authorization)
+    rates = payload.get("rates")
+    if not isinstance(rates, list) or not rates or len(rates) > 500:
+        raise HTTPException(400, "INVALID_POINT_RATES")
+    seen = set()
+    for rate in rates:
+        if not isinstance(rate, dict) or not isinstance(rate.get("id"), str):
+            raise HTTPException(400, "INVALID_POINT_RATES")
+        if rate["id"] in seen or type(rate.get("points")) is not int or not 0 <= rate["points"] <= 1_000_000:
+            raise HTTPException(400, "INVALID_POINT_RATES")
+        if type(rate.get("enabled")) is not bool:
+            raise HTTPException(400, "INVALID_POINT_RATES")
+        seen.add(rate["id"])
+    with business_connection(require_database_url()) as connection:
+        for rate in sorted(rates, key=lambda item: item["id"]):
+            row = connection.execute(
+                "update waste_types set point_per_unit = %s, points_enabled = %s, updated_at = now() "
+                "where id = %s returning id", (rate["points"], rate["enabled"], rate["id"]),
+            ).fetchone()
+            if not row:
+                raise HTTPException(404, "INVALID_WASTE_TYPE")
+    return admin_point_rates(authorization)
+
+
+@app.get("/api/admin/integrity/risk-settings")
+def admin_risk_settings(authorization: str | None = Header(default=None)):
+    require_admin_user(authorization)
+    with business_connection(require_database_url()) as connection:
+        row = connection.execute(
+            "select duplicate_image_enabled, max_item_quantity, max_kg_quantity, max_g_quantity, "
+            "max_submissions_per_hour from risk_settings where id = 'default'"
+        ).fetchone()
+    keys = ["duplicateImageEnabled", "maxItemQuantity", "maxKgQuantity", "maxGQuantity", "maxSubmissionsPerHour"]
+    return {"data": dict(zip(keys, [json_value(value) for value in row]))}
+
+
+@app.post("/api/admin/integrity/risk-settings")
+def admin_save_risk_settings(payload: RiskSettingsRequest, authorization: str | None = Header(default=None)):
+    require_admin_user(authorization)
+    numbers = [payload.maxItemQuantity, payload.maxKgQuantity, payload.maxGQuantity, payload.maxSubmissionsPerHour]
+    if any(not Decimal(str(value)).is_finite() or value < 0 or value > 1_000_000 for value in numbers):
+        raise HTTPException(400, "INVALID_RISK_SETTINGS")
+    with business_connection(require_database_url()) as connection:
+        connection.execute(
+            "update risk_settings set duplicate_image_enabled = %s, max_item_quantity = %s, "
+            "max_kg_quantity = %s, max_g_quantity = %s, max_submissions_per_hour = %s, updated_at = now() where id = 'default'",
+            (payload.duplicateImageEnabled, *numbers),
+        )
+    return admin_risk_settings(authorization)
+
+
+@app.get("/api/admin/integrity/audit")
+def admin_audit(resource: str = "", beforeId: int | None = None, authorization: str | None = Header(default=None)):
+    require_admin_user(authorization)
+    with business_connection(require_database_url()) as connection:
+        rows = connection.execute(
+            "select id, actor_id, action, resource, resource_id, reason, before_data, after_data, created_at "
+            "from audit_logs where (%s = '' or resource = %s) and (%s::bigint is null or id < %s) "
+            "order by id desc limit 100", (resource, resource, beforeId, beforeId),
+        ).fetchall()
+    keys = ["id", "actorId", "action", "resource", "resourceId", "reason", "beforeData", "afterData", "createdAt"]
+    return {"data": [dict(zip(keys, [json_value(value) for value in row])) for row in rows],
+            "nextBeforeId": rows[-1][0] if len(rows) == 100 else None}
+
 
 @app.get("/api/admin/{resource}")
 def admin_list_resource(resource: str, authorization: str | None = Header(default=None)):
@@ -1531,12 +1684,24 @@ def admin_adjust_points(payload: dict, authorization: str | None = Header(defaul
 def admin_save_resource(resource: str, payload: dict, authorization: str | None = Header(default=None)):
     require_admin_user(authorization)
     validate_admin_resource_write(resource, payload)
-    return {"data": save_admin_resource(resource, payload)}
+    try:
+        return {"data": save_admin_resource(resource, payload)}
+    except psycopg.Error as error:
+        if "MISSION_HAS_PROGRESS" in str(error):
+            raise HTTPException(409,"MISSION_HAS_PROGRESS") from error
+        raise
 
 @app.delete("/api/admin/{resource}/{item_id}")
 def admin_delete_resource(resource: str, item_id: str, authorization: str | None = Header(default=None)):
     require_admin_user(authorization)
-    return delete_admin_resource(resource, item_id)
+    try:
+        return delete_admin_resource(resource, item_id)
+    except psycopg.Error as error:
+        if "MISSION_HAS_PROGRESS" in str(error):
+            raise HTTPException(409,"MISSION_HAS_PROGRESS") from error
+        if isinstance(error,psycopg.errors.ForeignKeyViolation):
+            raise HTTPException(409,"Dữ liệu đã có lịch sử sử dụng. Hãy chuyển sang tạm ngừng.") from error
+        raise
 
 def mission_with_progress(mission, progress):
     if not progress:
@@ -1555,7 +1720,7 @@ def mission_with_progress(mission, progress):
 def list_mobile_leaderboard_users():
     columns = ["id", "name", "group", "points", "avatar_key", "avatar_url"]
     database_url = require_database_url()
-    with psycopg.connect(database_url) as connection:
+    with business_connection(database_url) as connection:
         with connection.cursor() as cursor:
             cursor.execute(
                 """
@@ -1596,8 +1761,9 @@ def load_mobile_initial_data(user):
         predictions = []
         submissions = list_rows_from_config(
             ADMIN_RESOURCES["recycling-submissions"],
-            "status = 'CREATED' or verified_by = %s",
-            (user_id,),
+            "verified_by = %s or (status = 'CREATED' and bin_id in "
+            "(select bin_id from duty_shifts where volunteer_id=%s and status in ('scheduled','checked_in') and ends_at>now()))",
+            (user_id,user_id),
         )
         point_transactions = []
         feedbacks = []
@@ -1637,7 +1803,7 @@ def load_mobile_initial_data(user):
 
 def update_mobile_user_avatar(user_id, avatar_key):
     database_url = require_database_url()
-    with psycopg.connect(database_url) as connection:
+    with business_connection(database_url) as connection:
         with connection.cursor() as cursor:
             cursor.execute("select key, image_url from avatar_presets where key = %s", (avatar_key,))
             avatar = cursor.fetchone()
@@ -1684,7 +1850,7 @@ def save_mobile_prediction(user, payload):
         source = "upload"
     bin_group = str(payload.get("binGroup") or payload.get("bin_group") or prediction_bin_group(class_name)).strip()
     database_url = require_database_url()
-    with psycopg.connect(database_url) as connection:
+    with business_connection(database_url) as connection:
         with connection.cursor() as cursor:
             cursor.execute(
                 """
@@ -1715,7 +1881,17 @@ def save_mobile_feedback(user, payload):
     if not message:
         raise HTTPException(status_code=400, detail="Thiếu nội dung phản hồi")
     database_url = require_database_url()
-    with psycopg.connect(database_url) as connection:
+    with business_connection(database_url) as connection:
+        key, digest, existing = daily_tools.client_request(connection, user["id"], payload, "feedback", {
+            "category": category, "message": message, "binId": payload.get("stationId") or payload.get("binId"),
+        })
+        if existing:
+            with connection.cursor() as cursor:
+                cursor.execute("select " + select_admin_columns(ADMIN_RESOURCES["feedback"]) + " from feedback where id=%s", (existing,))
+                row = cursor.fetchone()
+            if not row:
+                raise HTTPException(409, "CLIENT_RESOURCE_REMOVED")
+            return admin_row_to_json(ADMIN_RESOURCES["feedback"]["columns"], row)
         with connection.cursor() as cursor:
             cursor.execute(
                 """
@@ -1730,6 +1906,7 @@ def save_mobile_feedback(user, payload):
                 "select apply_mission_event(%s, 'feedback_created', %s, null, 1)",
                 (user["id"], row[0]),
             )
+        daily_tools.remember_request(connection,user["id"],"feedback",key,digest,row[0])
         connection.commit()
     return admin_row_to_json(ADMIN_RESOURCES["feedback"]["columns"], row)
 
@@ -1738,7 +1915,7 @@ def correct_prediction(prediction_id, admin_id, payload):
     if not corrected_class or not re.fullmatch(r"[A-Za-z0-9_-]+", corrected_class):
         raise HTTPException(status_code=400, detail="Nhãn AI không hợp lệ")
     database_url = require_database_url()
-    with psycopg.connect(database_url) as connection:
+    with business_connection(database_url) as connection:
         with connection.cursor() as cursor:
             cursor.execute("select id, image_url, class, user_id, bin_id from predictions where id=%s", (prediction_id,))
             prediction = cursor.fetchone()
@@ -1768,7 +1945,7 @@ def update_feedback_status(feedback_id, payload, admin_id):
         raise HTTPException(status_code=400, detail="Trạng thái phản hồi không hợp lệ")
     note = str(payload.get("adminNote") or payload.get("admin_note") or "").strip()
     database_url = require_database_url()
-    with psycopg.connect(database_url) as connection:
+    with business_connection(database_url) as connection:
         with connection.cursor() as cursor:
             cursor.execute("update feedback set status=%s, admin_note=%s, resolved_at=case when %s='resolved' then now() else resolved_at end where id=%s returning id, user_id, user_name, category, message, status, priority, bin_id, admin_note, resolved_at, timestamp, created_at", (status, note, status, feedback_id))
             row = cursor.fetchone()
@@ -1794,7 +1971,7 @@ def advance_mobile_mission(user_id, mission_id):
 
 def request_mobile_reward(user_id, reward_id):
     database_url = require_database_url()
-    with psycopg.connect(database_url) as connection:
+    with business_connection(database_url) as connection:
         with connection.cursor() as cursor:
             cursor.execute("select title, cost_points, stock from rewards where id = %s and status = 'active'", (reward_id,))
             reward = cursor.fetchone()
@@ -1824,6 +2001,9 @@ def request_mobile_reward(user_id, reward_id):
 def mobile_initial_data(authorization: str | None = Header(default=None)):
     user = require_role_user(authorization, {"student", "volunteer", "admin"})
     data = load_mobile_initial_data(user)
+    if user["role"] == "volunteer":
+        with business_connection(require_database_url()) as connection:
+            data.update(campus_operations.volunteer_data(connection, user["id"]))
     return {**data, "currentUser": user}
 
 @app.patch("/api/mobile/users/me/avatar")
@@ -1887,6 +2067,7 @@ POSTGRES_BUSINESS_ERROR_STATUS = {
     "WASTE_TYPE_NOT_FOUND": 404,
     "INVALID_STUDENT": 400,
     "INVALID_VOLUNTEER": 400,
+    "VOLUNTEER_DUTY_REQUIRED": 403,
     "INVALID_QUANTITY": 400,
     "INVALID_STATION": 400,
     "INVALID_WASTE_TYPE": 400,
@@ -1908,6 +2089,8 @@ POSTGRES_BUSINESS_ERROR_STATUS = {
     "INVALID_REDEMPTION_STATUS": 400,
     "INVALID_MANUAL_POINT_ACTOR": 403,
     "INVALID_MANUAL_POINT": 400,
+    "RISK_REVIEW_REQUIRED": 409,
+    "REVIEW_REASON_REQUIRED": 400,
     "USER_NOT_FOUND": 404,
     "POINT_BALANCE_WOULD_BE_NEGATIVE": 400,
 }
@@ -1920,7 +2103,7 @@ def call_postgres_json_function(function_name, args):
     database_url = require_database_url()
     placeholders = ", ".join(["%s"] * len(args))
     try:
-        with psycopg.connect(database_url) as connection:
+        with business_connection(database_url) as connection:
             with connection.cursor() as cursor:
                 cursor.execute(f"select {function_name}({placeholders})", args)
                 row = cursor.fetchone()
@@ -1956,6 +2139,41 @@ def create_recycling_submission_account(user_id, payload):
     proof_image_url = qr_payload_value(payload, "proofImageUrl", "proof_image_url", default="")
     if not str(proof_image_url or "").strip():
         raise HTTPException(status_code=400, detail="PROOF_IMAGE_REQUIRED")
+    proof_hash = ""
+    image_path = unquote(urlparse(str(proof_image_url)).path)
+    if image_path.startswith("/uploads/"):
+        source = (UPLOADS_DIR / image_path.removeprefix("/uploads/")).resolve()
+        if source.is_relative_to(UPLOADS_DIR.resolve()) and source.is_file():
+            proof_hash = hashlib.sha256(source.read_bytes()).hexdigest()
+    arguments = [
+        user_id, qr_payload_value(payload,"binId","bin_id"),
+        qr_payload_value(payload,"wasteTypeId","waste_type_id"), quantity,
+        proof_image_url, proof_hash, qr_payload_value(payload,"predictionId","prediction_id",default=""),
+    ]
+    if payload.get("clientOwnerId", user_id) != user_id:
+        raise HTTPException(409,"CLIENT_ACCOUNT_CHANGED")
+    if payload.get("clientRequestId") is not None:
+        try:
+            with business_connection(require_database_url()) as connection:
+                key,digest,existing = daily_tools.client_request(connection,user_id,payload,"submission",{
+                    "binId":arguments[1],"wasteTypeId":arguments[2],"quantity":str(quantity.normalize()),
+                    "proof":proof_hash or proof_image_url,"predictionId":arguments[6],
+                })
+                if existing:
+                    with connection.cursor() as cursor:
+                        cursor.execute("select " + select_admin_columns(ADMIN_RESOURCES["recycling-submissions"]) + " from recycling_submissions where id=%s",(existing,))
+                        row=cursor.fetchone()
+                    if not row:
+                        raise HTTPException(409,"CLIENT_RESOURCE_REMOVED")
+                    return admin_row_to_json(ADMIN_RESOURCES["recycling-submissions"]["columns"],row)
+                result=daily_tools.one(connection,"select create_recycling_submission(%s,%s,%s,%s,%s,%s,%s) as result",arguments)["result"]
+                daily_tools.remember_request(connection,user_id,"submission",key,digest,result["id"])
+                return result
+        except psycopg.Error as error:
+            code=postgres_business_error_code(error)
+            if code in POSTGRES_BUSINESS_ERROR_STATUS:
+                raise HTTPException(POSTGRES_BUSINESS_ERROR_STATUS[code],code) from error
+            raise
     return call_postgres_json_function(
         "create_recycling_submission",
         [
@@ -1964,7 +2182,7 @@ def create_recycling_submission_account(user_id, payload):
             qr_payload_value(payload, "wasteTypeId", "waste_type_id"),
             quantity,
             proof_image_url,
-            qr_payload_value(payload, "proofImageHash", "proof_image_hash", default=""),
+            proof_hash,
             qr_payload_value(payload, "predictionId", "prediction_id", default=""),
         ],
     )
@@ -1973,7 +2191,7 @@ def create_reward_redemption_batch_account(user_id, payload):
     items = payload.get("items") or [{"rewardId": payload.get("rewardId"), "quantity": payload.get("quantity", 1)}]
     database_url = require_database_url()
     try:
-        with psycopg.connect(database_url) as connection:
+        with business_connection(database_url) as connection:
             with connection.cursor() as cursor:
                 cursor.execute("select create_reward_redemption_batch(%s, %s::jsonb, %s)", [user_id, json.dumps(items), 15])
                 row = cursor.fetchone()
@@ -2001,7 +2219,7 @@ def finalize_reward_redemption_batch_account(actor_id, batch_id, payload):
 def cancel_reward_redemption_batch_account(student_id, batch_id, payload):
     database_url = require_database_url()
     try:
-        with psycopg.connect(database_url) as connection:
+        with business_connection(database_url) as connection:
             with connection.cursor() as cursor:
                 cursor.execute(
                     """
@@ -2057,7 +2275,7 @@ def scan_recycling_submission_account(volunteer_id, payload):
 
 def archive_ai_correction_for_submission(submission_id, actor_id):
     database_url = require_database_url()
-    with psycopg.connect(database_url) as connection:
+    with business_connection(database_url) as connection:
         with connection.cursor() as cursor:
             cursor.execute(
                 """
@@ -2208,7 +2426,7 @@ def to_proof_image(row):
 
 def require_submission_actor(submission_id, actor):
     database_url = require_database_url()
-    with psycopg.connect(database_url) as connection:
+    with business_connection(database_url) as connection:
         with connection.cursor() as cursor:
             cursor.execute(
                 "select status, verified_by from recycling_submissions where id = %s",
@@ -2223,6 +2441,7 @@ def require_submission_actor(submission_id, actor):
         raise HTTPException(status_code=400, detail="INVALID_SUBMISSION_STATUS")
 
 
+@backup_service.coordinate_uploads(get_database_url)
 def save_submission_proof_image(submission_id, file_name, content_type, content, note="", actor=None):
     if not str(content_type or "").startswith("image/"):
         raise HTTPException(status_code=400, detail="File minh chứng phải là ảnh")
@@ -2240,7 +2459,7 @@ def save_submission_proof_image(submission_id, file_name, content_type, content,
     image_hash = hashlib.sha256(content).hexdigest()
 
     database_url = require_database_url()
-    with psycopg.connect(database_url) as connection:
+    with business_connection(database_url) as connection:
         with connection.cursor() as cursor:
             cursor.execute(
                 """
@@ -2255,6 +2474,7 @@ def save_submission_proof_image(submission_id, file_name, content_type, content,
     archive_ai_correction_for_submission(submission_id, actor.get("id") if actor else None)
     return to_proof_image(row)
 
+@backup_service.coordinate_uploads(get_database_url)
 def save_prediction_upload(file_name, content_type, content):
     if not str(content_type or "").startswith("image/"):
         raise HTTPException(status_code=400, detail="File phân loại phải là ảnh")
@@ -2264,7 +2484,7 @@ def save_prediction_upload(file_name, content_type, content):
     PREDICTION_UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
     date_dir = PREDICTION_UPLOADS_DIR / time.strftime("%Y-%m-%d")
     date_dir.mkdir(parents=True, exist_ok=True)
-    storage_name = f"{int(time.time() * 1000)}-{safe_upload_file_name(file_name)}"
+    storage_name = f"{uuid.uuid4().hex}-{safe_upload_file_name(file_name)}"
     storage_path = date_dir / storage_name
     storage_path.write_bytes(content)
     return {
@@ -2295,9 +2515,11 @@ async def mobile_upload_recycling_proof(
     return {"data": save_submission_proof_image(submission_id, file.filename, file.content_type, content, note, user)}
 
 @app.post("/api/uploads/predictions", status_code=201)
-async def upload_prediction_image(file: UploadFile = File(...), authorization: str | None = Header(default=None)):
-    require_role_user(authorization, {"student", "volunteer", "admin"})
-    content = await file.read()
+async def upload_prediction_image(file: UploadFile = File(...), authorization: str | None = Header(default=None), x_client_owner_id: str | None = Header(default=None)):
+    user = require_role_user(authorization, {"student", "volunteer", "admin"})
+    if x_client_owner_id is not None and x_client_owner_id != user["id"]:
+        raise HTTPException(409,"CLIENT_ACCOUNT_CHANGED")
+    content = await read_limited_upload(file)
     return {"data": save_prediction_upload(file.filename, file.content_type, content)}
 
 @app.post("/api/mobile/recycling-submissions/{submission_id}/confirm")
@@ -2346,7 +2568,7 @@ def to_avatar_preset(row):
 
 def list_avatar_presets():
     database_url = require_database_url()
-    with psycopg.connect(database_url) as connection:
+    with business_connection(database_url) as connection:
         with connection.cursor() as cursor:
             cursor.execute(
                 """
@@ -2358,6 +2580,7 @@ def list_avatar_presets():
             return [to_avatar_preset(row) for row in cursor.fetchall()]
 
 
+@backup_service.coordinate_uploads(get_database_url)
 def save_avatar_preset(key, label, file_name, content_type, content):
     preset_key = slugify(key or label, "avatar")
     preset_label = str(label or "").strip()
@@ -2377,7 +2600,7 @@ def save_avatar_preset(key, label, file_name, content_type, content):
     image_url = f"/uploads/avatars/{preset_key}/{storage_name}"
 
     database_url = require_database_url()
-    with psycopg.connect(database_url) as connection:
+    with business_connection(database_url) as connection:
         with connection.cursor() as cursor:
             cursor.execute(
                 """
@@ -2396,6 +2619,7 @@ def save_avatar_preset(key, label, file_name, content_type, content):
     return to_avatar_preset(row)
 
 
+@backup_service.coordinate_uploads(get_database_url)
 def delete_avatar_upload(image_url):
     raw_path = unquote(urlparse(str(image_url or "")).path)
     prefix = "/uploads/avatars/"
@@ -2422,9 +2646,10 @@ def delete_avatar_upload(image_url):
             pass
 
 
+@backup_service.coordinate_uploads(get_database_url)
 def delete_avatar_preset(key):
     database_url = require_database_url()
-    with psycopg.connect(database_url) as connection:
+    with business_connection(database_url) as connection:
         with connection.cursor() as cursor:
             cursor.execute(
                 "delete from avatar_presets where key = %s returning key, image_url",
@@ -2509,6 +2734,8 @@ async def get_prediction_job(job_id: str, authorization: str | None = Header(def
     payload = {"job_id": job_id, "status": job["status"]}
     if job["status"] == "done":
         payload.update({"class": job["class"], "confidence": job["confidence"]})
+        for field in ('modelVersion','inferenceId'):
+            if field in job: payload[field]=job[field]
     elif job["status"] == "failed":
         payload.update({"error": job.get("error", "AI processing failed")})
     return payload

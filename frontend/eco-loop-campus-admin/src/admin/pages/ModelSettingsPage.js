@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import DataTable from "../components/DataTable";
 import StatusBadge from "../components/StatusBadge";
 import Toast from "../components/Toast";
+import ModelVersionsPanel from "../components/ModelVersionsPanel";
 import { WASTE_CLASSES } from "../data/wasteConfig";
 import { getModelSettings, saveModelThreshold } from "../services/supabaseStore";
 
@@ -75,6 +76,7 @@ export default function ModelSettingsPage() {
         </section>
       </div>
       <Toast message={toast} onClose={() => setToast("")} />
+      <ModelVersionsPanel />
     </div>
   );
 }

@@ -25,6 +25,13 @@ import ModelSettingsPage from "./pages/ModelSettingsPage";
 import ReportsPage from "./pages/ReportsPage";
 import ScansPage from "./pages/ScansPage";
 import UsersPage from "./pages/UsersPage";
+import IntegrityPage from "./pages/IntegrityPage";
+import OperationsPage from "./pages/OperationsPage";
+import PartnerHandoverPage from "./pages/PartnerHandoverPage";
+import CatalogPage from "./pages/CatalogPage";
+import DailyToolsPage from "./pages/DailyToolsPage";
+import BackupsPage from "./pages/BackupsPage";
+import EngagementPage from "./pages/EngagementPage";
 import { AdminAuthProvider, useAdminAuth } from "./services/authContext";
 
 const navItems = [
@@ -34,6 +41,12 @@ const navItems = [
   { path: "/avatars", label: "Avatar", icon: Palette, element: <AvatarPresetsPage /> },
   { path: "/bins", label: "Thùng rác", icon: Trash, element: <BinsPage /> },
   { path: "/ecopoints", label: "Ecopoint", icon: Coins, element: <EcoPointsPage /> },
+  { path: "/integrity", label: "Kiểm soát giao dịch", icon: ListChecks, element: <IntegrityPage /> },
+  { path: "/operations", label: "Vận hành", icon: ListChecks, element: <OperationsPage /> },
+  { path: "/catalog", label: "Loại rác / Nhiệm vụ", icon: ListChecks, element: <CatalogPage /> },
+  { path: "/daily", label: "Công cụ hằng ngày", icon: BellSimple, element: <DailyToolsPage /> },
+  { path: "/backups", label: "Sao lưu", icon: ListChecks, element: <BackupsPage /> },
+  { path: "/engagement", label: "Tham gia / Đo lường", icon: UsersThree, element: <EngagementPage /> },
   { path: "/reports", label: "Báo cáo", icon: ChartBar, element: <ReportsPage /> },
   { path: "/feedback", label: "Phản hồi", icon: BellSimple, element: <FeedbackPage /> },
   { path: "/model", label: "Cài đặt model", icon: Cpu, element: <ModelSettingsPage /> },
@@ -101,6 +114,7 @@ export default function AdminApp() {
       <AdminAuthProvider>
         <Routes>
           <Route path="/login" element={<LoginPage />} />
+          <Route path="/handover/:token" element={<PartnerHandoverPage />} />
           <Route path="/*" element={<ProtectedAdmin />} />
         </Routes>
       </AdminAuthProvider>

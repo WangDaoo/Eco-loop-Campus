@@ -1,4 +1,6 @@
 export type RootStackParamList = {
+  Engagement: undefined;
+  DailyTools: { submissionId?: string } | undefined;
   Splash: undefined;
   Login: undefined;
   Register: undefined;
@@ -127,9 +129,13 @@ export type RecyclingSubmission = {
   verifiedAt?: Date;
   actualQuantity?: number;
   volunteerNote?: string;
+  pointsPerUnitSnapshot?: number;
+  riskReasons?: string[];
 };
 
 export type CreateSubmissionInput = {
+  clientRequestId?: string;
+  clientOwnerId?: string;
   binId: string;
   wasteTypeId: string;
   quantity: number;
@@ -139,6 +145,8 @@ export type CreateSubmissionInput = {
 };
 
 export type CreateFeedbackInput = {
+  clientRequestId?: string;
+  clientOwnerId?: string;
   stationId?: string;
   type: Feedback['type'];
   message: string;
@@ -253,7 +261,8 @@ export type Feedback = {
   stationId?: string;
   type: 'bin_full' | 'qr_error' | 'wrong_sorting' | 'damage' | 'other';
   message: string;
-  status: 'new' | 'in_progress' | 'resolved';
+  status: 'new' | 'in_progress' | 'resolved' | 'rejected';
+  adminNote?: string;
   createdAt: Date;
 };
 
@@ -289,5 +298,27 @@ export type QRScanLog = {
 export type QRScanOutcome = {
   result: QRScanResult;
   submission?: RecyclingSubmission;
+  note: string;
+};
+
+export type DutyShift = {
+  id: string;
+  volunteerId: string;
+  binId: string;
+  binName: string;
+  startsAt: string;
+  endsAt: string;
+  status: 'scheduled' | 'checked_in' | 'completed' | 'cancelled';
+  note: string;
+};
+
+export type CollectionTask = {
+  id: string;
+  binId: string;
+  binName: string;
+  assignedTo: string;
+  taskType: 'collection' | 'maintenance';
+  status: 'scheduled' | 'in_progress' | 'completed' | 'cancelled';
+  dueAt: string;
   note: string;
 };

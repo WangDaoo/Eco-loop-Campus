@@ -60,3 +60,65 @@
 - APK UAT cuối 116093416 bytes; SHA-256 `367d9025badd3ba54dbbc4eb3446951e57d858614b31154f9f156c6befe6f6d8`.
 - Artifact verification cuối: checksum khớp, chữ ký APK v1/v2 hợp lệ, package `com.ecoloopcampus.mobile.uat`, nhãn `Eco-loop Campus UAT`, version `1.0.0-uat`, bundle chứa public API URL, public database health `ok` trên `ecoloop_campus_uat`, auth secret tách biệt và stock badge bằng 30.
 - Full gate cuối exit 0: Backend unit 80/80; PostgreSQL integration 71/71; Mobile 223/223 và typecheck pass; Web Admin 273/273 với 16 legacy fallback skip.
+
+
+## Giai đoạn 1 ngày 08/12/2026
+
+- Đã thêm backend quản lý phiên, khôi phục mật khẩu SMTP và API mức điểm/ngưỡng/audit.
+- Schema mới chạy thành công và chạy lặp lại thành công trên PostgreSQL 16 thử nghiệm.
+- 13 regression PostgreSQL mới pass. Đã thêm kiểm thử API xuyên auth/rates/audit và đang chạy hồi quy toàn bộ.
+- Mobile 245 test hiện có pass, web production build pass. Typecheck đã sửa hai lỗi chuẩn hóa trường mới.
+- Lỗi môi trường khi cài package trong sandbox được khắc phục bằng chạy cài đặt có quyền truy cập mạng. Test web ban đầu fail do mock endpoint cũ, đang cập nhật theo contract mới.
+
+
+### Kết quả bàn giao giai đoạn 1
+
+- Backend full gate trên Python 3.10.11/TensorFlow 2.13: 217 passed. Nhóm auth/integrity sau rà soát tương thích danh mục cũ: 35 passed, gồm một test mới bổ sung.
+- Web Admin: 296 passed, 16 legacy skipped; production build pass. Mobile: 249 passed; TypeScript pass, nhóm contract/backend store 17 passed sau chỉnh lưu token.
+- Model load pass trên runtime chuẩn, không cần thay đổi code AI. Môi trường riêng nằm tại .runtime/backend-venv.
+- Migration được kiểm thử trên PostgreSQL 16 tại database riêng ecoloop_integrity_test. Có script backend/local_db/upgrade_transaction_integrity.py cho máy chủ hiện có.
+- Luồng gửi email được kiểm thử qua SMTP giả lập. Cần SMTP_HOST/SMTP_FROM và thông tin máy chủ mail để xác minh gửi thật.
+- Snapshot của giao dịch cũ đang mở lấy cấu hình khi nâng cấp. Giao dịch đã xác nhận chưa lưu đơn giá giữ trường trống. Ngưỡng số lượng/tần suất mặc định tắt, kiểm tra ảnh trùng bật.
+
+
+## Giai đoạn 2 ngày 08/12/2026
+
+- Đã thêm schema ca trực, phiếu công việc, snapshot vật liệu thu gom, đối tác, lô bàn giao và allocation nguồn.
+- Quyền quét/xác nhận volunteer gắn với ca checked_in tại đúng trạm trong PostgreSQL. Admin giữ quyền xử lý ngoại lệ.
+- Thu gom dùng khóa trạm NO KEY UPDATE cùng confirmation, membership theo submission; tổng khác đơn vị được giữ riêng.
+- Trang web Vận hành và trang đối tác qua token header đã triển khai. Mobile nhận ca/công việc và check-in/check-out qua API.
+- Bộ test đầu: 9/10 test PostgreSQL mới pass, ca thất bại do assertion bỏ qua lịch sử ca đã hủy của chính người đó, đã sửa assertion theo quyền sở hữu.
+- Mobile 249 regression pass, typecheck pass. Web 296 regression pass; 4 test tương tác mới pass. Đang kiểm tra concurrency bổ sung và full backend.
+
+
+### Kết quả bàn giao giai đoạn 2
+
+- Đã triển khai ca phân công/check-in/check-out, điều phối thu gom/bảo trì, snapshot vật liệu, đối tác, lô bàn giao và xác nhận qua liên kết riêng.
+- Full backend gate 228 passed. Gate cuối operations + authorization + submission 41 passed, gồm race xác nhận/thu gom, race phân bổ nguồn vào lô và race hai xác nhận đối tác.
+- Web 300 passed, 16 legacy skipped; production build pass. Mobile 251 passed; TypeScript pass.
+- Script migration chạy thành công và chạy lặp trên PostgreSQL 16 test. Cluster tạm đã được dừng.
+- Khi nâng cấp, volunteer cần ca được phân công và check-in tại đúng trạm. Nguồn lô bàn giao là các lần thu gom có snapshot chi tiết mới. Lịch sử cũ vẫn dùng cutoff để tránh gom lại vật liệu đã lấy.
+- Token đối tác có hạn bảy ngày, được lưu dạng hash, truyền qua header và chỉ xác nhận một lần. Admin tự chuyển liên kết cho đối tác, các kiểm thử dùng PostgreSQL riêng và UI tự động.
+
+### Kết quả bàn giao giai đoạn 3 — 08/12/2026
+
+- Danh mục loại rác và nhiệm vụ có giao diện quản trị. Nhiệm vụ đã có sự kiện tham gia không đổi điều kiện/thưởng hoặc xóa lịch sử.
+- Thông báo PostgreSQL theo tài khoản, trạng thái đọc, outbox Expo tùy cấu hình, kiểm tra phiên trước khi gửi. Chưa gửi push thật.
+- Khiếu nại chốt một lần, bút toán điều chỉnh riêng và phúc đáp. Phản hồi có trao đổi hai chiều, quyền đọc theo chủ sở hữu.
+- Mobile cache dữ liệu đọc theo tài khoản, lưu bền vững ảnh và hàng đợi bản nháp. Backend giữ khóa chống trùng trong cùng transaction và kiểm tra clientOwnerId. Không tạo QR hoặc cộng điểm từ cache.
+- Kho quà có số dư đầu, nhập/xuất có lý do và bút toán đổi/hoàn quà tham chiếu lô. Ngưỡng tồn thấp tạo thông báo quản trị.
+- Sao lưu custom dump + uploads + SHA-256, phối hợp khóa file, phục hồi vào database rỗng/thư mục mới. Đã kiểm tra vòng sao lưu/phục hồi thật trên database test riêng.
+- Full backend 241 pass, nhóm cuối 34 pass. Web 303 pass/16 legacy skip và build pass. Mobile 257 pass/typecheck pass.
+- Đã sửa worker AI nhận đúng queue và event loop khi nhiều vòng đời ứng dụng kiểm thử cùng tồn tại. Hướng dẫn tại `docs/daily-tools-operations.md`.
+
+### Kết quả bàn giao giai đoạn 4 — 09/12/2026
+
+- Chiến dịch theo khoảng tham gia, tiến độ từ đóng góp đã xác nhận. Tài trợ gồm cam kết/thực nhận/chi, tham chiếu chống trùng, khóa chống chi vượt số dư và hủy chứng từ có lưu vết.
+- Nhóm cộng đồng, tham gia/rời nhóm, bài và trả lời chờ duyệt, xuất bản/ẩn, thông báo kết quả. Ghi chú kiểm duyệt chỉ cho tác giả và admin.
+- Báo cáo tác động dùng khối lượng đối tác thực nhận, tách đơn vị, hệ số có nguồn/ngày hiệu lực/phiên bản; xuất CSV có căn cứ và bảo vệ công thức bảng tính. Không khai báo hệ số sản xuất giả.
+- IoT có khóa hash, xoay/thu hồi, sequence chống phát lại, giới hạn thời gian/tốc độ, cảnh báo đầy và bảo vệ số đo trước lần thu gom hoặc trước số đo mới hơn. Không cộng điểm từ telemetry.
+- Registry model, SHA-256, xác nhận thứ tự lớp, kiểm tra hình dạng và chạy thử trước kích hoạt. Lịch sử triển khai và chuyển lại phiên bản, provenance và thống kê suy luận. Đã kiểm tra với MobileNetV2 thật có trong repo.
+- Full backend 251 pass (`.runtime/engagement-backend-full.txt`). Nhóm cuối engagement + model + transaction integrity + backup 33 pass (`.runtime/engagement-backend-final.txt`).
+- Web 306 pass, 16 legacy skip, 36 suites. Nhóm cuối 5 pass, production build pass. Mobile 257 pass, TypeScript pass. Static Python checks và `git diff --check` pass.
+- Migration full schema chạy liên tiếp hai lần thành công trên PostgreSQL 16 test. Các thay đổi chưa được áp dụng vào database sản xuất, chưa phát hành APK mới, chưa thử Docker image/cảm biến/push thật.
+- Tài liệu tổng hợp tại `docs/feature-completion-status.md`, hướng dẫn chi tiết tại `docs/engagement-measurement-operations.md`.

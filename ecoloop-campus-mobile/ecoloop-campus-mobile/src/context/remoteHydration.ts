@@ -35,6 +35,6 @@ export function resolveRemoteHydrationState(data: MobileInitialData, readiness: 
     rewardRedemptions: data.rewardRedemptions,
     qrScanLogs: data.qrScanLogs,
     avatarOptions: data.avatarOptions,
-    dutyStationId: data.stations[0]?.id ?? ''
+    dutyStationId: data.dutyShifts?.find(shift => shift.status === 'checked_in')?.binId ?? ''
   };
 }

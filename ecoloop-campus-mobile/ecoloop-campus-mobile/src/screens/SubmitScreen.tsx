@@ -41,7 +41,7 @@ function aiRuntimeLabel(suggestion: AiSuggestion) {
 }
 
 export default function SubmitScreen({ route }: any) {
-  const { stations, wasteTypes, submissions, createSubmission, saveAiPrediction, submitFeedback, isLoading, syncSource } = useAppContext();
+  const { stations, wasteTypes, submissions, createSubmission, saveAiPrediction, submitFeedback, saveDraft, isLoading, syncSource } = useAppContext();
   const scrollRef = useRef<ScrollView>(null);
   const feedbackCardRef = useRef<View>(null);
   const [stationCameraPermission, requestStationCameraPermission] = useCameraPermissions();
@@ -55,6 +55,8 @@ export default function SubmitScreen({ route }: any) {
   const [feedbackMessage, setFeedbackMessage] = useState('');
   const [aiLoading, setAiLoading] = useState(false);
   const [aiSuggestion, setAiSuggestion] = useState<AiSuggestion | null>(null);
+  const [capturedImage, setCapturedImage] = useState('');
+  const [draftBusy,setDraftBusy] = useState(false);
   const [stationScannerEnabled, setStationScannerEnabled] = useState(false);
   const [stationScannerPaused, setStationScannerPaused] = useState(false);
   const [stationDropdownOpen, setStationDropdownOpen] = useState(false);
@@ -68,7 +70,7 @@ export default function SubmitScreen({ route }: any) {
     [activeWasteTypes, wasteTypeId]
   );
   const quantityNumber = Number(quantity.replace(',', '.'));
-  const estimatedPoints = selectedWaste && Number.isFinite(quantityNumber) ? Math.max(0, Math.round(quantityNumber * selectedWaste.pointPerUnit)) : 0;
+  const estimatedPoints = selectedWaste && Number.isFinite(quantityNumber) ? Math.max(0, Math.ceil(quantityNumber * selectedWaste.pointPerUnit)) : 0;
   const displayedSubmission = useMemo(
     () => latestSubmission ? submissions.find(item => item.id === latestSubmission.id) ?? latestSubmission : null,
     [latestSubmission, submissions]
@@ -162,7 +164,7 @@ export default function SubmitScreen({ route }: any) {
       Alert.alert('Số lượng chưa đúng', 'Nhập số lượng lớn hơn 0.');
       return;
     }
-    if (!aiSuggestion?.sourceUri) {
+    if (!capturedImage && !aiSuggestion?.sourceUri) {
       Alert.alert('Chưa có ảnh rác', 'Hãy chụp ảnh hoặc tải ảnh rác lên trước khi tạo mã QR.');
       return;
     }
@@ -172,8 +174,8 @@ export default function SubmitScreen({ route }: any) {
         binId: stationId,
         wasteTypeId,
         quantity: quantityNumber,
-        proofImageUrl: aiSuggestion.sourceUri,
-        predictionId: aiSuggestion.predictionId,
+        proofImageUrl: aiSuggestion?.sourceUri || capturedImage,
+        predictionId: aiSuggestion?.predictionId,
       });
       setLatestSubmission(submission);
     } catch (error) {
@@ -182,6 +184,8 @@ export default function SubmitScreen({ route }: any) {
   };
 
   const runAiPrediction = async (asset: ImagePicker.ImagePickerAsset, source: 'camera' | 'upload') => {
+    setCapturedImage(asset.uri);
+    setAiSuggestion(null);
     setAiLoading(true);
     try {
       const suggestion = await buildSubmitAiSuggestion({
@@ -265,6 +269,20 @@ Bạn có thể thử lại sau hoặc chọn loại rác thủ công.`);
   return (
     <Screen style={styles.container} scroll noPadding scrollRef={scrollRef}>
       <View style={styles.content}>
+        <View style={styles.glassCard}>
+          <Text style={styles.sectionTitle}>Lưu để gửi khi có mạng</Text>
+          <Text>Chọn trạm, loại rác, số lượng và ảnh trước khi lưu. Mã QR chỉ xuất hiện sau khi máy chủ nhận lượt gửi.</Text>
+          {capturedImage && !aiSuggestion && <Image source={{uri:capturedImage}} style={styles.aiPreview}/>}
+          <AppButton title="Lưu bản nháp đóng góp" disabled={draftBusy || aiLoading} variant="light" onPress={()=>void (async()=> {
+            if(!stationId || !wasteTypeId || !Number.isFinite(quantityNumber) || quantityNumber<=0 || !(capturedImage || aiSuggestion?.sourceUri)) { Alert.alert('Chưa đủ thông tin','Hãy chọn trạm, loại rác, số lượng hợp lệ và chụp hoặc chọn ảnh.'); return; }
+            setDraftBusy(true);
+            try { await saveDraft('submission',{binId:stationId,wasteTypeId,quantity:quantityNumber,proofImageUrl:aiSuggestion?.sourceUri || capturedImage,predictionId:aiSuggestion?.predictionId}); Alert.alert('Đã lưu bản nháp','Xem trạng thái và mã QR sau khi gửi tại Cá nhân → Thông báo và bản nháp.'); } catch(e) { Alert.alert('Chưa lưu được',messageOf(e)); } finally { setDraftBusy(false); }
+          })()}/>
+          <AppButton title="Lưu phản hồi để gửi sau" disabled={draftBusy} variant="light" onPress={()=>void (async()=> {
+            if(!feedbackMessage.trim()) { Alert.alert('Thiếu nội dung','Nhập phản hồi ở cuối trang trước khi lưu.'); return; }
+            setDraftBusy(true); try { await saveDraft('feedback',{stationId,type:feedbackType,message:feedbackMessage}); setFeedbackMessage(''); Alert.alert('Đã lưu phản hồi','Ứng dụng sẽ gửi khi có mạng.'); } catch(e) { Alert.alert('Chưa lưu được',messageOf(e)); } finally { setDraftBusy(false); }
+          })()}/>
+        </View>
         <View style={styles.header}>
           <Text style={styles.title}>Khai báo Tái chế</Text>
           <Text style={styles.subtitle}>Tạo mã QR giao dịch dùng một lần</Text>
