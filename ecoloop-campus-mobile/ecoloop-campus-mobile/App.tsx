@@ -21,6 +21,8 @@ import AboutScreen from './src/screens/AboutScreen';
 import VolunteerDutyScreen from './src/screens/VolunteerDutyScreen';
 import SubmitScreen from './src/screens/SubmitScreen';
 import DailyToolsScreen from './src/screens/DailyToolsScreen';
+import InventoryScreen from './src/screens/InventoryScreen';
+import WorkListScreen from './src/screens/WorkListScreen';
 import LifecycleScreen from './src/screens/LifecycleScreen';
 import EngagementScreen from './src/screens/EngagementScreen';
 import { CustomTabBar } from './src/components/CustomTabBar';
@@ -87,6 +89,8 @@ function RootNavigator() {
             <Stack.Screen name="MainTabs" component={MainTabs} />
             <Stack.Screen name="History" component={HistoryScreen} />
             <Stack.Screen name="DailyTools" component={DailyToolsScreen} />
+            <Stack.Screen name="Inventory" component={InventoryScreen} />
+            <Stack.Screen name="WorkList" component={WorkListScreen} />
             <Stack.Screen name="Lifecycle" component={LifecycleScreen} />
             {(currentUser.role === 'admin' || currentUser.capabilities?.length) ? <>
               <Stack.Screen name="OperatorDuty" component={VolunteerDutyScreen} />

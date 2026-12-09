@@ -82,6 +82,7 @@ export type OperatingReadiness = {
 };
 
 export type BackendMobileStore = {
+  operationsRequest(kind: 'inventory' | 'work', path?: string, body?: Record<string, unknown>): Promise<Record<string, any>>;
   lifecycleRequest(kind: 'benefits' | 'recognition' | 'permissions', path?: string, body?: Record<string, unknown>): Promise<Record<string, any>>;
   engagementRequest(path?: string, body?: Record<string, unknown>): Promise<Record<string, any>>;
   dailyRequest(path?: string, body?: Record<string, unknown>): Promise<Record<string, any>>;
@@ -198,6 +199,37 @@ const BACKEND_ERROR_MESSAGES: Record<string, string> = {
       INVALID_BULK_INPUT: "Chọn từ 1 đến 200 người và điền đủ thông tin đợt cấp.",
       DATA_CONFLICT: "Dữ liệu đã thay đổi hoặc còn được tham chiếu. Hãy tải lại và kiểm tra.",
       IMMUTABLE_RECOGNITION_RECORD: "Hồ sơ đã chốt được lưu nguyên bản. Hãy tạo phiên bản hoặc quyết định mới.",
+      INVENTORY_LOCATION_REQUIRED: "Chọn kho hoặc điểm nhận đã được ánh xạ. Tồn chung không còn được sửa trực tiếp.",
+      INVENTORY_INSUFFICIENT: "Kho đã chọn không còn đủ số khả dụng sau các khoản đang giữ.",
+      INVENTORY_COUNTING: "Mặt hàng tại kho đang kiểm kê. Hãy chọn nơi khác hoặc chờ kết thúc kiểm kê.",
+      INVENTORY_CUTOVER_IN_PROGRESS: "Đang chuyển sang quản lý kho theo điểm. Việc nhận quà tạm dừng, điểm chưa bị trừ.",
+      INVENTORY_NOT_ACTIVE: "Kho đang chuẩn bị số đầu kỳ và chưa mở nghiệp vụ theo địa điểm.",
+      INVENTORY_FORBIDDEN: "Bạn không có quyền còn hiệu lực cho thao tác tại kho này.",
+      INVENTORY_UNTRACKED_STOCK: "Mặt hàng chưa có số kiểm đếm. Cần xác nhận số đầu kỳ trước khi cấp.",
+      INVENTORY_OPENING_MISMATCH: "Số phân bổ chưa khớp tổng đầu kỳ hoặc còn số cần hủy trước khi trở về chuẩn bị.",
+      INVENTORY_ALREADY_ACTIVE: "Đã chuyển sang tồn theo kho. Các thay đổi tiếp theo cần chứng từ nhập hoặc kiểm kê.",
+      INVENTORY_MAPPING_REQUIRED: "Cần ánh xạ ít nhất một điểm phát hoạt động trước khi chuyển kho.",
+      INVENTORY_MAPPING_IMMUTABLE: "Điểm này đã được ánh xạ. Không đổi kho của lịch sử nhận quà.",
+      INVENTORY_LOCATION_NOT_EMPTY: "Kho còn hàng hoặc phiếu chưa chốt. Hãy xử lý trước khi đóng kho.",
+      INVENTORY_RETURN_INTAKE_REQUIRED: "Hàng trả cũ cần ghi nhận kho tiếp nhận trước khi nhập tồn.",
+      INVENTORY_PICKUP_REQUIRED: "Chỉ điểm phát quà được ánh xạ với nơi nhận công khai.",
+      INVALID_TRANSFER_STATUS: "Phiếu đã chuyển trạng thái. Hãy tải lại chứng từ.",
+      TRANSFER_HOLD_EXPIRED: "Giữ hàng của phiếu đã hết hạn. Hủy phiếu và tạo đề nghị mới.",
+      TRANSFER_RECEIPT_EXCEEDED: "Số thực nhận vượt phần còn lại đã xuất của phiếu.",
+      TRANSFER_SHORTAGE_REVIEW_REQUIRED: "Cần ghi nhận rõ quyết định xử lý phần thiếu.",
+      SELF_RECEIPT_FORBIDDEN: "Người giao không tự xác nhận nhận hàng; không tự tiếp nhận hàng trả của mình.",
+      STOCKTAKE_EXPIRED: "Phiên kiểm kê đã hết hạn. Hủy phiên và mở đợt kiểm đếm mới.",
+      STOCKTAKE_STALE: "Số sổ sách đã thay đổi. Cần kiểm đếm lại trước khi duyệt.",
+      STOCKTAKE_COUNT_REQUIRED: "Cần ghi số đếm thực tế trước khi gửi người khác duyệt.",
+      INVALID_STOCKTAKE_STATUS: "Phiên kiểm kê đã được xử lý. Hãy tải lại.",
+      WORK_VERSION_CONFLICT: "Công việc vừa được cập nhật. Tải lại trước khi quyết định.",
+      WORK_INVALID_ASSIGNEE: "Người được giao chưa đủ quyền, hoặc không đáp ứng yêu cầu duyệt độc lập.",
+      WORK_ALREADY_ASSIGNED: "Công việc đã có người nhận. Quản trị có thể phân công lại với lý do.",
+      WORK_FORBIDDEN: "Bạn không có quyền xử lý công việc này.",
+      WORK_ALREADY_CLOSED: "Hồ sơ nguồn hoặc công việc đã được xử lý.",
+      WORK_DOMAIN_ACTION_REQUIRED: "Hãy xử lý tại hồ sơ nghiệp vụ gốc; bảng việc không thay thế bước duyệt hoặc hoàn điểm.",
+      CLIENT_REQUEST_REQUIRED: "Yêu cầu chưa đủ dữ liệu để chống gửi lặp. Hãy tải lại biểu mẫu.",
+      OPENING_CANCELLED: "Chứng từ số đầu kỳ đã hủy. Dùng mã chứng từ mới khi nhập lại.",
   INVALID_REWARD_RECIPIENT: 'Người nhận không còn đủ điều kiện nhận quà. Hãy liên hệ quản trị viên.',
   SELF_REDEMPTION_FORBIDDEN: 'Không tự xác nhận xuất quà cho bản thân.',
   PROOF_IMAGE_REQUIRED: 'Hãy chụp ảnh hoặc tải ảnh rác lên trước khi tạo mã QR.',
@@ -321,6 +353,9 @@ export function createBackendMobileStore({
   }
 
   return {
+    async operationsRequest(kind, path = '', body) {
+      return request(`/api/mobile/${kind}${path}`, body === undefined ? {} : { method: 'POST', body });
+    },
     async lifecycleRequest(kind, path = '', body) {
       return request(`/api/mobile/${kind}${path}`, body === undefined ? {} : { method: 'POST', body });
     },

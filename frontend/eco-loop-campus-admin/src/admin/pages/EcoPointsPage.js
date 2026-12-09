@@ -152,7 +152,7 @@ export default function EcoPointsPage() {
   const [error, setError] = useState(null);
   const [toast, setToast] = useState("");
   const [toastTone, setToastTone] = useState("success");
-  const [activeTab, setActiveTab] = useState("overview");
+  const [activeTab, setActiveTab] = useState(() => searchParams.get("section") === "submissions" ? "submissions" : "overview");
 
   const showToast = (message, tone = "success") => {
     setToastTone(tone);
@@ -768,7 +768,8 @@ export default function EcoPointsPage() {
                 <p>Theo dõi QR sinh viên, ảnh minh chứng và trạng thái xác minh từ tình nguyện viên.</p>
               </div>
             </div>
-            <DataTable columns={submissionColumns} rows={submissions} emptyText="Chưa có giao dịch gửi rác." />
+            {searchParams.get("focus") && <p role="status">Hồ sơ từ bảng công việc: {searchParams.get("focus")} · <button type="button" onClick={() => { const next = new URLSearchParams(searchParams); next.delete("focus"); setSearchParams(next); }}>Xem mọi giao dịch</button></p>}
+            <DataTable columns={submissionColumns} rows={searchParams.get("focus") ? submissions.filter(row => row.id === searchParams.get("focus")) : submissions} emptyText="Chưa có giao dịch gửi rác phù hợp." />
           </section>
         )}
 

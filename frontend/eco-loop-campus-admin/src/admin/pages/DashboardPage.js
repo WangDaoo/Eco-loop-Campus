@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import ChartPanel from "../components/ChartPanel";
 import CampusMap from "../components/CampusMap";
 import DataTable from "../components/DataTable";
+import { WorkSummary } from "./WorkQueuePage";
 import StatCard from "../components/StatCard";
 import StatusBadge from "../components/StatusBadge";
 import { isOpenFeedback } from "../data/feedbackConfig";
@@ -281,6 +282,7 @@ export default function DashboardPage() {
         <StatCard title="Ecopoint đã cấp" value={totalAwardedPoints} hint={`${pointHistory.length} lượt cộng điểm · ${totalUserPoints} điểm người dùng`} tone="green" icon={Coins} />
       </div>
 
+      <WorkSummary />
       <div className="eg-dashboard-grid">
         <ChartPanel title="Lượt quét & Ecopoint theo tuần" subtitle="Dựa trên lịch sử quét và lịch sử cộng điểm" type="line" data={makeDailyScanData(predictions, pointHistory)} options={{ responsive: true, maintainAspectRatio: false, plugins: { legend: { display: true } } }} />
         <ChartPanel title="Phân bổ nhóm thùng" subtitle="4 nhóm dùng trong trường" type="doughnut" data={makeGroupData(groupCounts)} options={{ responsive: true, maintainAspectRatio: false, cutout: "68%" }} />

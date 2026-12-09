@@ -346,6 +346,7 @@ def build_router(require_admin, require_role, connect, getdb, session_id=None):
         require_admin(authorization)
         reason = text(payload, "reason", True)
         with connect(getdb()) as connection:
+            query(connection,'select pg_advisory_xact_lock_shared(737418299419)')
             reward = one(
                 connection, "select * from rewards where id=%s for update", (reward_id,)
             )

@@ -17,6 +17,12 @@ powershell -ExecutionPolicy Bypass -File backend\local_db\init_local_postgres.ps
 
 The script stores local secrets in `.runtime/`, which must not be committed.
 
+## Location inventory cutover (P4)
+
+`inventory_preflight.py` requires an explicit `DATABASE_URL` and reads stock, holds and location balances in a read-only snapshot. It never activates the new inventory mode. See [the P4 runbook](../../docs/p4-inventory-workqueue-pilot-runbook-2026-12-09.md) for physical counting, opening balances, activation, recovery and pilot acceptance.
+
+`benchmark_work_queue.py --replace-synthetic-data` replaces synthetic fixtures only in a database named `ecoloop_p4_benchmark_test`. `scripts/run_p4_pilot_drill.ps1` accepts only `ecoloop_p4_pilot_test`. Both are rehearsal tools; neither should be used against production data.
+
 ## Seed realistic UTEHY demo data
 
 Run this only when you want prebuilt demo data on a local/server PostgreSQL database:

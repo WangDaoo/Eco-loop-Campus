@@ -1,4 +1,6 @@
 export type RootStackParamList = {
+  Inventory: { transferId?: string; countId?: string } | undefined;
+  WorkList: undefined;
   Lifecycle: undefined;
   OperatorDuty: undefined;
   OperatorScanner: undefined;

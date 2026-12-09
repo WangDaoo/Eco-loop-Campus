@@ -106,3 +106,19 @@ test("used missions keep criteria disabled while the title and status can change
   const form = screen.getByRole("group", { name: "Sửa nhiệm vụ" });
   expect(within(form).getByLabelText("Trạng thái")).not.toBeDisabled();
 });
+
+test("a work link opens the exact appeal and focuses its source record", async () => {
+  window.location.hash = "#/daily?focus=appeal";
+  dailyRequest.mockResolvedValue({ data });
+  try {
+    render(<DailyToolsPage />);
+    expect(
+      await screen.findByRole("group", { name: "Xử lý khiếu nại appeal" }),
+    ).toBeInTheDocument();
+    await waitFor(() =>
+      expect(document.getElementById("appeal-appeal")).toHaveFocus(),
+    );
+  } finally {
+    window.location.hash = "";
+  }
+});

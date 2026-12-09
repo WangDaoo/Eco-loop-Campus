@@ -4,6 +4,7 @@ import json
 from datetime import datetime, timezone
 from fastapi import APIRouter, Header, HTTPException
 from campus_operations import query, one, text, timestamp, camelize
+import inventory
 from daily_tools import integer
 
 
@@ -468,21 +469,40 @@ def build_router(require_admin, current_user, require_operator, connect, getdb):
 
     @router.post("/api/admin/benefits/returns/{return_id}/receive")
     @router.post("/api/mobile/benefits/returns/{return_id}/receive")
+    @router.post("/api/mobile/inventory/returns/{return_id}/receive")
     def receive(
         return_id: str, payload: dict, authorization: str | None = Header(default=None)
     ):
-        actor = require_operator(authorization, "reward.fulfill")
+        actor = current_user(authorization)
+        if actor["role"] != "admin" and not set(
+            actor.get("capabilities", [])
+        ).intersection({"reward.fulfill", "inventory.receive"}):
+            raise HTTPException(403, "OPERATION_PERMISSION_REQUIRED")
         note = text(payload, "reason", True)
         with connect(getdb()) as conn:
+            inventory.begin(conn, False)
+            if one(
+                conn,
+                "select exists(select 1 from inventory_runtime where mode='counting') as blocked",
+            )["blocked"]:
+                raise HTTPException(409, "INVENTORY_CUTOVER_IN_PROGRESS")
             batch, row = return_context(conn, return_id)
-            if (
-                actor["id"] == batch["student_id"]
-                or not one(
+            per_location = inventory.active(conn)
+            loc = payload.get("locationId") or batch.get("inventory_location_id")
+            allowed = (
+                one(
+                    conn,
+                    "select inventory_can(%s,'inventory.receive',%s) or inventory_can(%s,'reward.fulfill',%s) as ok",
+                    (actor["id"], loc, actor["id"], loc),
+                )["ok"]
+                if per_location
+                else one(
                     conn,
                     "select has_campus_permission(%s,'reward.fulfill',%s) as ok",
                     (actor["id"], batch["pickup_bin_id"]),
                 )["ok"]
-            ):
+            )
+            if actor["id"] == batch["student_id"] or not allowed:
                 raise HTTPException(403, "OPERATION_FORBIDDEN")
             if row["status"] != "requested":
                 raise HTTPException(409, "INVALID_RETURN_STATUS")
@@ -514,16 +534,72 @@ def build_router(require_admin, current_user, require_operator, connect, getdb):
                 )["fulfillment_kind"]
                 if (kind == "physical") != (condition in ("restockable", "damaged")):
                     raise HTTPException(400, "INVALID_RETURN_CONDITION")
+                good = integer(
+                    line.get(
+                        "goodQuantity",
+                        line.get("receivedQuantity", 0)
+                        if condition == "restockable"
+                        else 0,
+                    ),
+                    0,
+                )
+                bad = integer(
+                    line.get(
+                        "damagedQuantity",
+                        line.get("receivedQuantity", 0)
+                        if condition == "damaged"
+                        else 0,
+                    ),
+                    0,
+                )
+                qty = (
+                    good + bad
+                    if kind == "physical"
+                    else integer(line.get("receivedQuantity"), 0)
+                )
+                if kind == "physical" and (
+                    "goodQuantity" in line or "damagedQuantity" in line
+                ):
+                    condition = "restockable" if good else "damaged"
+                if kind == "physical":
+                    query(
+                        conn,
+                        "update reward_return_lines set good_quantity=%s,damaged_quantity=%s where id=%s",
+                        (good, bad, line["id"]),
+                    )
+                if per_location and kind == "physical" and qty:
+                    if not loc:
+                        raise HTTPException(409, "INVENTORY_LOCATION_REQUIRED")
+                    inventory.move(
+                        conn,
+                        actor,
+                        loc,
+                        one(
+                            conn,
+                            "select reward_id from reward_redemption_items where id=(select item_id from reward_return_lines where id=%s)",
+                            (line["id"],),
+                        )["reward_id"],
+                        0,
+                        qty,
+                        "return_received",
+                        line["id"],
+                        note,
+                    )
+                    query(
+                        conn,
+                        "update reward_return_lines set inventory_location_id=%s,good_quantity=%s,damaged_quantity=%s,inventory_received_at=now() where id=%s",
+                        (loc, good, bad, line["id"]),
+                    )
                 one(
                     conn,
                     "update reward_return_lines set received_quantity=%s,condition=%s,inspection_note=%s where id=%s and return_id=%s and quantity>=%s returning id",
                     (
-                        integer(line.get("receivedQuantity"), 0, 1000000),
+                        qty,
                         condition,
                         note,
                         line["id"],
                         return_id,
-                        line["receivedQuantity"],
+                        qty,
                     ),
                     "RETURN_QUANTITY_EXCEEDED",
                 )
@@ -611,6 +687,7 @@ def build_router(require_admin, current_user, require_operator, connect, getdb):
         actor = require_admin(authorization)
         note = text(payload, "reason", True)
         with connect(getdb()) as conn:
+            inventory.begin(conn, False)
             initial = one(
                 conn,
                 "select return_id from reward_return_lines where id=%s",
@@ -637,12 +714,38 @@ def build_router(require_admin, current_user, require_operator, connect, getdb):
                 "select set_config('ecoloop.stock_kind','return_inspected',true),set_config('ecoloop.stock_reference',%s,true),set_config('ecoloop.reason',%s,true)",
                 (line_id, note),
             )
-            one(
-                conn,
-                "update rewards set stock=stock+%s where id=%s and stock is not null returning id",
-                (line["received_quantity"], line["reward_id"]),
-                "RETURN_NOT_RESTOCKABLE",
-            )
+            if inventory.active(conn):
+                if (
+                    not line["inventory_received_at"]
+                    or not line["inventory_location_id"]
+                ):
+                    raise HTTPException(409, "INVENTORY_RETURN_INTAKE_REQUIRED")
+                qty = line["good_quantity"] or 0
+                if qty <= 0:
+                    raise HTTPException(409, "RETURN_NOT_RESTOCKABLE")
+                inventory.move(
+                    conn,
+                    actor,
+                    line["inventory_location_id"],
+                    line["reward_id"],
+                    qty,
+                    -qty,
+                    "return_restock",
+                    line_id,
+                    note,
+                )
+            else:
+                one(
+                    conn,
+                    "update rewards set stock=stock+%s where id=%s and stock is not null returning id",
+                    (
+                        line["good_quantity"]
+                        if line["good_quantity"] is not None
+                        else line["received_quantity"],
+                        line["reward_id"],
+                    ),
+                    "RETURN_NOT_RESTOCKABLE",
+                )
             row = one(
                 conn,
                 "update reward_return_lines set restocked_at=now(),restocked_by=%s where id=%s returning *",

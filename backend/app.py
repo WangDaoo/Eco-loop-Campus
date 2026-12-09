@@ -44,6 +44,9 @@ import account_controls
 import permission_controls
 import benefit_workflows
 import recognition
+import inventory
+import work_queue
+import work_queue_worker
 
 try:
     import psycopg
@@ -399,6 +402,8 @@ def ensure_ai_workers():
 @app.on_event("startup")
 async def start_ai_workers():
     ensure_ai_workers()
+    if os.getenv("WORK_QUEUE_ENABLED","false").lower()=="true":
+        app.state.work_worker=asyncio.create_task(work_queue_worker.run(require_database_url()))
     if os.getenv("EXPO_PUSH_ENABLED","false").lower()=="true":
         app.state.push_worker=asyncio.create_task(push_outbox_worker())
     if float(os.getenv("BACKUP_INTERVAL_HOURS","0"))>0:
@@ -424,7 +429,7 @@ async def push_outbox_worker():
 
 @app.on_event("shutdown")
 async def stop_daily_workers():
-    for name in ("push_worker","backup_worker"):
+    for name in ("push_worker","backup_worker","work_worker"):
         task=getattr(app.state,name,None)
         if task:
             task.cancel()
@@ -860,6 +865,8 @@ def require_operator_user(authorization, permission):
 
 
 app.include_router(permission_controls.build_router(require_admin_user, current_user_from_authorization, business_connection, require_database_url))
+app.include_router(inventory.build_router(require_admin_user, current_user_from_authorization, business_connection, require_database_url))
+app.include_router(work_queue.build_router(require_admin_user, current_user_from_authorization, business_connection, require_database_url))
 app.include_router(benefit_workflows.build_router(require_admin_user, current_user_from_authorization, require_operator_user, business_connection, require_database_url))
 app.include_router(recognition.build_router(require_admin_user, current_user_from_authorization, business_connection, require_database_url))
 app.include_router(campus_operations.build_router(

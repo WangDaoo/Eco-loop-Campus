@@ -147,3 +147,11 @@
 - Đã chọn tồn PostgreSQL theo kho và projection công việc từ nguồn nghiệp vụ; không thêm microservice/hàng đợi ngoài cho MVP. Đang rà soát cuối nội dung và phụ thuộc; không sửa mã sản phẩm.
 
 - Hoàn tất rà soát kế hoạch: đủ 12 gói P4, cả 6 nhóm và pilot; không còn placeholder; đã xác minh các điểm tích hợp hiện có và kiểm tra git diff --check trên tài liệu. Các chức năng mới vẫn ở trạng thái kế hoạch, không thay đổi product code hoặc chạy migration trong nhiệm vụ này.
+
+## P4 hoàn thiện mã và bàn giao ngày 09/12/2026
+
+- Địa điểm/quyền kho/đầu kỳ, giữ–phát–trả tại kho, đổi nơi nhận xoay QR, điều chuyển nhận từng phần, quarantine và kiểm kê độc lập đã triển khai. Web Admin có kho và bảng việc; mobile có kho, tiếp nhận trả, nhận việc và lịch sử quyết định.
+- Backend toàn bộ ở mốc P4 đầu: 282 pass (.runtime/p4-backend-full.txt). Nhóm lifecycle sau bổ sung: 27 pass (.runtime/p4-final-domain-tests.txt). P4 cuối: 14 pass (.runtime/p4-extra-gate.txt), gồm nhận cùng key đồng thời, phạm vi hồ sơ và worker rollback/khôi phục.
+- Diễn tập database riêng: 15 pass (.runtime/p4-pilot-drill.xml). Web đầy đủ: 312 pass/16 legacy skip (.runtime/p4-web-release.txt); mobile: 260 pass và typecheck pass (.runtime/p4-mobile-done.txt, p4-mobile-type-done.txt).
+- Benchmark P95 sau khởi tạo 869,03 ms/10.000 hồ sơ nguồn giả lập; lưu kết quả không có secrets tại docs/verification/p4-work-benchmark-2026-12-09.json. Không đại diện máy chủ thật.
+- Runbook: docs/p4-inventory-workqueue-pilot-runbook-2026-12-09.md. Còn bước bên vận hành: kết nối dữ liệu thật, đếm/ký đầu kỳ, cấu hình worker, phát hành/cài mobile và nghiệm thu 5 ngày hoạt động/tối đa 30 người. Chưa bật production hoặc thực hiện pilot vật lý.

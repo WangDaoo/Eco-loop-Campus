@@ -23,6 +23,21 @@ function response(payload: unknown, ok = true, status = ok ? 200 : 400) {
   };
 }
 
+test('inventory receipts and work claims preserve server scope, token, idempotency and version', async () => {
+  const calls: Array<{url:string;init:any}> = [];
+  const store = createBackendMobileStore({storage:memoryStorage(),initialToken:'operator-session',fetcher:async (url,init)=>{calls.push({url,init});return response({data:{id:'result'}});}});
+  await store.operationsRequest('inventory','/receipts',{locationId:'pickup-a',rewardId:'bottle',quantity:1,reason:'Biên bản nhận',clientRequestId:'persistent-receipt-key-001'});
+  await store.operationsRequest('work','/work-a/claim',{version:7,reason:'Nhận việc'});
+  assert.ok(calls[0].url.endsWith('/api/mobile/inventory/receipts'));
+  assert.equal(calls[0].init.headers.Authorization,'Bearer operator-session');
+  assert.equal(JSON.parse(calls[0].init.body).clientRequestId,'persistent-receipt-key-001');
+  assert.equal(JSON.parse(calls[0].init.body).locationId,'pickup-a');
+  assert.ok(calls[1].url.endsWith('/api/mobile/work/work-a/claim'));
+  assert.equal(JSON.parse(calls[1].init.body).version,7);
+  const offline = createBackendMobileStore({storage:memoryStorage(),initialToken:'operator-session',fetcher:async ()=>{throw new Error('Network request failed');}});
+  await assert.rejects(()=>offline.operationsRequest('inventory','/receipts',{clientRequestId:'same-request-on-retry'}));
+});
+
 test('student operators keep their own identity and receive assigned workload', async () => {
   const profile={id:'student',name:'Student',email:'s@hyute.edu.vn',role:'student' as const,group:'CNTT',status:'active' as const,points:1000};
   const store=createBackendMobileStore({storage:memoryStorage(),initialToken:'session',fetcher:async()=>response({currentUser:{...profile,capabilities:['contribution.verify'],availablePoints:800,heldPoints:200,achievementPoints:500},submissions:[{id:'own',userId:'student'},{id:'assigned',userId:'other'}]})});

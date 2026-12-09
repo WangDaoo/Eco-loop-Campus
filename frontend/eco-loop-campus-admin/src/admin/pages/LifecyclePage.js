@@ -43,8 +43,12 @@ const periodFields = [
   field("endsAt", "Kết thúc", "datetime-local"),
 ];
 
-function Form({ title, fields, submit, busy, run }) {
+export function Form({ title, fields, submit, busy, run, requestKey = false }) {
   const [values, setValues] = useState({});
+  const freshKey = () =>
+    window.crypto?.randomUUID?.() ||
+    `request-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  const [key, setKey] = useState(freshKey);
   return (
     <form
       onSubmit={(e) => {
@@ -62,7 +66,10 @@ function Form({ title, fields, submit, busy, run }) {
                   ? value === "true"
                   : value;
         }
-        run(() => submit(body));
+        if (requestKey) body.clientRequestId = key;
+        Promise.resolve(run(() => submit(body))).then((ok) => {
+          if (ok && requestKey) setKey(freshKey());
+        });
       }}
     >
       <fieldset disabled={busy}>
@@ -95,7 +102,7 @@ function Form({ title, fields, submit, busy, run }) {
               <input
                 required={!f.optional}
                 type={f.type}
-                min={f.type === "number" ? 1 : undefined}
+                min={f.type === "number" ? (f.min ?? 1) : undefined}
                 step={f.type === "number" ? 1 : undefined}
                 maxLength={2000}
                 value={values[f.key] ?? f.default ?? ""}
@@ -197,7 +204,16 @@ function ReturnReceipt({ row, busy, run, post }) {
 
 export default function LifecyclePage() {
   const [data, setData] = useState(null);
-  const [tab, setTab] = useState("permissions");
+  const [params] = useState(
+    () => new URLSearchParams(window.location.hash.split("?")[1] || ""),
+  );
+  const [tab, setTab] = useState(() =>
+    ["permissions", "rewards", "returns", "recognition", "linked"].includes(
+      params.get("section"),
+    )
+      ? params.get("section")
+      : "permissions",
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -235,6 +251,12 @@ export default function LifecyclePage() {
       setBusy(false);
     }
   }
+  useEffect(() => {
+    if (data && params.get("focus"))
+      document
+        .getElementById(`source-${params.get("focus")}`)
+        ?.scrollIntoView?.({ block: "center" });
+  }, [data, params]);
   const post = (path, body = {}) =>
     requestBackend("/api/admin" + path, { method: "POST", body });
   const action = (path, body = {}) => {
@@ -323,7 +345,7 @@ export default function LifecyclePage() {
               ])}
               <h2>Sổ quyền đã cấp</h2>
               {data.permissions.map((g) => (
-                <article key={g.id}>
+                <article id={`source-${g.id}`} key={g.id}>
                   <h3>
                     {g.userName} ·{" "}
                     {g.permission === "reward.fulfill"
@@ -375,7 +397,7 @@ export default function LifecyclePage() {
               ])}
               <h2>Chương trình và hạn mức</h2>
               {data.programs.map((p) => (
-                <article key={p.id}>
+                <article id={`source-${p.id}`} key={p.id}>
                   <h3>{p.title}</h3>
                   <p>
                     {labels[p.status]} · {p.quantity} quà/suất · {p.maxPerUser}{" "}
@@ -422,7 +444,7 @@ export default function LifecyclePage() {
               ])}
               <h2>Sổ duyệt cấp</h2>
               {data.requests.map((r) => (
-                <article key={r.id}>
+                <article id={`source-${r.id}`} key={r.id}>
                   <p>
                     {data.users.find((u) => u.id === r.userId)?.name} ·{" "}
                     {data.programs.find((p) => p.id === r.programId)?.title} ·{" "}
@@ -455,7 +477,7 @@ export default function LifecyclePage() {
               ))}
               <h2>Quyền nhận quà</h2>
               {data.grants.map((g) => (
-                <article key={g.id}>
+                <article id={`source-${g.id}`} key={g.id}>
                   <h3>
                     {g.userName} · {labels[g.status] || g.status}
                   </h3>
@@ -561,7 +583,7 @@ export default function LifecyclePage() {
                 }}
               />
               {data.returns.map((r) => (
-                <article key={r.id}>
+                <article id={`source-${r.id}`} key={r.id}>
                   <h3>Hồ sơ trả · {labels[r.status]}</h3>
                   <p>
                     {r.reason} · Hoàn {r.refundedPoints} điểm
@@ -663,7 +685,7 @@ export default function LifecyclePage() {
                 ...periodFields,
               ])}
               {data.periods.map((p) => (
-                <article key={p.id}>
+                <article id={`source-${p.id}`} key={p.id}>
                   <h3>
                     {p.title} · {labels[p.status]}
                   </h3>
@@ -743,7 +765,7 @@ export default function LifecyclePage() {
                 reasonField,
               ])}
               {data.awards.map((a) => (
-                <article key={a.id}>
+                <article id={`source-${a.id}`} key={a.id}>
                   <h3>
                     {a.userName} · {a.criteriaSnapshot.title} ·{" "}
                     {labels[a.effectiveStatus]}
@@ -843,7 +865,7 @@ export default function LifecyclePage() {
               {data.awards
                 .filter((a) => a.effectiveStatus === "issued")
                 .map((a) => (
-                  <article key={a.id}>
+                  <article id={`source-${a.id}`} key={a.id}>
                     <h3>
                       {a.userName} · {a.criteriaSnapshot.title}
                     </h3>
@@ -941,7 +963,7 @@ export default function LifecyclePage() {
               ))}
               <h2>Đối soát quà đã sử dụng</h2>
               {data.reconciliations.map((r) => (
-                <article key={r.id}>
+                <article id={`source-${r.id}`} key={r.id}>
                   <p>
                     {data.users.find((u) => u.id === r.userId)?.name} ·{" "}
                     {labels[r.status]} · {r.reason}

@@ -40,8 +40,10 @@ function getIconForReward(reward: Reward): RewardIcon {
 }
 
 export default function RewardsScreen() {
-  const { points, stations, rewards, rewardRedemptions, requestReward, cancelRewardRedemption } = useAppContext();
+  const { points, stations, operationsRequest, rewards, rewardRedemptions, requestReward, cancelRewardRedemption } = useAppContext();
   const [pickup, setPickup] = useState('');
+  const [locationInventory,setLocationInventory] = useState<{active:boolean;items:Array<Record<string,any>>}>({active:false,items:[]});
+  useEffect(()=>{let current=true;operationsRequest('inventory','/catalog').then(r=>{if(current)setLocationInventory(r.data);}).catch(()=>undefined);return()=>{current=false;};},[operationsRequest]);
   const [activeCategory, setActiveCategory] = useState('Tất cả');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedVoucher, setSelectedVoucher] = useState<Reward | null>(null);
@@ -70,6 +72,8 @@ export default function RewardsScreen() {
       return;
     }
     if (!pickup) { Alert.alert('Chọn nơi nhận', 'Chọn điểm nhận quà trước khi tạo mã.'); return; }
+    const local=locationInventory.items.find(r=>r.binId===pickup&&r.rewardId===reward.id);
+    if(locationInventory.active&&(!local||local.counting||local.available===0)){Alert.alert('Chưa thể giữ quà','Điểm đã chọn hết quà, đang kiểm kê hoặc tạm ngừng. Hãy chọn điểm khác.');return;}
     const ok = await requestReward(reward, pickup);
     Alert.alert(
       ok ? 'Đã tạo mã đổi thưởng' : 'Không thể tạo mã',
@@ -225,7 +229,8 @@ export default function RewardsScreen() {
                   <Text style={styles.detailsLabel}>Thông tin chi tiết</Text>
                   <Text style={styles.detailsText}>{selectedVoucher.description}</Text>
                   <Text style={styles.detailsLabel}>Chọn nơi nhận quà</Text>
-                  {stations.filter(s => ['active','full'].includes(s.status)).map(s => <Pressable key={s.id} accessibilityRole="radio" accessibilityState={{ checked: pickup === s.id }} onPress={() => setPickup(s.id)} style={{paddingVertical:12}}><Text>{pickup === s.id ? '●' : '○'} {s.name}</Text></Pressable>)}
+                  {locationInventory.active&&pickup&&<Text>{(()=>{const local=locationInventory.items.find(r=>r.binId===pickup&&r.rewardId===selectedVoucher.id);return local?.counting?'Đang kiểm kê tại điểm đã chọn':local?`Khả dụng tại điểm: ${local.available??'Theo hạn mức dịch vụ'}`:'Điểm không còn phục vụ';})()}</Text>}
+                  {stations.filter(s => ['active','full'].includes(s.status)&&(!locationInventory.active||locationInventory.items.some(r=>r.binId===s.id))).map(s => <Pressable key={s.id} accessibilityRole="radio" accessibilityState={{ checked: pickup === s.id }} onPress={() => setPickup(s.id)} style={{paddingVertical:12}}><Text>{pickup === s.id ? '●' : '○'} {s.name}</Text></Pressable>)}
                 </View>
               </ScrollView>
 

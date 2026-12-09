@@ -1348,7 +1348,7 @@ begin
   if v_role='admin' then return true; end if;
   if v_role is null then return false; end if;
   select id into v_grant from permission_grants where user_id=p_actor and permission=p_permission and status='active'
-    and starts_at<=now() and (ends_at is null or ends_at>now()) and (bin_id is null or bin_id=p_bin)
+    and starts_at<=now() and (ends_at is null or ends_at>now()) and ((inventory_location_id is null and (bin_id is null or bin_id=p_bin)) or (p_permission='reward.fulfill' and inventory_location_id=(select b.inventory_location_id from bins b where b.id=p_bin)))
     order by id limit 1 for share;
   return v_grant is not null;
 end; $$;
@@ -1822,6 +1822,7 @@ $$;
 create or replace function record_stock_movement() returns trigger language plpgsql as $$
 declare v_before integer; v_kind text; v_reason text; v_ref text;
 begin
+  if inventory_active() then return new; end if;
   if tg_op='UPDATE' then v_before:=old.stock; end if;
   if tg_op='UPDATE' and new.stock is not distinct from old.stock then return new; end if;
   v_kind:=coalesce(nullif(current_setting('ecoloop.stock_kind',true),''),case when tg_op='INSERT' then 'opening' else 'catalog' end);
@@ -2042,8 +2043,14 @@ update reward_redemption_batches b set status='expired',updated_at=now() where s
 
 create or replace function reserve_campus_reward(p_student text,p_items jsonb,p_ttl integer default 15,p_source text default 'points_redemption',p_reference text default '',p_program text default null,p_actor text default null,p_pickup text default null,p_note text default '')
 returns jsonb language plpgsql as $$
-declare v_user users%rowtype; v_reward rewards%rowtype; v_item jsonb; v_quantity integer; v_total integer:=0; v_id text:=gen_random_uuid()::text; v_expiry timestamptz:=now()+make_interval(mins=>least(43200,greatest(1,p_ttl))); v_each integer; v_fingerprint text;
+declare v_user users%rowtype; v_reward rewards%rowtype; v_item jsonb; v_quantity integer; v_total integer:=0; v_id text:=gen_random_uuid()::text; v_expiry timestamptz:=now()+make_interval(mins=>least(43200,greatest(1,p_ttl))); v_each integer; v_fingerprint text; v_location text; v_balance integer;
 begin
+  perform pg_advisory_xact_lock_shared(737418299419);
+  if exists(select 1 from inventory_runtime where id='main' and mode='counting') then raise exception 'INVENTORY_CUTOVER_IN_PROGRESS'; end if;
+  if inventory_active() then
+    select inventory_location_id into v_location from bins where id=p_pickup;
+    if v_location is null then raise exception 'INVENTORY_LOCATION_REQUIRED'; end if;
+  end if;
   v_fingerprint:=encode(digest(jsonb_build_object('items',p_items,'pickup',p_pickup,'program',p_program)::text,'sha256'),'hex');
   select * into v_user from users where id=p_student for update;
   if not found or v_user.status<>'active' or v_user.role='admin' or (p_source='points_redemption' and v_user.role<>'student') then raise exception 'INVALID_REWARD_RECIPIENT'; end if;
@@ -2059,8 +2066,8 @@ begin
   update reward_redemption_batches set status='expired',updated_at=now() where student_id=p_student and status='pending' and expires_at<=now();
   if p_source='points_redemption' and exists(select 1 from reward_redemption_batches where student_id=p_student and status='pending' and source_kind='points_redemption') then raise exception 'ACTIVE_REWARD_BATCH_EXISTS'; end if;
   if p_pickup is not null and not exists(select 1 from bins where id=p_pickup and status in ('active','full')) then raise exception 'INVALID_STATION'; end if;
-  insert into reward_redemption_batches(id,student_id,qr_token,expires_at,source_kind,source_reference,program_id,pickup_bin_id,granted_by,grant_note,request_fingerprint)
-  values(v_id,p_student,'ECL-REWARD-'||replace(gen_random_uuid()::text,'-',''),v_expiry,p_source,p_reference,p_program,p_pickup,p_actor,p_note,v_fingerprint);
+  insert into reward_redemption_batches(id,student_id,qr_token,expires_at,source_kind,source_reference,program_id,pickup_bin_id,granted_by,grant_note,request_fingerprint,inventory_location_id)
+  values(v_id,p_student,'ECL-REWARD-'||replace(gen_random_uuid()::text,'-',''),v_expiry,p_source,p_reference,p_program,p_pickup,p_actor,p_note,v_fingerprint,v_location);
   for v_item in select value from jsonb_array_elements(p_items) order by value->>'rewardId' loop
     if jsonb_typeof(v_item->'quantity') is distinct from 'number' or (v_item->>'quantity') !~ '^[1-9][0-9]*$' then raise exception 'INVALID_REWARD_QUANTITY'; end if;
     begin v_quantity:=(v_item->>'quantity')::integer; exception when numeric_value_out_of_range then raise exception 'INVALID_REWARD_QUANTITY'; end;
@@ -2069,10 +2076,18 @@ begin
     if not found then raise exception 'REWARD_NOT_FOUND'; end if;
     if exists(select 1 from reward_redemption_items where batch_id=v_id and reward_id=v_reward.id) then raise exception 'DUPLICATE_REWARD_ITEM'; end if;
     if v_reward.stock is not null and v_reward.stock-reserved_reward_quantity(v_reward.id)<v_quantity then raise exception 'REWARD_OUT_OF_STOCK'; end if;
+    if inventory_active() then
+      perform inventory_assert_writable(v_location,v_reward.id);
+      if v_reward.stock is null and v_reward.fulfillment_kind<>'service' then raise exception 'INVENTORY_UNTRACKED_STOCK'; end if;
+      if v_reward.stock is not null then
+        select usable into v_balance from inventory_balances where location_id=v_location and reward_id=v_reward.id for update;
+        if coalesce(v_balance,0)-inventory_reserved(v_location,v_reward.id)<v_quantity then raise exception 'INVENTORY_INSUFFICIENT'; end if;
+      end if;
+    end if;
     v_each:=case when p_source='points_redemption' then v_reward.cost_points else 0 end;
     if v_each::bigint*v_quantity>2147483647-v_total then raise exception 'REWARD_TOTAL_INVALID'; end if;
     insert into reward_redemption_items(id,batch_id,reward_id,reward_title,quantity,points_each,points_total,fulfillment_kind) values(gen_random_uuid()::text,v_id,v_reward.id,v_reward.title,v_quantity,v_each,v_each*v_quantity,v_reward.fulfillment_kind);
-    insert into reward_reservations(batch_id,reward_id,quantity,state,expires_at) values(v_id,v_reward.id,v_quantity,'active',v_expiry);
+    insert into reward_reservations(batch_id,reward_id,quantity,state,expires_at,inventory_location_id) values(v_id,v_reward.id,v_quantity,'active',v_expiry,v_location);
     v_total:=v_total+v_each*v_quantity;
   end loop;
   if available_campus_points(p_student)<v_total then raise exception 'INSUFFICIENT_POINTS'; end if;
@@ -2086,6 +2101,8 @@ $$;
 create or replace function scan_reward_redemption_batch(p_qr_token text,p_actor_id text) returns jsonb language plpgsql as $$
 declare v_batch reward_redemption_batches%rowtype; v_user users%rowtype; v_owner text; v_points integer; v_item record;
 begin
+  perform pg_advisory_xact_lock_shared(737418299419);
+  if exists(select 1 from inventory_runtime where id='main' and mode='counting') then raise exception 'INVENTORY_CUTOVER_IN_PROGRESS'; end if;
   select student_id into v_owner from reward_redemption_batches where qr_token=p_qr_token;
   if v_owner is null then raise exception 'REWARD_BATCH_NOT_FOUND'; end if;
   select * into v_user from users where id=v_owner for update;
@@ -2106,13 +2123,24 @@ begin
   if not found or v_user.points<v_points then raise exception 'INSUFFICIENT_POINTS'; end if;
   for v_item in select i.*,r.stock from reward_redemption_items i join rewards r on r.id=i.reward_id where i.batch_id=v_batch.id order by i.reward_id for update of r loop
     if not exists(select 1 from reward_reservations where batch_id=v_batch.id and reward_id=v_item.reward_id and state='active' and quantity=v_item.quantity and expires_at>now()) then raise exception 'REWARD_RESERVATION_MISSING'; end if;
+    if inventory_active() then
+      perform inventory_assert_writable(v_batch.inventory_location_id,v_item.reward_id);
+      if not exists(select 1 from reward_reservations where batch_id=v_batch.id and reward_id=v_item.reward_id and inventory_location_id=v_batch.inventory_location_id) then raise exception 'REWARD_RESERVATION_MISSING'; end if;
+      perform 1 from inventory_balances where location_id=v_batch.inventory_location_id and reward_id=v_item.reward_id for update;
+    end if;
     if v_item.stock is not null and v_item.stock<v_item.quantity then raise exception 'REWARD_OUT_OF_STOCK'; end if;
   end loop;
   update point_holds set state='consumed' where batch_id=v_batch.id;
   update reward_reservations set state='consumed' where batch_id=v_batch.id;
   update users set points=points-v_points,updated_at=now() where id=v_owner;
   perform set_config('ecoloop.stock_kind','redemption',true); perform set_config('ecoloop.stock_reference',v_batch.id,true);
+  if inventory_active() then
+    for v_item in select i.* from reward_redemption_items i join rewards r on r.id=i.reward_id where i.batch_id=v_batch.id and r.stock is not null order by i.reward_id loop
+      perform inventory_move(v_batch.inventory_location_id,v_item.reward_id,-v_item.quantity,0,'redemption',v_batch.id,'Ban giao qua',p_actor_id);
+    end loop;
+  else
   update rewards r set stock=case when r.stock is null then null else r.stock-i.quantity end,updated_at=now() from reward_redemption_items i where i.batch_id=v_batch.id and r.id=i.reward_id;
+  end if;
   update reward_redemption_batches set status='fulfilled',scanned_by=p_actor_id,scanned_at=now(),fulfilled_at=now(),updated_at=now() where id=v_batch.id;
   if v_points>0 then
     insert into point_history(user_id,class,bin_group,action,points,source,description,status,reference_type,reference_id) values(v_owner,'reward','Đổi thưởng','Đổi phần thưởng',-v_points,'reward_redemption','Trừ điểm khi bàn giao quà','confirmed','reward_redemption_batch',v_batch.id);
@@ -2122,6 +2150,8 @@ end; $$;
 create or replace function finalize_reward_redemption_batch(p_batch_id text,p_actor_id text,p_status text,p_note text default '') returns jsonb language plpgsql as $$
 declare v_batch reward_redemption_batches%rowtype; v_owner text;
 begin
+  perform pg_advisory_xact_lock_shared(737418299419);
+  if exists(select 1 from inventory_runtime where id='main' and mode='counting') then raise exception 'INVENTORY_CUTOVER_IN_PROGRESS'; end if;
   if not exists(select 1 from users where id=p_actor_id and role='admin' and status='active') then raise exception 'INVALID_REDEMPTION_ACTOR'; end if;
   select student_id into v_owner from reward_redemption_batches where id=p_batch_id;
   perform 1 from users where id=v_owner for update;
@@ -2230,6 +2260,168 @@ do $$ declare t text; begin
   execute format('create trigger immutable_recognition before update or delete on %I for each row execute function protect_recognition_snapshot()',t);
  end loop;
  foreach t in array array['recognition_definitions','recognition_periods','recognition_awards','recognition_benefits','recognition_evidence','recognition_period_scores','benefit_reconciliations','lifecycle_bulk_jobs','lifecycle_bulk_results'] loop
+  execute format('drop trigger if exists integrity_audit on %I',t);
+  execute format('create trigger integrity_audit after insert or update or delete on %I for each row execute function record_audit_change()',t);
+ end loop;
+end; $$;
+
+
+-- P4: per-location inventory. Cutover is explicit; no physical locations are inferred.
+create table if not exists inventory_runtime(id text primary key check(id='main'), mode text not null default 'preparing' check(mode in ('preparing','counting','active')),activated_by text references users(id),activated_at timestamptz,reason text not null default '');
+alter table inventory_runtime drop constraint if exists inventory_runtime_mode_check;
+alter table inventory_runtime add constraint inventory_runtime_mode_check check(mode in ('preparing','counting','active'));
+insert into inventory_runtime(id) values('main') on conflict do nothing;
+create or replace function inventory_active() returns boolean language sql stable as $$ select coalesce((select mode='active' from inventory_runtime where id='main'),false); $$;
+create table if not exists inventory_locations(id text primary key default gen_random_uuid()::text,code text not null unique,name text not null,address text not null default '',kind text not null check(kind in ('warehouse','pickup')),status text not null default 'active' check(status in ('active','paused','closed')),created_by text not null references users(id),created_at timestamptz not null default now());
+alter table inventory_locations drop constraint if exists inventory_locations_status_check;
+alter table inventory_locations add constraint inventory_locations_status_check check(status in ('active','paused','closed'));
+alter table bins add column if not exists inventory_location_id text references inventory_locations(id) on delete restrict;
+create index if not exists idx_bin_inventory_location on bins(inventory_location_id);
+alter table permission_grants add column if not exists inventory_location_id text references inventory_locations(id) on delete restrict;
+alter table permission_grants drop constraint if exists permission_grants_permission_check;
+alter table permission_grants add constraint permission_grants_permission_check check(permission in ('contribution.verify','reward.fulfill','inventory.view','inventory.receive','inventory.dispatch','inventory.transfer.request','inventory.transfer.approve','inventory.count','inventory.adjust.approve'));
+alter table permission_grants drop constraint if exists permission_grants_inventory_scope;
+alter table permission_grants add constraint permission_grants_inventory_scope check(inventory_location_id is null or bin_id is null);
+create index if not exists idx_grant_inventory on permission_grants(inventory_location_id,user_id,permission);
+create table if not exists inventory_balances(location_id text not null references inventory_locations(id),reward_id text not null references rewards(id),usable integer not null default 0 check(usable>=0),quarantine integer not null default 0 check(quarantine>=0),updated_at timestamptz not null default now(),primary key(location_id,reward_id));
+create index if not exists idx_inventory_reward on inventory_balances(reward_id,location_id);
+create table if not exists inventory_openings(id text primary key default gen_random_uuid()::text,location_id text not null references inventory_locations(id),reward_id text not null references rewards(id),quantity integer not null check(quantity>=0),declared_total integer not null check(declared_total>=0),reference text not null unique,reason text not null,created_by text not null references users(id),created_at timestamptz not null default now(),cancelled boolean not null default false);
+alter table inventory_openings add column if not exists cancelled boolean not null default false;
+alter table inventory_openings drop constraint if exists inventory_openings_location_id_reward_id_key;
+create unique index if not exists idx_inventory_opening_active on inventory_openings(location_id,reward_id) where not cancelled;
+create table if not exists inventory_movements(id bigint generated always as identity primary key,location_id text not null references inventory_locations(id),reward_id text not null references rewards(id),usable_delta integer not null,quarantine_delta integer not null,usable_after integer not null,quarantine_after integer not null,kind text not null,reference text not null,reason text not null,actor_id text references users(id),created_at timestamptz not null default now(),unique(location_id,reward_id,kind,reference));
+create index if not exists idx_inventory_movement_history on inventory_movements(location_id,id desc);
+create index if not exists idx_inventory_movement_reward on inventory_movements(reward_id,id desc);
+create table if not exists inventory_transfers(id text primary key default gen_random_uuid()::text,source_id text not null references inventory_locations(id),destination_id text not null references inventory_locations(id),reference text not null unique,status text not null default 'submitted' check(status in ('submitted','approved','dispatched','partially_received','received','closed','cancelled')),expires_at timestamptz not null,requested_by text not null references users(id),approved_by text references users(id),dispatched_by text references users(id),closed_by text references users(id),reason text not null,close_reason text not null default '',created_at timestamptz not null default now(),check(source_id<>destination_id));
+create index if not exists idx_transfer_source on inventory_transfers(source_id,status);
+create index if not exists idx_transfer_destination on inventory_transfers(destination_id,status);
+create table if not exists inventory_transfer_lines(id text primary key default gen_random_uuid()::text,transfer_id text not null references inventory_transfers(id),reward_id text not null references rewards(id),quantity integer not null check(quantity>0),received_good integer not null default 0 check(received_good>=0),received_damaged integer not null default 0 check(received_damaged>=0),written_off integer not null default 0 check(written_off>=0),unique(transfer_id,reward_id),check(received_good+received_damaged+written_off<=quantity));
+create index if not exists idx_transfer_line_reward on inventory_transfer_lines(reward_id);
+create table if not exists inventory_transfer_receipts(id text primary key default gen_random_uuid()::text,transfer_id text not null references inventory_transfers(id),received_by text not null references users(id),reason text not null,created_at timestamptz not null default now());
+create index if not exists idx_transfer_receipt_transfer on inventory_transfer_receipts(transfer_id);
+create table if not exists inventory_transfer_receipt_lines(receipt_id text not null references inventory_transfer_receipts(id),line_id text not null references inventory_transfer_lines(id),good integer not null check(good>=0),damaged integer not null check(damaged>=0),primary key(receipt_id,line_id),check(good+damaged>0));
+create index if not exists idx_receipt_source_line on inventory_transfer_receipt_lines(line_id);
+create table if not exists inventory_stocktakes(id text primary key default gen_random_uuid()::text,location_id text not null references inventory_locations(id),reward_id text not null references rewards(id),status text not null default 'counting' check(status in ('counting','approved','cancelled','interrupted')),expected_usable integer not null,expected_quarantine integer not null,counted_usable integer check(counted_usable>=0),counted_quarantine integer check(counted_quarantine>=0),counted_by text not null references users(id),reviewed_by text references users(id),expires_at timestamptz not null default now()+interval '4 hours',reason text not null,review_reason text not null default '',created_at timestamptz not null default now());
+create index if not exists idx_stocktake_freeze on inventory_stocktakes(location_id,reward_id,status,expires_at);
+alter table reward_redemption_batches add column if not exists inventory_location_id text references inventory_locations(id);
+alter table reward_reservations add column if not exists inventory_location_id text references inventory_locations(id);
+create index if not exists idx_inventory_reservation on reward_reservations(inventory_location_id,reward_id,state,expires_at);
+alter table reward_return_lines add column if not exists inventory_location_id text references inventory_locations(id);
+alter table reward_return_lines add column if not exists good_quantity integer;
+alter table reward_return_lines add column if not exists damaged_quantity integer;
+alter table reward_return_lines add column if not exists inventory_received_at timestamptz;
+create or replace function inventory_can(p_user text,p_permission text,p_location text) returns boolean language plpgsql as $$
+begin
+ if exists(select 1 from users where id=p_user and status='active' and role='admin') then return true; end if;
+ if not exists(select 1 from users where id=p_user and status='active' and (role<>'student' or (nullif(student_code,'') is not null and nullif(faculty_code,'') is not null and nullif(phone_number,'') is not null))) then return false; end if;
+ perform 1 from permission_grants g where g.user_id=p_user and g.permission=p_permission and g.status='active' and g.starts_at<=now() and (g.ends_at is null or g.ends_at>now()) and
+ (g.inventory_location_id=p_location or (p_permission='reward.fulfill' and g.inventory_location_id is null and (g.bin_id is null or exists(select 1 from bins b where b.id=g.bin_id and b.inventory_location_id=p_location)))) order by g.id limit 1 for share;
+ return found;
+end; $$;
+create or replace function inventory_reserved(p_location text,p_reward text) returns integer language sql as $$
+ select (coalesce((select sum(quantity) from reward_reservations where inventory_location_id=p_location and reward_id=p_reward and state='active' and expires_at>now()),0)+coalesce((select sum(l.quantity) from inventory_transfer_lines l join inventory_transfers t on t.id=l.transfer_id where t.source_id=p_location and l.reward_id=p_reward and t.status in ('submitted','approved') and t.expires_at>now()),0))::integer;
+$$;
+create or replace function inventory_assert_writable(p_location text,p_reward text) returns void language plpgsql as $$
+begin
+ if not exists(select 1 from inventory_locations where id=p_location and status='active') then raise exception 'INVENTORY_LOCATION_REQUIRED'; end if;
+ if exists(select 1 from inventory_stocktakes where location_id=p_location and reward_id=p_reward and status='counting' and expires_at>now()) then raise exception 'INVENTORY_COUNTING'; end if;
+end; $$;
+create or replace function inventory_move(p_location text,p_reward text,p_usable integer,p_quarantine integer,p_kind text,p_reference text,p_reason text,p_actor text) returns void language plpgsql as $$
+declare b inventory_balances%rowtype; previous_flag text;
+begin
+ perform 1 from rewards where id=p_reward for update;
+ perform inventory_assert_writable(p_location,p_reward);
+ insert into inventory_balances(location_id,reward_id) values(p_location,p_reward) on conflict do nothing;
+ select * into b from inventory_balances where location_id=p_location and reward_id=p_reward for update;
+ if exists(select 1 from inventory_movements where location_id=p_location and reward_id=p_reward and kind=p_kind and reference=p_reference) then
+  if exists(select 1 from inventory_movements where location_id=p_location and reward_id=p_reward and kind=p_kind and reference=p_reference and (usable_delta<>p_usable or quarantine_delta<>p_quarantine)) then raise exception 'CLIENT_REQUEST_CONFLICT'; end if;
+  return;
+ end if;
+ if b.usable+p_usable<inventory_reserved(p_location,p_reward) or b.quarantine+p_quarantine<0 then raise exception 'INVENTORY_INSUFFICIENT'; end if;
+ update inventory_balances set usable=usable+p_usable,quarantine=quarantine+p_quarantine,updated_at=now() where location_id=p_location and reward_id=p_reward returning * into b;
+ insert into inventory_movements(location_id,reward_id,usable_delta,quarantine_delta,usable_after,quarantine_after,kind,reference,reason,actor_id) values(p_location,p_reward,p_usable,p_quarantine,b.usable,b.quarantine,p_kind,p_reference,p_reason,p_actor);
+ if inventory_active() then
+  previous_flag:=coalesce(current_setting('ecoloop.inventory_write',true),'');
+  perform set_config('ecoloop.inventory_write','on',true);
+  update rewards set stock=(select coalesce(sum(usable),0)::integer from inventory_balances where reward_id=p_reward),updated_at=now() where id=p_reward;
+  perform set_config('ecoloop.inventory_write',previous_flag,true);
+ end if;
+end; $$;
+create or replace function protect_reserved_stock() returns trigger language plpgsql as $$
+begin
+ if exists(select 1 from inventory_runtime where id='main' and mode='counting') and NEW.stock is distinct from OLD.stock then raise exception 'INVENTORY_CUTOVER_IN_PROGRESS'; end if;
+ if inventory_active() and NEW.stock is distinct from OLD.stock and coalesce(current_setting('ecoloop.inventory_write',true),'')<>'on' then raise exception 'INVENTORY_LOCATION_REQUIRED'; end if;
+ if NEW.stock is not null and NEW.stock<reserved_reward_quantity(NEW.id) then raise exception 'STOCK_RESERVED'; end if;
+ return NEW;
+end; $$;
+create or replace function immutable_inventory_record() returns trigger language plpgsql as $$
+begin
+ if TG_TABLE_NAME='inventory_openings' and TG_OP='UPDATE' and not (to_jsonb(OLD)->>'cancelled')::boolean and (to_jsonb(NEW)->>'cancelled')::boolean and (to_jsonb(OLD)-'cancelled')=(to_jsonb(NEW)-'cancelled') then return NEW; end if;
+ raise exception 'IMMUTABLE_INVENTORY_RECORD'; end; $$;
+create or replace function inventory_bin_mapping_guard() returns trigger language plpgsql as $$
+begin
+ if OLD.inventory_location_id is not null and NEW.inventory_location_id is distinct from OLD.inventory_location_id then raise exception 'INVENTORY_MAPPING_IMMUTABLE'; end if;
+ return NEW;
+end; $$;
+drop trigger if exists inventory_bin_mapping on bins;
+create trigger inventory_bin_mapping before update of inventory_location_id on bins for each row execute function inventory_bin_mapping_guard();
+do $$ declare t text; begin
+ foreach t in array array['inventory_locations','inventory_balances','inventory_openings','inventory_movements','inventory_runtime','inventory_transfers','inventory_transfer_lines','inventory_transfer_receipts','inventory_transfer_receipt_lines','inventory_stocktakes'] loop
+  execute format('drop trigger if exists integrity_audit on %I',t);
+  execute format('create trigger integrity_audit after insert or update or delete on %I for each row execute function record_audit_change()',t);
+ end loop;
+ foreach t in array array['inventory_movements','inventory_openings','inventory_transfer_receipts','inventory_transfer_receipt_lines'] loop
+  execute format('drop trigger if exists immutable_inventory on %I',t);
+  execute format('create trigger immutable_inventory before update or delete on %I for each row execute function immutable_inventory_record()',t);
+ end loop;
+end; $$;
+
+
+-- P4: a durable projection of work; domain tables remain authoritative.
+create table if not exists work_queue_policies(step text primary key,hours integer not null check(hours between 1 and 720),priority integer not null default 2 check(priority between 1 and 3));
+insert into work_queue_policies(step,hours,priority) values('approve_award',48,2),('receive_return',24,2),('approve_return',24,2),('restock_return',24,2),('review_appeal',72,2),('review_risk',24,1),('review_legacy',72,1),('review_expiring',168,2),('review_expired',24,1),('reconcile_benefit',48,1),('approve_transfer',24,2),('dispatch_transfer',24,2),('receive_transfer',24,2),('reconcile_transfer',24,1),('close_transfer',24,2),('record_count',4,2),('approve_count',4,2) on conflict do nothing;
+create table if not exists work_items(id text primary key default gen_random_uuid()::text,source_type text not null,source_id text not null,step text not null,title text not null,required_permission text not null,location_id text references inventory_locations(id),subject_id text references users(id),excluded_users text[] not null default '{}',href text not null,status text not null default 'open' check(status in ('open','in_progress','waiting','blocked','resolved','cancelled')),assignee_id text references users(id),due_at timestamptz not null,priority integer not null default 2 check(priority between 1 and 3),version integer not null default 1,acknowledged_at timestamptz,created_at timestamptz not null default now(),updated_at timestamptz not null default now(),unique(source_type,source_id,step));
+create index if not exists idx_work_open_due on work_items(status,due_at,id);
+create index if not exists idx_work_assignee_due on work_items(assignee_id,status,due_at,id);
+create index if not exists idx_work_location_due on work_items(location_id,status,due_at,id);
+create table if not exists work_item_events(id bigint generated always as identity primary key,work_id text not null references work_items(id),actor_id text references users(id),action text not null,reason text not null,data jsonb not null default '{}',created_at timestamptz not null default now());
+create index if not exists idx_work_events on work_item_events(work_id,id);
+create table if not exists work_queue_events(id bigint generated always as identity primary key,source_type text not null,source_id text not null,processed_at timestamptz,created_at timestamptz not null default now(),unique(source_type,source_id));
+alter table client_requests drop constraint if exists client_requests_kind_check;
+alter table client_requests add constraint client_requests_kind_check check(kind in ('submission','feedback','inventory-receipt','inventory-relocate') or kind like 'transfer-%');
+create index if not exists idx_work_pending_events on work_queue_events(id) where processed_at is null;
+create table if not exists work_item_notices(work_id text not null references work_items(id),stage text not null,recipient_id text not null references users(id),due_at timestamptz not null,created_at timestamptz not null default now(),primary key(work_id,stage,recipient_id,due_at));
+create or replace function queue_work_change() returns trigger language plpgsql as $$
+declare d jsonb; begin
+ d:=case when TG_OP='DELETE' then to_jsonb(OLD) else to_jsonb(NEW) end;
+ insert into work_queue_events(source_type,source_id) values(TG_TABLE_NAME,d->>'id') on conflict(source_type,source_id) do update set processed_at=null;
+ return null;
+end; $$;
+create or replace view work_source_rows as
+ select 'award'::text as source_type,a.id as source_id,'approve_award'::text as step,'Duyệt đề nghị thưởng'::text as title,'admin'::text as required_permission,b.inventory_location_id as location_id,a.user_id as subject_id,array_remove(array[a.user_id,case when p.requires_second_approval then a.requested_by else null end],null) as excluded_users,a.created_at,'/lifecycle?section=rewards&focus='||a.id as href
+ from reward_award_requests a join reward_programs p on p.id=a.program_id left join bins b on b.id=p.pickup_bin_id where a.status='pending'
+ union all select 'return',r.id,case when r.status='requested' then 'receive_return' else 'approve_return' end,case when r.status='requested' then 'Tiếp nhận hàng trả' else 'Duyệt hoàn điểm' end,case when r.status='requested' and b.inventory_location_id is not null and inventory_active() then 'inventory.receive' else 'admin' end,b.inventory_location_id,b.student_id,array[b.student_id],coalesce(r.received_at,r.created_at),'/lifecycle?section=returns&focus='||r.id from reward_returns r join reward_redemption_batches b on b.id=r.batch_id where r.status in ('requested','received')
+ union all select 'return_line',l.id,'restock_return','Kiểm nhận nhập lại tồn','admin',l.inventory_location_id,b.student_id,array[b.student_id],coalesce(r.reviewed_at,r.created_at),'/lifecycle?section=returns&focus='||r.id from reward_return_lines l join reward_returns r on r.id=l.return_id join reward_redemption_batches b on b.id=r.batch_id where r.status='approved' and l.condition='restockable' and l.received_quantity>0 and l.restocked_at is null
+ union all select 'appeal',a.id,'review_appeal','Xử lý khiếu nại','admin',null,a.user_id,array[a.user_id],a.created_at,'/daily?focus='||a.id from submission_appeals a where a.status='open'
+ union all select 'risk',s.id,'review_risk','Kiểm tra giao dịch bất thường','admin',b.inventory_location_id,s.user_id,array[s.user_id],s.created_at,'/ecopoints?section=submissions&focus='||s.id from recycling_submissions s left join bins b on b.id=s.bin_id where s.status='PENDING_REVIEW'
+ union all select 'permission',g.id,case when g.legacy and g.ends_at is null then 'review_legacy' when g.ends_at<=now() then 'review_expired' else 'review_expiring' end,'Rà soát quyền nghiệp vụ','admin',g.inventory_location_id,g.user_id,array[g.user_id],case when g.ends_at is null then g.created_at when g.ends_at<=now() then g.ends_at else g.ends_at-interval '7 days' end,'/lifecycle?section=permissions&focus='||g.id from permission_grants g where g.status='active' and ((g.legacy and g.ends_at is null) or g.ends_at<=now()+interval '7 days')
+ union all select 'benefit',r.id,'reconcile_benefit','Đối soát quyền lợi đã phát','admin',b.inventory_location_id,r.user_id,array_remove(array[r.user_id,r.created_by],null),r.created_at,'/lifecycle?section=linked&focus='||r.id from benefit_reconciliations r join reward_redemption_batches b on b.id=r.batch_id where r.status='open'
+ union all select 'transfer',t.id,case t.status when 'submitted' then 'approve_transfer' when 'approved' then 'dispatch_transfer' when 'received' then 'close_transfer' else 'receive_transfer' end,'Xử lý điều chuyển quà',case t.status when 'submitted' then 'inventory.transfer.approve' when 'approved' then 'inventory.dispatch' when 'received' then 'inventory.transfer.approve' else 'inventory.receive' end,case when t.status in ('dispatched','partially_received') then t.destination_id else t.source_id end,null,array_remove(array[case when t.status='submitted' then t.requested_by when t.status in ('dispatched','partially_received','received') then t.dispatched_by else null end],null),t.created_at,'/inventory?transfer='||t.id from inventory_transfers t where t.status in ('submitted','approved','dispatched','partially_received','received')
+ union all select 'transfer',t.id,'reconcile_transfer','Đối soát điều chuyển còn thiếu','inventory.transfer.approve',t.source_id,null,array[t.dispatched_by],t.created_at,'/inventory?transfer='||t.id from inventory_transfers t where t.status='partially_received'
+ union all select 'count',c.id,case when c.counted_usable is null then 'record_count' else 'approve_count' end,'Kiểm kê tồn quà',case when c.counted_usable is null then 'inventory.count' else 'inventory.adjust.approve' end,c.location_id,null,case when c.counted_usable is null then '{}'::text[] else array[c.counted_by] end,c.created_at,'/inventory?count='||c.id from inventory_stocktakes c where c.status='counting';
+create or replace function work_allowed(p_user text,p_work text) returns boolean language plpgsql as $$
+declare w work_items%rowtype; begin
+ select * into w from work_items where id=p_work;
+ if not found or p_user=any(w.excluded_users) or not exists(select 1 from users where id=p_user and status='active') then return false; end if;
+ if exists(select 1 from users where id=p_user and role='admin') then return true; end if;
+ return w.required_permission<>'admin' and inventory_can(p_user,w.required_permission,w.location_id);
+end; $$;
+do $$ declare t text; begin
+ foreach t in array array['reward_award_requests','reward_returns','reward_return_lines','submission_appeals','recycling_submissions','permission_grants','benefit_reconciliations','inventory_transfers','inventory_transfer_lines','inventory_stocktakes'] loop
+  execute format('drop trigger if exists work_change on %I',t);
+  execute format('create trigger work_change after insert or update or delete on %I for each row execute function queue_work_change()',t);
+ end loop;
+ foreach t in array array['work_items','work_item_events','work_queue_policies'] loop
   execute format('drop trigger if exists integrity_audit on %I',t);
   execute format('create trigger integrity_audit after insert or update or delete on %I for each row execute function record_audit_change()',t);
  end loop;

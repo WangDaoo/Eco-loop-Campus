@@ -33,10 +33,14 @@ import DailyToolsPage from "./pages/DailyToolsPage";
 import BackupsPage from "./pages/BackupsPage";
 import EngagementPage from "./pages/EngagementPage";
 import LifecyclePage from "./pages/LifecyclePage";
+import InventoryPage from "./pages/InventoryPage";
+import WorkQueuePage from "./pages/WorkQueuePage";
 import { AdminAuthProvider, useAdminAuth } from "./services/authContext";
 
 const navItems = [
   { path: "/dashboard", label: "Tổng quan", icon: House, element: <DashboardPage /> },
+  { path: "/work", label: "Việc cần xử lý", icon: ListChecks, element: <WorkQueuePage /> },
+  { path: "/inventory", label: "Kho theo điểm", icon: Trash, element: <InventoryPage /> },
   { path: "/scans", label: "Lượt quét", icon: ListChecks, element: <ScansPage /> },
   { path: "/users", label: "Người dùng", icon: UsersThree, element: <UsersPage /> },
   { path: "/lifecycle", label: "Danh hiệu / Quyền lợi", icon: ListChecks, element: <LifecyclePage /> },

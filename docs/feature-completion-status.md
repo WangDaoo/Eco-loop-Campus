@@ -9,6 +9,7 @@ Cập nhật ngày 09/12/2026. Các mục dưới đây đã được triển kh
 | Công cụ hằng ngày | Danh mục loại rác/nhiệm vụ, hộp thư, khiếu nại và điều chỉnh điểm một lần, phản hồi hai chiều, cache/bản nháp có ảnh và chống gửi trùng, sổ kho quà, sao lưu và phục hồi | Build mobile mới; push cần EAS/FCM/APNs; sao lưu định kỳ mặc định tắt |
 | Tham gia và đo lường | Chiến dịch theo khoảng tham gia, nhà tài trợ và sổ chứng từ, cộng đồng có kiểm duyệt, báo cáo/CSV tác động, IoT có khóa và chống phát lại, registry/kích hoạt/chuyển lại model | Cấu hình cảm biến thật, nhập hệ số có căn cứ, triển khai artifact đã đánh giá tới máy chủ |
 | Tài khoản, danh hiệu và quyền lợi (P0–P3) | Bảo vệ admin cuối cùng, quyền theo điểm/thời hạn, sổ cấp thưởng, giữ điểm/tồn, trả từng phần có kiểm nhận, danh hiệu có bằng chứng và kỳ xét, quyền lợi liên kết, cấp hàng loạt và đối soát thu hồi | Rà soát quyền kế thừa và loại bàn giao quà; nâng cấp schema/backend/web/mobile cùng phiên bản; có admin duyệt độc lập khi chính sách yêu cầu |
+| Kho theo điểm và bảng công việc (P4) | Tồn usable/quarantine từng kho, số đầu kỳ có đối chiếu/hủy đảo, giữ/phát/đổi nơi nhận/hoàn đúng kho, điều chuyển hai đầu và nhận từng phần, kiểm kê đóng băng theo SKU với duyệt độc lập, bảng việc có nguồn/phân công/hạn/lịch sử và worker nhắc chống trùng | Đếm và ký số đầu kỳ thật; bật WORK_QUEUE_ENABLED; cài mobile mới; nghiệm thu pilot 5 ngày hoạt động, tối đa 30 người |
 
 ## Các ranh giới đã giữ
 

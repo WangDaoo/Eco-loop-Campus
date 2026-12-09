@@ -33,6 +33,7 @@ import { OutboxItem } from '../services/outboxQueue';
 type SyncSource = 'backend';
 
 type AppContextValue = {
+  operationsRequest: (kind: 'inventory' | 'work', path?: string, body?: Record<string, unknown>) => Promise<Record<string, any>>;
   engagementRequest: (path?: string, body?: Record<string, unknown>) => Promise<Record<string, any>>;
   lifecycleRequest: (kind: 'benefits' | 'recognition' | 'permissions', path?: string, body?: Record<string, unknown>) => Promise<Record<string, any>>;
   dailyRequest: (path?: string, body?: Record<string, unknown>) => Promise<Record<string, any>>;
@@ -548,6 +549,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const value = useMemo(
     () => ({
+      operationsRequest: remoteStore.operationsRequest,
       lifecycleRequest: remoteStore.lifecycleRequest,
       dailyRequest: remoteStore.dailyRequest,
       engagementRequest: remoteStore.engagementRequest,

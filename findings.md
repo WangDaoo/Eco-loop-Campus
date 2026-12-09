@@ -138,3 +138,11 @@ Các mục 1–9 là phát hiện tĩnh cần được khóa bằng test đỏ t
 
 - Tài liệu chuẩn đối chiếu cho các đợt sau: OpenID Connect Core (https://openid.net/specs/openid-connect-core-1_0.html) định nghĩa định danh issuer/sub; RFC 9700 (https://www.rfc-editor.org/rfc/rfc9700.html) hướng dẫn an toàn OAuth/PKCE; SCIM RFC 7644 (https://www.rfc-editor.org/info/rfc7644/) là lựa chọn đồng bộ nếu phía trường hỗ trợ, không giả định trường đã có SCIM. Open Badges 3.0 (https://www.imsglobal.org/spec/ob/v3p0/) có cấu trúc achievement credential, proof và status; ví dụ cryptosuite eddsa-rdfc-2022. Các lựa chọn tích hợp trong plan là đề xuất, không phải xác nhận hệ thống trường/đối tác đã sẵn sàng.
 - Worker push hiện dùng PostgreSQL outbox/FOR UPDATE SKIP LOCKED; có thể tái dùng cách vận hành cho work queue, không cần thêm hạ tầng hàng đợi cho MVP.
+
+## P4 triển khai ngày 09/12/2026
+
+- Baseline P0–P3 được chốt tại 18258336 trên codex/p4-inventory-workqueue. Không tìm thấy DATABASE_URL thật hoặc .runtime/DATABASE_URL.txt; số tồn vật lý thật chưa thể kiểm kê tại workspace.
+- Đã chuyển giữ/phát/hoàn và đổi nơi nhận sang inventory_location_id, số dư usable/quarantine với ledger bất biến. Chuyển đổi là thao tác rõ ràng, có cửa sổ counting và hủy chứng từ đảo trước active.
+- Công việc là projection từ hồ sơ nghiệp vụ; trạng thái generic không thay quyết định tài chính. Worker dùng khóa transaction, outbox và dedup thông báo; GET cũng đồng bộ khi worker tắt.
+- Sửa đường dẫn giao dịch bất thường từ AI predictions sang Ecopoints/submissions đúng nguồn. Liên kết khiếu nại mở và focus đúng hồ sơ.
+- Benchmark nguồn thực giả lập 10.000 hàng: warm P95 869,03 ms, cold 2.221,33 ms; PostgreSQL 16.15 cục bộ tắt fsync. Chưa xác minh mạng/tải production.

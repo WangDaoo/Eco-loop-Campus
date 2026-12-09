@@ -136,7 +136,10 @@ function FeedbackThread({ feedback, messages, busy, run }) {
 }
 
 export default function DailyToolsPage() {
-  const [tab, setTab] = useState("notifications");
+  const [focus] = useState(() =>
+    new URLSearchParams(window.location.hash.split("?")[1] || "").get("focus"),
+  );
+  const [tab, setTab] = useState(focus ? "appeals" : "notifications");
   const [data, setData] = useState(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -147,6 +150,13 @@ export default function DailyToolsPage() {
     minimumStock: 0,
     reason: "",
   });
+  useEffect(() => {
+    if (focus && data && tab === "appeals") {
+      const selected = document.getElementById("appeal-" + focus);
+      selected?.scrollIntoView?.({ block: "center" });
+      selected?.focus();
+    }
+  }, [focus, data, tab]);
   useEffect(() => {
     let active = true;
     dailyRequest()
@@ -242,7 +252,12 @@ export default function DailyToolsPage() {
               </p>
               {data.appeals.length === 0 && <p>Chưa có khiếu nại.</p>}
               {data.appeals.map((a) => (
-                <article key={a.id} className="eg-card">
+                <article
+                  key={a.id}
+                  id={"appeal-" + a.id}
+                  tabIndex={-1}
+                  className="eg-card"
+                >
                   <h3>
                     {a.userName} · {labels[a.status]}
                   </h3>

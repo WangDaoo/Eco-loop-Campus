@@ -92,8 +92,85 @@ function ReturnForm({
   );
 }
 
+function RelocateForm({
+  grant,
+  items,
+  busy,
+  submit,
+}: {
+  grant: Row;
+  items: Row[];
+  busy: boolean;
+  submit: (body: Row) => void;
+}) {
+  const [bin, setBin] = useState("");
+  const [reason, setReason] = useState("");
+  const [key, setKey] = useState(
+    () => `relocate-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+  );
+  useEffect(() => {
+    setKey(`relocate-${Date.now()}-${Math.random().toString(36).slice(2)}`);
+    setBin("");
+  }, [grant.inventoryLocationId]);
+  const choices = items.filter(
+    (r) =>
+      r.rewardId === grant.items[0]?.rewardId &&
+      r.binId !== grant.pickupBinId &&
+      grant.items.every((line: Row) =>
+        items.some(
+          (candidate) =>
+            candidate.binId === r.binId &&
+            candidate.rewardId === line.rewardId &&
+            !candidate.counting &&
+            (candidate.available === null ||
+              candidate.available >= line.quantity),
+        ),
+      ),
+  );
+  return (
+    <View>
+      <Text style={styles.title}>Đổi điểm nhận trước khi phát</Text>
+      {choices.map((r) => (
+        <AppButton
+          key={r.binId}
+          title={`${bin === r.binId ? "✓ " : ""}${r.name} · còn ${r.available ?? "theo hạn mức"}`}
+          variant="light"
+          disabled={busy || r.available === 0}
+          onPress={() => setBin(r.binId)}
+        />
+      ))}
+      <TextInput
+        accessibilityLabel="Lý do đổi nơi nhận"
+        style={styles.input}
+        value={reason}
+        maxLength={2000}
+        onChangeText={setReason}
+        placeholder="Lý do đổi nơi nhận"
+      />
+      <AppButton
+        title="Đổi nơi nhận và cấp mã mới"
+        disabled={busy || !bin || !reason.trim()}
+        onPress={() =>
+          submit({
+            batchId: grant.id,
+            pickupBinId: bin,
+            expectedLocationId: grant.inventoryLocationId,
+            reason,
+            clientRequestId: key,
+          })
+        }
+      />
+      <Text>
+        Hạn nhận và điểm giữ không đổi. Mã QR cũ hết hiệu lực sau khi đổi thành
+        công.
+      </Text>
+    </View>
+  );
+}
+
 export default function LifecycleScreen() {
-  const { lifecycleRequest, currentUser, points } = useAppContext();
+  const { lifecycleRequest, operationsRequest, currentUser, points } =
+    useAppContext();
   const [data, setData] = useState<Row>({
     grants: [],
     returns: [],
@@ -106,15 +183,17 @@ export default function LifecycleScreen() {
   const [now, setNow] = useState(Date.now());
   const owner = currentUser.id;
   async function load() {
-    const [benefits, recognition, permissions] = await Promise.all([
+    const [benefits, recognition, permissions, inventory] = await Promise.all([
       lifecycleRequest("benefits"),
       lifecycleRequest("recognition"),
       lifecycleRequest("permissions"),
+      operationsRequest("inventory", "/catalog"),
     ]);
     return {
       ...benefits.data,
       ...recognition.data,
       permissions: permissions.data,
+      inventory: inventory.data,
     };
   }
   useEffect(() => {
@@ -202,6 +281,21 @@ export default function LifecycleScreen() {
                 <Text>Đưa mã cho người được phân công tại đúng nơi nhận.</Text>
               </View>
             )}
+            {live &&
+              g.sourceKind === "points_redemption" &&
+              g.inventoryLocationId &&
+              data.inventory?.active && (
+                <RelocateForm
+                  grant={g}
+                  items={data.inventory.items}
+                  busy={busy}
+                  submit={(body) =>
+                    void run(() =>
+                      operationsRequest("inventory", "/relocate", body),
+                    )
+                  }
+                />
+              )}
             {["fulfilled", "partially_returned"].includes(g.status) && (
               <ReturnForm
                 grant={g}

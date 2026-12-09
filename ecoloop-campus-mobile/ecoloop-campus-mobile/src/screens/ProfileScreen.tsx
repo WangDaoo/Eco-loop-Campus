@@ -108,6 +108,10 @@ export default function ProfileScreen({ navigation }: any) {
           <Pressable accessibilityRole="button" style={styles.actionButton} onPress={()=>navigation?.navigate('Lifecycle')}>
             <Text style={styles.actionButtonText}>Danh hiệu và quyền nhận quà</Text><Text style={styles.actionIcon}>›</Text>
           </Pressable>
+          {(user.role === 'admin' || !!user.capabilities?.some(c => c.startsWith('inventory.'))) && <>
+            <Pressable accessibilityRole="button" style={styles.actionButton} onPress={()=>navigation?.navigate('Inventory')}><Text style={styles.actionButtonText}>Kho và chứng từ được phân công</Text></Pressable>
+            <Pressable accessibilityRole="button" style={styles.actionButton} onPress={()=>navigation?.navigate('WorkList')}><Text style={styles.actionButtonText}>Công việc của tôi</Text></Pressable>
+          </>}
           {(user.role === 'admin' || !!user.capabilities?.length) && <>
             <Pressable accessibilityRole="button" style={styles.actionButton} onPress={()=>navigation?.navigate('OperatorDuty')}><Text style={styles.actionButtonText}>Ca trực được phân công</Text></Pressable>
             <Pressable accessibilityRole="button" style={styles.actionButton} onPress={()=>navigation?.navigate('OperatorScanner')}><Text style={styles.actionButtonText}>Thực hiện nghiệp vụ quét mã</Text></Pressable>

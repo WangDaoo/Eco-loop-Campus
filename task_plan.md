@@ -1,5 +1,14 @@
 # Kế hoạch lập chiến lược kiểm thử EcoLoop Campus
 
+## Triển khai P4 kho và công việc ngày 09/12/2026
+
+- [complete] Chốt baseline P0–P3 ở commit 18258336 trên nhánh codex/p4-inventory-workqueue.
+- [complete] P4-01/02: địa điểm, quyền kho, số đầu kỳ và transaction giữ/phát/hoàn theo kho; đổi nơi nhận xoay QR nguyên tử.
+- [complete] P4-03/04: điều chuyển, nhận từng phần, kiểm kê độc lập và xử lý chênh lệch.
+- [complete] P4-07/10: bảng công việc, phân công, hạn, worker phục hồi/chống trùng và kết nối nghiệp vụ nguồn.
+- [complete] Web/mobile, migration thử và gói diễn tập pilot. Backend toàn bộ mốc đầu 282 pass; gate lifecycle 27 pass; P4 cuối 14 pass; diễn tập độc lập 15 pass. Web 312 pass/16 legacy skip; mobile 260 pass, typecheck pass. Benchmark giả lập 10.000 hồ sơ P95 869,03 ms sau khởi tạo, chưa đại diện máy chủ thật.
+- [pending_external] Kiểm kê tồn thật, chuyển môi trường triển khai, phát hành/cài mobile và pilot vật lý 5 ngày hoạt động, tối đa 30 người. Không có DATABASE_URL thật trong cấu hình workspace; không suy ra tồn vật lý từ fixture thử.
+
 ## Lập kế hoạch giai đoạn sau P0–P3 ngày 09/12/2026
 
 - [complete] Đối chiếu mã hiện tại và thiết kế kho theo điểm, điều chuyển, kiểm kê, bảng công việc.

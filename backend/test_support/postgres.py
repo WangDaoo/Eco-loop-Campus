@@ -11,6 +11,8 @@ from fastapi.testclient import TestClient
 
 SCHEMA_PATH = Path(__file__).resolve().parents[1] / "local_db" / "schema.sql"
 TEST_TABLES = (
+    "work_item_notices", "work_item_events", "work_items", "work_queue_events",
+    "inventory_transfer_receipt_lines", "inventory_transfer_receipts", "inventory_transfer_lines", "inventory_transfers", "inventory_stocktakes", "inventory_movements", "inventory_openings", "inventory_balances", "inventory_locations", "inventory_runtime",
     "lifecycle_bulk_results",
     "lifecycle_bulk_jobs",
     "benefit_reconciliations",

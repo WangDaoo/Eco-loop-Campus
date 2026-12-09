@@ -1,0 +1,40 @@
+{
+  "synthetic": true,
+  "sourceRecords": 10000,
+  "samples": 20,
+  "pageSize": 25,
+  "coldMs": 2221.33,
+  "p95Ms": 869.03,
+  "targetMs": 2000,
+  "passed": true,
+  "sampleMs": [
+    641.05,
+    547.24,
+    554.01,
+    676.08,
+    869.03,
+    787.71,
+    718.39,
+    684.22,
+    773.57,
+    740.08,
+    716.45,
+    722.85,
+    782.94,
+    838.93,
+    877.86,
+    597.88,
+    530.56,
+    524.59,
+    594.47,
+    586.62
+  ],
+  "postgres": {
+    "fsync": "off",
+    "full_page_writes": "off",
+    "server_version": "16.15",
+    "synchronous_commit": "off"
+  },
+  "platform": "Windows-10-10.0.26300-SP0",
+  "scope": "In-process TestClient, local disposable PostgreSQL. Not production network or load validation."
+}

@@ -89,3 +89,5 @@
   display: grid;
   gap: 10px;
 }
+
+.eg-lifecycle input[type="checkbox"] { width: 18px; min-height: 18px; }
