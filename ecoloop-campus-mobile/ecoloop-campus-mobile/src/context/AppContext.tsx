@@ -34,6 +34,7 @@ type SyncSource = 'backend';
 
 type AppContextValue = {
   engagementRequest: (path?: string, body?: Record<string, unknown>) => Promise<Record<string, any>>;
+  lifecycleRequest: (kind: 'benefits' | 'recognition' | 'permissions', path?: string, body?: Record<string, unknown>) => Promise<Record<string, any>>;
   dailyRequest: (path?: string, body?: Record<string, unknown>) => Promise<Record<string, any>>;
   outbox: OutboxItem[];
   saveDraft: (kind: OutboxItem['kind'], input: CreateSubmissionInput | CreateFeedbackInput) => Promise<void>;
@@ -70,7 +71,7 @@ type AppContextValue = {
   signOut: () => Promise<void>;
   updateAvatar: (avatarKey: string) => Promise<void>;
   updatePassword: (email: string, currentPassword: string, newPassword: string) => Promise<void>;
-  requestReward: (reward: Reward) => Promise<boolean>;
+  requestReward: (reward: Reward, pickupBinId?: string) => Promise<boolean>;
   requestRewardBatch: (items: Array<{ rewardId: string; quantity: number }>) => Promise<boolean>;
   cancelRewardRedemption: (batchId: string) => Promise<boolean>;
   createSubmission: (input: CreateSubmissionInput) => Promise<RecyclingSubmission>;
@@ -273,8 +274,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [currentUser.id, currentUser.role, currentUser.requiresProfileCompletion, hydrateRemoteData, isAuthenticated]);
 
   const points = useMemo(
-    () => resolveWalletPoints({ profilePoints: currentUser.points, pointTransactions, syncSource }),
-    [currentUser.points, pointTransactions, syncSource]
+    () => resolveWalletPoints({ profilePoints: currentUser.availablePoints ?? currentUser.points, pointTransactions, syncSource }),
+    [currentUser.points, currentUser.availablePoints, pointTransactions, syncSource]
   );
 
   const signIn = async (role: UserProfile['role'], email: string, password: string) => {
@@ -364,12 +365,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
-  const requestReward = async (reward: Reward) => {
+  const requestReward = async (reward: Reward, pickupBinId?: string) => {
     if (points < reward.costPoints) return false;
     try {
       if (!isAuthenticated) return false;
-      const redemption = await remoteStore.requestReward(currentUser.id, reward);
+      const redemption = await remoteStore.requestReward(currentUser.id, reward, pickupBinId);
       setRewardRedemptions(items => [redemption, ...items.filter(item => item.id !== redemption.id)]);
+      await hydrateRemoteData(currentUser);
       return true;
     } catch (error) {
       return failRemoteMutation(error);
@@ -546,6 +548,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const value = useMemo(
     () => ({
+      lifecycleRequest: remoteStore.lifecycleRequest,
       dailyRequest: remoteStore.dailyRequest,
       engagementRequest: remoteStore.engagementRequest,
       outbox,

@@ -29,6 +29,7 @@ def patch_current_user(monkeypatch, role="student"):
             "role": role,
             "status": "active",
             "points": 0,
+            "capabilities": ["contribution.verify","reward.fulfill"] if role=="volunteer" else [],
         },
         raising=False,
     )

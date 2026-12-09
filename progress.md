@@ -122,3 +122,28 @@
 - Web 306 pass, 16 legacy skip, 36 suites. Nhóm cuối 5 pass, production build pass. Mobile 257 pass, TypeScript pass. Static Python checks và `git diff --check` pass.
 - Migration full schema chạy liên tiếp hai lần thành công trên PostgreSQL 16 test. Các thay đổi chưa được áp dụng vào database sản xuất, chưa phát hành APK mới, chưa thử Docker image/cảm biến/push thật.
 - Tài liệu tổng hợp tại `docs/feature-completion-status.md`, hướng dẫn chi tiết tại `docs/engagement-measurement-operations.md`.
+
+
+### Tài khoản, danh hiệu và quyền lợi P0–P3 — 09/12/2026
+
+- Cập nhật tài khoản theo id bằng UPDATE, không upsert; bảo vệ admin cuối cùng ở DB kể cả thao tác đồng thời. Đổi quyền thu hồi phiên, QR nhận quà kiểm tra lại vai trò/trạng thái và chặn tự phát.
+- Quyền nghiệp vụ theo điểm/thời hạn, sinh viên giữ vai trò student. Nhập quyền volunteer cũ một lần thành quyền kế thừa, không hồi sinh quyền đã thu hồi khi chạy lại schema. Cần rà soát quyền kế thừa khi nâng cấp môi trường thật.
+- Sổ đề nghị/duyệt thưởng có hạn mức, duyệt độc lập, nguồn cấp và QR. Giữ điểm/tồn trước bàn giao, chống dùng vượt giữ và chống trùng khi thử lại.
+- Trả từng dòng/số lượng, tiếp nhận/kiểm tra riêng, hoàn theo giá lúc nhận, nhập tồn riêng và idempotent. Voucher đã dùng không hoàn điểm, không tăng tồn, không đánh dấu đã trả.
+- Danh hiệu có phiên bản tiêu chí bất biến, snapshot bằng chứng, kỳ chốt, điểm thành tích riêng, cấp lại có liên kết. Vô hiệu nguồn đình chỉ danh hiệu, quyền lợi chưa nhận được thu hồi; quà đã dùng mở đối soát. Tra cứu công khai chỉ khi chủ tài khoản cho phép và không có PII.
+- Cấp hàng loạt lưu từng kết quả, thử lại bỏ qua dòng thành công; đối soát yêu cầu quyết định độc lập và không tự trừ ví hoặc tăng tồn.
+- Web có trang Danh hiệu / Quyền lợi; mobile có quyền nhận quà, yêu cầu trả, kỳ thành tích, quyền nghiệp vụ và lối vào ca/quét cho sinh viên được cấp quyền. Xếp hạng thành tích không dùng số dư tiêu dùng.
+- Toàn bộ backend 270 pass; gate cuối P0/lifecycle/authorization 28 pass sau cập nhật hợp đồng điểm thành tích và vai trò người nhận; gate trả từng phần/voucher 2 pass. Các gate schema chạy lặp, backup/restore và E2E qua PostgreSQL 16 riêng.
+- Web 309 pass, 16 legacy skip, build pass. Mobile 259 pass, typecheck pass. Ruff F401/F821/E9 và git diff --check pass.
+- Chưa migrate DB sản xuất, chưa phát hành APK mới. Hướng dẫn: docs/account-recognition-benefits-implementation-2026-12-09.md.
+
+
+### Lập kế hoạch phát triển tiếp — 09/12/2026
+
+- Phạm vi: kế hoạch toàn bộ 6 nhóm người dùng đưa ra; mục 1–2 là đợt triển khai đầu, có pilot một điểm thu gom và một điểm phát quà. Không thực hiện code sản phẩm hoặc phát hành trong nhiệm vụ lập kế hoạch.
+- Đã đối chiếu kho/tồn/đặt giữ và quyền hiện tại; tiếp tục đặc tả chuyển đổi dữ liệu, transaction, workflow công việc và phụ thuộc tích hợp.
+
+- Đã tạo docs/next-phase-warehouse-workqueue-plan-2026-12-09.md: P4-00 đến P4-11, migration tồn chung sang địa điểm, cấp/hoàn đúng kho, điều chuyển/kiểm kê độc lập, worker công việc có outbox/nhắc việc/phân trang và tiêu chí pilot. Bổ sung lộ trình P5–P8, tiêu chí nghiệm thu và đầu vào từng bên.
+- Đã chọn tồn PostgreSQL theo kho và projection công việc từ nguồn nghiệp vụ; không thêm microservice/hàng đợi ngoài cho MVP. Đang rà soát cuối nội dung và phụ thuộc; không sửa mã sản phẩm.
+
+- Hoàn tất rà soát kế hoạch: đủ 12 gói P4, cả 6 nhóm và pilot; không còn placeholder; đã xác minh các điểm tích hợp hiện có và kiểm tra git diff --check trên tài liệu. Các chức năng mới vẫn ở trạng thái kế hoạch, không thay đổi product code hoặc chạy migration trong nhiệm vụ này.

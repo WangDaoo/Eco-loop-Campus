@@ -40,6 +40,10 @@ import push_delivery
 import backup_service
 import engagement
 import model_registry
+import account_controls
+import permission_controls
+import benefit_workflows
+import recognition
 
 try:
     import psycopg
@@ -98,6 +102,18 @@ async def validation_error_response(_request: Request, _exc: RequestValidationEr
         status_code=422,
         content={"detail": "Dữ liệu đầu vào không hợp lệ", "code": "VALIDATION_ERROR"},
     )
+
+@app.exception_handler(psycopg.errors.RaiseException)
+async def database_business_error(_request: Request, exc):
+    code = str(exc).strip().splitlines()[0]
+    if not re.fullmatch(r'[A-Z][A-Z0-9_]{2,100}', code):
+        return JSONResponse(status_code=500, content={'detail':'DATABASE_OPERATION_FAILED','code':'DATABASE_OPERATION_FAILED'})
+    status = POSTGRES_BUSINESS_ERROR_STATUS.get(code,409)
+    return JSONResponse(status_code=status,content={'detail':code,'code':code})
+
+@app.exception_handler(psycopg.IntegrityError)
+async def database_integrity_error(_request: Request, _exc):
+    return JSONResponse(status_code=409,content={'detail':'DATA_CONFLICT','code':'DATA_CONFLICT'})
 
 AI_QUEUE_WORKERS = int(os.getenv("AI_QUEUE_WORKERS", "1"))
 AI_QUEUE_MAX_SIZE = int(os.getenv("AI_QUEUE_MAX_SIZE", "50"))
@@ -248,7 +264,6 @@ def get_windows_short_path(path):
 
     try:
         import ctypes
-        from ctypes import wintypes
 
         buffer = ctypes.create_unicode_buffer(260)
         result = ctypes.windll.kernel32.GetShortPathNameW(path, buffer, 260)
@@ -631,9 +646,16 @@ def get_user_account(user_id):
         with connection.cursor() as cursor:
             cursor.execute(USER_SELECT + " where u.id = %s", (user_id,))
             row = cursor.fetchone()
+        if row:
+            profile = to_user_profile(row)
+            profile['capabilities'] = permission_controls.capabilities(connection, user_id)
+            balance = campus_operations.one(connection, "select available_campus_points(%s) as available,(select coalesce(sum(points),0)::integer from recognition_evidence where user_id=%s and status='valid') as achievement", (user_id,user_id))
+            profile['achievementPoints'] = balance['achievement']
+            profile['availablePoints'] = balance['available']
+            profile['heldPoints'] = profile['points'] - balance['available']
     if not row:
         raise AuthError(404, "Không tìm thấy tài khoản")
-    return to_user_profile(row)
+    return profile
 
 def register_user_account(payload):
     name = str(payload.get("name") or "").strip()
@@ -828,8 +850,20 @@ def require_role_user(authorization, allowed_roles):
         raise HTTPException(status_code=403, detail="PROFILE_INCOMPLETE")
     return user
 
+def require_operator_user(authorization, permission):
+    user = current_user_from_authorization(authorization)
+    if user.get('role') != 'admin' and permission not in user.get('capabilities', []):
+        raise HTTPException(403, 'OPERATION_PERMISSION_REQUIRED')
+    if user.get('requiresProfileCompletion'):
+        raise HTTPException(403, 'PROFILE_INCOMPLETE')
+    return user
+
+
+app.include_router(permission_controls.build_router(require_admin_user, current_user_from_authorization, business_connection, require_database_url))
+app.include_router(benefit_workflows.build_router(require_admin_user, current_user_from_authorization, require_operator_user, business_connection, require_database_url))
+app.include_router(recognition.build_router(require_admin_user, current_user_from_authorization, business_connection, require_database_url))
 app.include_router(campus_operations.build_router(
-    require_admin_user, require_role_user, business_connection, require_database_url,
+    require_admin_user, lambda auth, roles: require_operator_user(auth, 'contribution.verify'), business_connection, require_database_url,
 ))
 app.include_router(daily_tools.build_router(
     require_admin_user, require_role_user, business_connection, require_database_url,
@@ -926,6 +960,10 @@ def users_update_status(user_id: str, request: UserStatusRequest, authorization:
         return {"user": update_user_account_status(user_id, request.status)}
     except AuthError as error:
         raise HTTPException(status_code=error.status_code, detail=error.detail)
+    except psycopg.Error as error:
+        if 'LAST_ACTIVE_ADMIN' in str(error):
+            raise HTTPException(409,'LAST_ACTIVE_ADMIN') from error
+        raise
 
 
 CAMEL_ALIASES = {
@@ -935,6 +973,11 @@ CAMEL_ALIASES = {
     "risk_reviewed_by": "riskReviewedBy",
     "risk_review_note": "riskReviewNote",
     "avatar_key": "avatarKey",
+    "achievement_points": "achievementPoints",
+    "source_kind": "sourceKind",
+    "pickup_bin_id": "pickupBinId",
+    "program_id": "programId",
+    "fulfillment_kind": "fulfillmentKind",
     "avatar_url": "avatarUrl",
     "student_code": "studentCode",
     "faculty_code": "facultyCode",
@@ -1023,7 +1066,7 @@ ADMIN_RESOURCES = {
     },
     "rewards": {
         "table": "rewards",
-        "columns": ["id", "title", "description", "category_id", "category_name", "cost_points", "stock", "status", "color", "created_at", "updated_at"],
+        "columns": ["id", "title", "description", "category_id", "category_name", "cost_points", "stock", "status", "color", "created_at", "updated_at", "fulfillment_kind"],
         "writable": ["id", "title", "description", "category_id", "category_name", "cost_points", "stock", "status", "color"],
         "order": "cost_points asc",
     },
@@ -1071,7 +1114,7 @@ ADMIN_RESOURCES = {
     },
     "reward-redemption-batches": {
         "table": "reward_redemption_batches",
-        "columns": ["id", "student_id", "qr_token", "created_at", "expires_at", "total_cost_points", "status", "scanned_by", "scanned_at", "fulfilled_at", "updated_at"],
+        "columns": ["id", "student_id", "qr_token", "created_at", "expires_at", "total_cost_points", "status", "scanned_by", "scanned_at", "fulfilled_at", "updated_at", "source_kind", "pickup_bin_id", "program_id"],
         "writable": [],
         "order": "created_at desc",
     },
@@ -1244,6 +1287,10 @@ def list_admin_resource(resource):
     if resource == "recycling-submissions":
         reconcile_confirmed_recycling_submissions()
     rows = list_rows_from_config(config)
+    if resource == 'users':
+        with business_connection(require_database_url()) as connection:
+            scores={r['user_id']:r['points'] for r in campus_operations.query(connection,"select user_id,sum(points)::integer as points from recognition_evidence where status='valid' group by user_id")}
+        for row in rows: row['achievementPoints']=scores.get(row['id'],0)
     if resource == "reward-redemption-batches":
         attach_reward_batch_items(rows)
     return rows
@@ -1254,6 +1301,9 @@ def generated_admin_id(payload):
 
 def save_admin_resource(resource, payload):
     config = admin_resource_config(resource)
+    if resource=='users':
+        with business_connection(require_database_url()) as connection:
+            return account_controls.update_existing_user(connection,payload,config['columns'],admin_row_to_json)
     writable = config.get("writable", [])
     if "id" in writable and not payload_value(payload, "id"):
         payload = {**payload, "id": generated_admin_id(payload)}
@@ -1687,6 +1737,8 @@ def admin_save_resource(resource: str, payload: dict, authorization: str | None 
     try:
         return {"data": save_admin_resource(resource, payload)}
     except psycopg.Error as error:
+        if 'LAST_ACTIVE_ADMIN' in str(error):
+            raise HTTPException(409,'LAST_ACTIVE_ADMIN') from error
         if "MISSION_HAS_PROGRESS" in str(error):
             raise HTTPException(409,"MISSION_HAS_PROGRESS") from error
         raise
@@ -1697,6 +1749,8 @@ def admin_delete_resource(resource: str, item_id: str, authorization: str | None
     try:
         return delete_admin_resource(resource, item_id)
     except psycopg.Error as error:
+        if 'LAST_ACTIVE_ADMIN' in str(error):
+            raise HTTPException(409,'LAST_ACTIVE_ADMIN') from error
         if "MISSION_HAS_PROGRESS" in str(error):
             raise HTTPException(409,"MISSION_HAS_PROGRESS") from error
         if isinstance(error,psycopg.errors.ForeignKeyViolation):
@@ -1718,16 +1772,17 @@ def mission_with_progress(mission, progress):
     }
 
 def list_mobile_leaderboard_users():
-    columns = ["id", "name", "group", "points", "avatar_key", "avatar_url"]
+    columns = ["id", "name", "group", "points", "avatar_key", "avatar_url", "achievement_points"]
     database_url = require_database_url()
     with business_connection(database_url) as connection:
         with connection.cursor() as cursor:
             cursor.execute(
                 """
-                select id, name, "group", points, avatar_key, avatar_url
+                select id, name, "group", points, avatar_key, avatar_url,
+                (select coalesce(sum(e.points),0)::integer from recognition_evidence e where e.user_id=users.id and e.status='valid') as achievement_points
                 from users
                 where role = 'student' and status = 'active'
-                order by points desc, name asc
+                order by achievement_points desc, name asc
                 """
             )
             return [admin_row_to_json(columns, row) for row in cursor.fetchall()]
@@ -1762,8 +1817,8 @@ def load_mobile_initial_data(user):
         submissions = list_rows_from_config(
             ADMIN_RESOURCES["recycling-submissions"],
             "verified_by = %s or (status = 'CREATED' and bin_id in "
-            "(select bin_id from duty_shifts where volunteer_id=%s and status in ('scheduled','checked_in') and ends_at>now()))",
-            (user_id,user_id),
+            "(select bin_id from duty_shifts where volunteer_id=%s and status in ('scheduled','checked_in') and ends_at>now() and has_campus_permission(%s,'contribution.verify',bin_id)))",
+            (user_id,user_id,user_id),
         )
         point_transactions = []
         feedbacks = []
@@ -1784,6 +1839,16 @@ def load_mobile_initial_data(user):
         proof_images = list_rows_from_config(ADMIN_RESOURCES["proof-images"])
         qr_scan_logs = list_rows_from_config(ADMIN_RESOURCES["qr-scan-logs"])
 
+    if role in {'student','volunteer'} and 'contribution.verify' in user.get('capabilities', []):
+        operational = list_rows_from_config(ADMIN_RESOURCES['recycling-submissions'],
+            "(verified_by=%s or (status='CREATED' and bin_id in (select bin_id from duty_shifts where volunteer_id=%s and status in ('scheduled','checked_in') and ends_at>now()))) and has_campus_permission(%s,'contribution.verify',bin_id)", (user_id,user_id,user_id))
+        submissions = list({row['id']: row for row in submissions + operational}.values())
+        operational_proofs=list_rows_from_config(ADMIN_RESOURCES['proof-images'],"submission_id in (select id from recycling_submissions where verified_by=%s and has_campus_permission(%s,'contribution.verify',bin_id))",(user_id,user_id))
+        proof_images=list({row['id']:row for row in proof_images+operational_proofs}.values())
+        qr_scan_logs=list_rows_from_config(ADMIN_RESOURCES['qr-scan-logs'],'scanned_by=%s',(user_id,))
+
+    with business_connection(require_database_url()) as connection:
+        reward_rows=campus_operations.camelize(campus_operations.query(connection,'select *,stock-reserved_reward_quantity(id) as available_stock from rewards order by cost_points'))
     return {
         "users": list_mobile_leaderboard_users() if role in {"student", "volunteer"} else list_rows_from_config(ADMIN_RESOURCES["users"]),
         "stations": list_rows_from_config(ADMIN_RESOURCES["bins"]),
@@ -1793,7 +1858,7 @@ def load_mobile_initial_data(user):
         "pointTransactions": point_transactions,
         "feedbacks": feedbacks,
         "missions": missions,
-        "rewards": list_rows_from_config(ADMIN_RESOURCES["rewards"]),
+        "rewards": reward_rows,
         "rewardCategories": list_rows_from_config(ADMIN_RESOURCES["reward-categories"]),
         "rewardRedemptions": reward_redemptions,
         "proofImages": proof_images,
@@ -2001,7 +2066,7 @@ def request_mobile_reward(user_id, reward_id):
 def mobile_initial_data(authorization: str | None = Header(default=None)):
     user = require_role_user(authorization, {"student", "volunteer", "admin"})
     data = load_mobile_initial_data(user)
-    if user["role"] == "volunteer":
+    if user["role"] == "volunteer" or "contribution.verify" in user.get("capabilities", []):
         with business_connection(require_database_url()) as connection:
             data.update(campus_operations.volunteer_data(connection, user["id"]))
     return {**data, "currentUser": user}
@@ -2043,7 +2108,7 @@ def mobile_request_reward(payload: dict, authorization: str | None = Header(defa
 
 @app.post("/api/mobile/reward-redemptions/scan")
 def mobile_scan_reward_redemption(payload: dict, authorization: str | None = Header(default=None)):
-    user = require_role_user(authorization, {"volunteer", "admin"})
+    user = require_operator_user(authorization, "reward.fulfill")
     return {"data": scan_reward_redemption_batch_account(user["id"], payload)}
 
 @app.post("/api/mobile/reward-redemptions/{batch_id}/cancel")
@@ -2082,6 +2147,8 @@ POSTGRES_BUSINESS_ERROR_STATUS = {
     "REWARD_TOTAL_INVALID": 400,
     "INVALID_REWARD_QUANTITY": 400,
     "INVALID_REDEMPTION_ACTOR": 403,
+    "SELF_REDEMPTION_FORBIDDEN":403,
+    "INVALID_REWARD_RECIPIENT":403,
     "REWARD_BATCH_NOT_FOUND": 404,
     "REWARD_BATCH_ALREADY_PROCESSED": 409,
     "REWARD_BATCH_EXPIRED": 409,
@@ -2093,6 +2160,14 @@ POSTGRES_BUSINESS_ERROR_STATUS = {
     "REVIEW_REASON_REQUIRED": 400,
     "USER_NOT_FOUND": 404,
     "POINT_BALANCE_WOULD_BE_NEGATIVE": 400,
+    "CLIENT_REQUEST_CONFLICT": 409,
+    "POINTS_RESERVED": 409,
+    "STOCK_RESERVED": 409,
+    "RETURN_PROCESS_REQUIRED": 409,
+    "REWARD_RESERVATION_MISSING": 409,
+    "INVALID_REWARD_SOURCE": 400,
+    "SELF_SUBMISSION_FORBIDDEN": 403,
+    "OPERATION_PERMISSION_REQUIRED": 403,
 }
 
 def postgres_business_error_code(error):
@@ -2193,7 +2268,7 @@ def create_reward_redemption_batch_account(user_id, payload):
     try:
         with business_connection(database_url) as connection:
             with connection.cursor() as cursor:
-                cursor.execute("select create_reward_redemption_batch(%s, %s::jsonb, %s)", [user_id, json.dumps(items), 15])
+                cursor.execute("select reserve_campus_reward(%s,%s::jsonb,15,'points_redemption',%s,null,null,%s)", [user_id, json.dumps(items), str(payload.get("clientRequestId") or ""), payload.get("pickupBinId") or None])
                 row = cursor.fetchone()
             connection.commit()
     except Exception as error:
@@ -2429,12 +2504,13 @@ def require_submission_actor(submission_id, actor):
     with business_connection(database_url) as connection:
         with connection.cursor() as cursor:
             cursor.execute(
-                "select status, verified_by from recycling_submissions where id = %s",
-                (submission_id,),
+                "select status, verified_by, has_campus_permission(%s,'contribution.verify',bin_id) from recycling_submissions where id = %s",
+                (actor.get("id"),submission_id),
             )
             submission = cursor.fetchone()
     if not submission:
         raise HTTPException(status_code=404, detail="Không tìm thấy giao dịch rác")
+    if not submission[2]: raise HTTPException(403,"OPERATION_PERMISSION_REQUIRED")
     if actor.get("role") != "admin" and submission[1] != actor.get("id"):
         raise HTTPException(status_code=403, detail="SUBMISSION_ACTOR_MISMATCH")
     if submission[0] not in {"QR_SCANNED", "PENDING_REVIEW"}:
@@ -2500,7 +2576,7 @@ def mobile_create_recycling_submission(payload: dict, authorization: str | None 
 
 @app.post("/api/mobile/recycling-submissions/scan")
 def mobile_scan_recycling_submission(payload: dict, authorization: str | None = Header(default=None)):
-    user = require_role_user(authorization, {"volunteer", "admin"})
+    user = require_operator_user(authorization, "contribution.verify")
     return {"data": scan_recycling_submission_account(user["id"], payload)}
 
 @app.post("/api/mobile/recycling-submissions/{submission_id}/proof")
@@ -2510,7 +2586,7 @@ async def mobile_upload_recycling_proof(
     file: UploadFile = File(...),
     authorization: str | None = Header(default=None),
 ):
-    user = require_role_user(authorization, {"volunteer", "admin"})
+    user = require_operator_user(authorization, "contribution.verify")
     content = await read_limited_upload(file)
     return {"data": save_submission_proof_image(submission_id, file.filename, file.content_type, content, note, user)}
 
@@ -2524,17 +2600,17 @@ async def upload_prediction_image(file: UploadFile = File(...), authorization: s
 
 @app.post("/api/mobile/recycling-submissions/{submission_id}/confirm")
 def mobile_confirm_recycling_submission(submission_id: str, payload: dict, authorization: str | None = Header(default=None)):
-    user = require_role_user(authorization, {"volunteer", "admin"})
+    user = require_operator_user(authorization, "contribution.verify")
     return {"data": confirm_recycling_submission_account(user["id"], submission_id, payload)}
 
 @app.post("/api/mobile/recycling-submissions/{submission_id}/reject")
 def mobile_reject_recycling_submission(submission_id: str, payload: dict, authorization: str | None = Header(default=None)):
-    user = require_role_user(authorization, {"volunteer", "admin"})
+    user = require_operator_user(authorization, "contribution.verify")
     return {"data": reject_recycling_submission_account(user["id"], submission_id, payload)}
 
 @app.post("/api/mobile/recycling-submissions/{submission_id}/review")
 def mobile_review_recycling_submission(submission_id: str, payload: dict, authorization: str | None = Header(default=None)):
-    user = require_role_user(authorization, {"volunteer", "admin"})
+    user = require_operator_user(authorization, "contribution.verify")
     return {"data": review_recycling_submission_account(user["id"], submission_id, payload)}
 
 

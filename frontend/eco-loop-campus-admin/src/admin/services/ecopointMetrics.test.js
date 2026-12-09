@@ -10,6 +10,15 @@ const history = [
   { id: 2, userId: "SV002", userName: "Trần Bình", binGroup: "Hữu cơ", points: 3, timestamp: "2026-07-08T09:00:00.000Z" },
 ];
 
+test("achievement ranking is independent from wallet spending", () => {
+  const achievements = users.map((u, i) => ({ ...u, achievementPoints: i === 0 ? 500 : 200 }));
+  achievements[0].points = 0;
+  const ranked = buildUserLeaderboard(achievements, [], { useProfilePoints: true });
+  expect(ranked[0].userId).toBe("SV001");
+  expect(ranked[0].totalPoints).toBe(500);
+  expect(buildGroupLeaderboard(achievements, [], { useProfilePoints: true })[0].totalPoints).toBe(500);
+});
+
 test("filters point history by group, bin group and date", () => {
   const rows = filterPointHistory(history, users, {
     userGroup: "CNTT K18",

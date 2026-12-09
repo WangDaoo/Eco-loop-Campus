@@ -174,7 +174,7 @@ def test_student_initial_data_contains_only_owned_private_rows(
 
     assert ids(payload["users"]) == {SEED_IDS["student_a"], SEED_IDS["student_b"]}
     allowed_leaderboard_fields = {
-        "id", "name", "group", "points", "avatarKey", "avatarUrl"
+        "id", "name", "group", "points", "avatarKey", "avatarUrl", "achievementPoints"
     }
     assert all(set(user) <= allowed_leaderboard_fields for user in payload["users"])
     assert all("email" not in user and "phoneNumber" not in user for user in payload["users"])

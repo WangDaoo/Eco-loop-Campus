@@ -31,3 +31,11 @@ test('getUserLeaderboardRank returns the current student rank and ignores volunt
   assert.equal(rank?.name, 'Lan');
   assert.equal(getUserLeaderboardRank(users, 'u4'), undefined);
 });
+
+test('achievement ranking survives spending wallet points', () => {
+  const ranked = users.map(user => ({ ...user, achievementPoints: user.id === 'u1' ? 500 : 200 }));
+  assert.equal(selectLeaderboardUsers(ranked)[0].id, 'u1');
+  ranked[0].points = 0;
+  assert.equal(selectLeaderboardUsers(ranked)[0].id, 'u1');
+  assert.equal(selectLeaderboardUsers(ranked)[0].points, 500);
+});

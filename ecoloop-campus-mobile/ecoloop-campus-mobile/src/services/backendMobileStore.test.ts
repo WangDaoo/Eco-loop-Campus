@@ -23,6 +23,16 @@ function response(payload: unknown, ok = true, status = ok ? 200 : 400) {
   };
 }
 
+test('student operators keep their own identity and receive assigned workload', async () => {
+  const profile={id:'student',name:'Student',email:'s@hyute.edu.vn',role:'student' as const,group:'CNTT',status:'active' as const,points:1000};
+  const store=createBackendMobileStore({storage:memoryStorage(),initialToken:'session',fetcher:async()=>response({currentUser:{...profile,capabilities:['contribution.verify'],availablePoints:800,heldPoints:200,achievementPoints:500},submissions:[{id:'own',userId:'student'},{id:'assigned',userId:'other'}]})});
+  const data=await store.loadInitialData(profile);
+  assert.equal(data.currentUser?.role,'student');
+  assert.equal(data.currentUser?.availablePoints,800);
+  assert.equal(data.currentUser?.achievementPoints,500);
+  assert.deepEqual(data.submissions.map(s=>s.id),['own','assigned']);
+});
+
 test('cached account data is available on a network failure but never after session revocation',async()=>{
   const storage=memoryStorage();let offline=false,revoked=false;
   const store=createBackendMobileStore({storage,initialToken:'session',fetcher:async url=>{

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import DataTable from "../components/DataTable";
 import StatusBadge from "../components/StatusBadge";
 import Toast from "../components/Toast";
@@ -451,7 +451,7 @@ export default function EcoPointsPage() {
         </div>
       ) : row.exchangeType === "batch" && row.status === "fulfilled" ? (
         <div className="eg-table-actions">
-          <button type="button" className="eg-small-btn" onClick={() => void finalizeBatch(row, "cancelled")}>Hoàn tác</button>
+          <Link className="eg-small-btn" to="/lifecycle">Lập hồ sơ trả / đối soát</Link>
         </div>
       ) : row.status === "pending" ? (
         <div className="eg-table-actions">
@@ -784,7 +784,7 @@ export default function EcoPointsPage() {
                 <div key={row.id} className="eg-list-row">
                   <div><strong>{row.id}</strong><p>{row.items?.map(item => `${item.rewardTitle} x${item.quantity}`).join(', ') || row.rewardLabel}</p></div>
                   <div><StatusBadge group={row.status}>{row.status}</StatusBadge><div className="eg-button-row">
-                    {row.exchangeType === "batch" && row.status === "fulfilled" && <button type="button" className="eg-secondary-btn" onClick={() => void finalizeBatch(row, "cancelled")}>Hoàn tác đổi thưởng</button>}
+                    {row.exchangeType === "batch" && row.status === "fulfilled" && <Link className="eg-secondary-btn" to="/lifecycle">Hoàn trả qua kiểm nhận</Link>}
                   </div></div>
                 </div>
               ))}
@@ -795,11 +795,11 @@ export default function EcoPointsPage() {
         {activeTab === "rankings" && (
           <div className="eg-dashboard-grid">
             <section className="eg-card">
-              <div className="eg-card-head"><h2>Bảng xếp hạng cá nhân</h2></div>
+              <div className="eg-card-head"><h2>{useProfilePointsForLeaderboard ? "Xếp hạng thành tích cá nhân" : "Thống kê điểm cá nhân trong bộ lọc"}</h2></div>
               <DataTable columns={userColumns} rows={rankedUsers} emptyText="Chưa có điểm theo bộ lọc." />
             </section>
             <section className="eg-card">
-              <div className="eg-card-head"><h2>Bảng xếp hạng lớp/khoa</h2></div>
+              <div className="eg-card-head"><h2>{useProfilePointsForLeaderboard ? "Xếp hạng thành tích khoa" : "Thống kê điểm khoa trong bộ lọc"}</h2></div>
               <DataTable columns={groupColumns} rows={rankedGroups} emptyText="Chưa có lớp/khoa có điểm." />
             </section>
           </div>

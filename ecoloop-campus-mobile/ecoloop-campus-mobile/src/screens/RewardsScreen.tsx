@@ -10,6 +10,7 @@ import { colors } from '../theme/colors';
 
 function redemptionStatusLabel(status: RewardRedemption['status']) {
   const labels: Record<RewardRedemption['status'], string> = {
+    suspended: 'Đình chỉ', revoked: 'Thu hồi', partially_returned: 'Trả một phần', returned: 'Đã trả',
     requested: 'Chờ duyệt',
     pending: 'Chờ quét mã',
     scanned: 'Đã quét mã',
@@ -39,7 +40,8 @@ function getIconForReward(reward: Reward): RewardIcon {
 }
 
 export default function RewardsScreen() {
-  const { points, rewards, rewardRedemptions, requestReward, cancelRewardRedemption } = useAppContext();
+  const { points, stations, rewards, rewardRedemptions, requestReward, cancelRewardRedemption } = useAppContext();
+  const [pickup, setPickup] = useState('');
   const [activeCategory, setActiveCategory] = useState('Tất cả');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedVoucher, setSelectedVoucher] = useState<Reward | null>(null);
@@ -53,7 +55,7 @@ export default function RewardsScreen() {
   }, [rewards]);
 
   const activeRedemption = rewardRedemptions.find(item =>
-    (item.status === 'pending' || item.status === 'requested') && item.qrToken && item.expiresAt && item.expiresAt.getTime() > now
+    (!item.sourceKind || item.sourceKind === 'points_redemption') && (item.status === 'pending' || item.status === 'requested') && item.qrToken && item.expiresAt && item.expiresAt.getTime() > now
   );
   const secondsLeft = activeRedemption?.expiresAt ? Math.max(0, Math.ceil((activeRedemption.expiresAt.getTime() - now) / 1000)) : 0;
   useEffect(() => {
@@ -67,7 +69,8 @@ export default function RewardsScreen() {
       Alert.alert('Không thể đổi quà', `Bạn cần thêm ${reward.costPoints - points} Ecopoint.`);
       return;
     }
-    const ok = await requestReward(reward);
+    if (!pickup) { Alert.alert('Chọn nơi nhận', 'Chọn điểm nhận quà trước khi tạo mã.'); return; }
+    const ok = await requestReward(reward, pickup);
     Alert.alert(
       ok ? 'Đã tạo mã đổi thưởng' : 'Không thể tạo mã',
       ok ? 'Đưa mã QR cho tình nguyện viên quét trong 15 phút. Điểm chỉ bị trừ sau khi xác nhận.' : 'Phần thưởng đã hết hàng hoặc dữ liệu không hợp lệ.'
@@ -221,11 +224,13 @@ export default function RewardsScreen() {
                 <View style={styles.modalDetails}>
                   <Text style={styles.detailsLabel}>Thông tin chi tiết</Text>
                   <Text style={styles.detailsText}>{selectedVoucher.description}</Text>
+                  <Text style={styles.detailsLabel}>Chọn nơi nhận quà</Text>
+                  {stations.filter(s => ['active','full'].includes(s.status)).map(s => <Pressable key={s.id} accessibilityRole="radio" accessibilityState={{ checked: pickup === s.id }} onPress={() => setPickup(s.id)} style={{paddingVertical:12}}><Text>{pickup === s.id ? '●' : '○'} {s.name}</Text></Pressable>)}
                 </View>
               </ScrollView>
 
               <View style={styles.modalFooter}>
-                <AppButton title="Đổi" onPress={() => void redeem(selectedVoucher)} disabled={Boolean(activeRedemption)} />
+                <AppButton title="Đổi" onPress={() => void redeem(selectedVoucher)} disabled={Boolean(activeRedemption) || !pickup} />
               </View>
             </View>
           </View>

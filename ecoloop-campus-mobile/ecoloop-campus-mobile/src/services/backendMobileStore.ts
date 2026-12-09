@@ -82,6 +82,7 @@ export type OperatingReadiness = {
 };
 
 export type BackendMobileStore = {
+  lifecycleRequest(kind: 'benefits' | 'recognition' | 'permissions', path?: string, body?: Record<string, unknown>): Promise<Record<string, any>>;
   engagementRequest(path?: string, body?: Record<string, unknown>): Promise<Record<string, any>>;
   dailyRequest(path?: string, body?: Record<string, unknown>): Promise<Record<string, any>>;
   uploadSubmissionImage(uri: string, owner: string): Promise<string>;
@@ -114,7 +115,7 @@ export type BackendMobileStore = {
   requestReview(submissionId: string, volunteerId: string, volunteerNote?: string): Promise<RecyclingSubmission>;
   attachProofImage(submissionId: string, input: CreateProofImageInput): Promise<ProofImage>;
   submitFeedback(user: UserProfile, input: CreateFeedbackInput): Promise<Feedback>;
-  requestReward(userId: string, reward: Reward): Promise<RewardRedemption>;
+  requestReward(userId: string, reward: Reward, pickupBinId?: string): Promise<RewardRedemption>;
   requestRewardBatch(userId: string, items: Array<{ rewardId: string; quantity: number }>, rewards: Reward[]): Promise<RewardRedemption>;
   scanRewardRedemption(qrToken: string): Promise<{ id: string; status: string; pointsSpent: number; studentId: string }>;
   cancelRewardRedemption(batchId: string): Promise<RewardRedemption>;
@@ -168,6 +169,37 @@ function readiness(data: Pick<MobileInitialData, 'stations' | 'wasteTypes'>): Op
 }
 
 const BACKEND_ERROR_MESSAGES: Record<string, string> = {
+      OPERATION_PERMISSION_REQUIRED: "Bạn chưa có quyền nghiệp vụ còn hiệu lực tại điểm này.",
+      INVALID_REDEMPTION_ACTOR: "Người thực hiện chưa có quyền phát quà tại nơi nhận.",
+      POINTS_RESERVED: "Điểm đang được giữ cho yêu cầu nhận quà. Hủy yêu cầu trước khi giảm số dư.",
+      STOCK_RESERVED: "Tồn kho đang được giữ cho người nhận, không thể giảm xuống dưới số đã giữ.",
+      RETURN_PROCESS_REQUIRED: "Quà đã phát phải qua hồ sơ tiếp nhận và hoàn trả.",
+      REWARD_OUT_OF_STOCK: "Quà đã hết hoặc đã được giữ hết. Hãy chọn quà khác.",
+      INDEPENDENT_APPROVAL_REQUIRED: "Cần quản trị viên khác duyệt quyết định này.",
+      SELF_AWARD_FORBIDDEN: "Không thể tự cấp hoặc tự duyệt quyền lợi cho bản thân.",
+      SELF_SUBMISSION_FORBIDDEN: "Không thể tự xác minh đóng góp của bản thân.",
+      AWARD_QUOTA_EXCEEDED: "Đã đạt hạn mức cấp của người nhận hoặc chương trình.",
+      PROGRAM_OUTSIDE_WINDOW: "Chương trình chưa mở, đã đóng hoặc đã hết thời hạn.",
+      PROGRAM_CLOSED: "Chương trình đã chốt hoặc thu hồi, không thể mở lại.",
+      BADGE_BENEFIT_INELIGIBLE: "Danh hiệu không còn đủ điều kiện cho quyền lợi này.",
+      INVALID_AWARD_STATUS: "Hồ sơ đã được xử lý hoặc không thể chuyển trạng thái này.",
+      INVALID_RETURN_STATUS: "Hồ sơ trả cần được tiếp nhận trước khi duyệt, hoặc đã chốt.",
+      RETURN_QUANTITY_EXCEEDED: "Số lượng trả vượt phần còn lại của lần nhận gốc.",
+      RETURN_NOT_RESTOCKABLE: "Hàng chưa đủ điều kiện nhập lại tồn sử dụng được.",
+      INVALID_RETURN_CONDITION: "Kết quả kiểm nhận phải phù hợp loại hàng vật lý, voucher hoặc dịch vụ.",
+      PERIOD_NOT_ENDED: "Chỉ chốt kỳ sau thời điểm kết thúc.",
+      RECOGNITION_NOT_READY: "Danh hiệu phải đang công bố và kỳ xét phải được chốt.",
+      RECOGNITION_THRESHOLD_NOT_MET: "Bằng chứng của kỳ chưa đạt ngưỡng danh hiệu.",
+      NO_RECOGNITION_EVIDENCE: "Người nhận chưa có hồ sơ trong kỳ đã chốt.",
+      RECOGNITION_EVIDENCE_VOID: "Bằng chứng đã bị vô hiệu. Cần xác minh lại hồ sơ.",
+      AWARD_ALREADY_ISSUED: "Người này đã có danh hiệu của phiên bản và kỳ xét đã chọn.",
+      EXPLICIT_REISSUE_REQUIRED: "Muốn cấp lại, tạo bản cấp mới và chỉ rõ danh hiệu cũ.",
+      CLIENT_REQUEST_CONFLICT: "Mã yêu cầu đã dùng cho nội dung khác. Hãy tải lại để kiểm tra.",
+      INVALID_BULK_INPUT: "Chọn từ 1 đến 200 người và điền đủ thông tin đợt cấp.",
+      DATA_CONFLICT: "Dữ liệu đã thay đổi hoặc còn được tham chiếu. Hãy tải lại và kiểm tra.",
+      IMMUTABLE_RECOGNITION_RECORD: "Hồ sơ đã chốt được lưu nguyên bản. Hãy tạo phiên bản hoặc quyết định mới.",
+  INVALID_REWARD_RECIPIENT: 'Người nhận không còn đủ điều kiện nhận quà. Hãy liên hệ quản trị viên.',
+  SELF_REDEMPTION_FORBIDDEN: 'Không tự xác nhận xuất quà cho bản thân.',
   PROOF_IMAGE_REQUIRED: 'Hãy chụp ảnh hoặc tải ảnh rác lên trước khi tạo mã QR.',
   INVALID_STATION: 'Trạm không hợp lệ hoặc đang tạm dừng.',
   INVALID_WASTE_TYPE: 'Loại rác không hợp lệ hoặc chưa được bật.',
@@ -289,6 +321,9 @@ export function createBackendMobileStore({
   }
 
   return {
+    async lifecycleRequest(kind, path = '', body) {
+      return request(`/api/mobile/${kind}${path}`, body === undefined ? {} : { method: 'POST', body });
+    },
     async engagementRequest(path = '', body) {
       return request(`/api/mobile/engagement${path}`, body === undefined ? {} : { method: 'POST', body });
     },
@@ -436,14 +471,14 @@ export function createBackendMobileStore({
         stations: (payload.stations ?? []).map((row: Row) => mapBinRow(row)),
         wasteTypes: (payload.wasteTypes ?? []).map((row: Row) => mapWasteTypeRow(row)),
         predictions: profile.role === 'student' ? predictions.filter((item: PredictionRecord) => item.userId === profile.id) : predictions,
-        submissions: profile.role === 'student' ? submissions.filter((item: RecyclingSubmission) => item.userId === profile.id) : submissions,
+        submissions: profile.role === 'student' && !(currentUser ?? profile).capabilities?.includes('contribution.verify') ? submissions.filter((item: RecyclingSubmission) => item.userId === profile.id) : submissions,
         pointTransactions: profile.role === 'student' ? pointTransactions.filter((item: EcoPointTransaction) => item.userId === profile.id) : pointTransactions,
         feedbacks: (payload.feedbacks ?? []).map((row: Row) => mapFeedbackRow(row)),
         missions: (payload.missions ?? []).map((row: Row) => mapMissionRow(row)),
         rewards: (payload.rewards ?? []).map((row: Row) => mapRewardRow(row)),
         rewardRedemptions: profile.role === 'student' ? rewardRedemptions.filter((item: RewardRedemption) => item.userId === profile.id) : rewardRedemptions,
         proofImages,
-        qrScanLogs: profile.role === 'student' ? [] : qrScanLogs,
+        qrScanLogs: profile.role === 'student' && !(currentUser ?? profile).capabilities?.includes('contribution.verify') ? [] : qrScanLogs,
         avatarOptions: (payload.avatarOptions ?? []).map((row: Row) => normalizeAvatar(row, endpointBaseUrl)).filter((item: AvatarPreset) => item.status === 'active'),
       };
     },
@@ -536,8 +571,8 @@ export function createBackendMobileStore({
       return mapFeedbackRow(payload.data ?? {});
     },
 
-    async requestReward(_userId, reward) {
-      const payload = await request('/api/mobile/reward-redemptions', { method: 'POST', body: { rewardId: reward.id } });
+    async requestReward(_userId, reward, pickupBinId) {
+      const payload = await request('/api/mobile/reward-redemptions', { method: 'POST', body: { rewardId: reward.id, ...(pickupBinId ? { pickupBinId } : {}) } });
       const batch = payload.data ?? {};
       return {
         ...mapRewardRedemptionRow({ ...batch, status: batch.status ?? 'pending', rewardId: reward.id, rewardLabel: reward.title, costPoints: batch.totalPoints ?? reward.costPoints }),

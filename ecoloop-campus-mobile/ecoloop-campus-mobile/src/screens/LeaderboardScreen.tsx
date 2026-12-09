@@ -18,11 +18,12 @@ export default function LeaderboardScreen({ navigation }: Props) {
   return (
     <Screen scroll>
       <Text style={styles.back} onPress={() => navigation.goBack()}>Quay lại</Text>
-      <Text style={styles.title}>Bảng xếp hạng</Text>
+      <Text style={styles.title}>Xếp hạng thành tích</Text>
+      <Text>Điểm từ đóng góp và nhiệm vụ đã xác minh. Đổi quà không giảm thành tích.</Text>
       {rows.length === 0 ? (
         <View style={styles.emptyContainer}>
           <Image source={require('../assets/mascot_1.png')} style={styles.mascot} />
-          <Text style={styles.meta}>Chưa có dữ liệu Ecopoint.</Text>
+          <Text style={styles.meta}>Chưa có dữ liệu thành tích.</Text>
         </View>
       ) : rows.map(row => {
         const sourceUser = users.find(item => item.id === row.id);

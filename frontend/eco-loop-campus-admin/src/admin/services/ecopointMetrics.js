@@ -60,7 +60,7 @@ export function buildUserLeaderboard(users, history, options = {}) {
         userId: user.id,
         name: user.name,
         group: user.group,
-        totalPoints: useProfilePoints ? safeNumber(user.points) : rows.reduce((sum, item) => sum + safeNumber(item.points), 0),
+        totalPoints: useProfilePoints ? safeNumber(user.achievementPoints ?? user.points) : rows.reduce((sum, item) => sum + safeNumber(item.points), 0),
         scanCount: rows.length,
       };
     })
@@ -82,7 +82,7 @@ export function buildGroupLeaderboard(users, history, options = {}) {
     leaderboardUsers.forEach(user => {
       const group = user.group || "Chưa phân nhóm";
       const current = groups.get(group) || { group, totalPoints: 0, scanCount: 0 };
-      current.totalPoints += safeNumber(user.points);
+      current.totalPoints += safeNumber(user.achievementPoints ?? user.points);
       current.scanCount += rowsByUser.get(user.id) || 0;
       groups.set(group, current);
     });

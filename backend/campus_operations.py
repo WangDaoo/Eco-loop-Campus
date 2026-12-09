@@ -74,13 +74,8 @@ def timestamp(payload, key):
 
 
 def active_operator(connection, user_id, volunteer_only=False):
-    roles = ["volunteer"] if volunteer_only else ["volunteer", "admin"]
-    one(
-        connection,
-        "select id from users where id=%s and status='active' and role=any(%s)",
-        (user_id, roles),
-        "INVALID_OPERATION_ASSIGNEE",
-    )
+    one(connection, "select id from users where id=%s and status='active' and (role='admin' or exists(select 1 from permission_grants where user_id=users.id and permission='contribution.verify' and status='active' and starts_at<=now() and (ends_at is null or ends_at>now())))", (user_id,), 'INVALID_OPERATION_ASSIGNEE')
+
 
 
 def volunteer_data(connection, user_id):
@@ -283,7 +278,8 @@ def build_router(require_admin, require_role, connect, get_database_url):
                 "select pg_advisory_xact_lock(hashtextextended(%s,0))",
                 ("duty:" + volunteer_id,),
             )
-            active_operator(connection, volunteer_id, True)
+            one(connection,"select id from users where id=%s and status='active'",(volunteer_id,),'INVALID_OPERATION_ASSIGNEE')
+            one(connection, "select id from permission_grants where user_id=%s and permission='contribution.verify' and status='active' and (bin_id is null or bin_id=%s) and starts_at<=%s and (ends_at is null or ends_at>=%s) limit 1 for share",(volunteer_id,bin_id,start,end),'OPERATION_PERMISSION_REQUIRED')
             one(
                 connection,
                 "select id from bins where id=%s",
@@ -340,6 +336,7 @@ def build_router(require_admin, require_role, connect, get_database_url):
                 raise HTTPException(403, "OPERATION_FORBIDDEN")
             if action == "check-in":
                 active_operator(connection, shift["volunteer_id"], True)
+                if not one(connection,"select has_campus_permission(%s,'contribution.verify',%s) as allowed",(shift['volunteer_id'],shift['bin_id']))['allowed']: raise HTTPException(403,'OPERATION_PERMISSION_REQUIRED')
                 now = datetime.now(timezone.utc)
                 if (
                     shift["status"] != "scheduled"
@@ -393,6 +390,7 @@ def build_router(require_admin, require_role, connect, get_database_url):
         with connect(get_database_url()) as connection:
             assignee = text(payload, "assignedTo", True)
             active_operator(connection, assignee)
+            if not one(connection,"select has_campus_permission(%s,'contribution.verify',%s) as ok",(assignee,text(payload,'binId',True)))['ok']:raise HTTPException(403,'OPERATION_PERMISSION_REQUIRED')
             one(
                 connection,
                 "select id from bins where id=%s",
@@ -459,6 +457,7 @@ def build_router(require_admin, require_role, connect, get_database_url):
             if task["status"] not in expected:
                 raise HTTPException(409, "INVALID_OPERATION_STATUS")
             note = text(payload, "note", action == "complete")
+            if not one(connection,"select has_campus_permission(%s,'contribution.verify',%s) as ok",(actor['id'],task['bin_id']))['ok']:raise HTTPException(403,'OPERATION_PERMISSION_REQUIRED')
             if action == "complete" and task["task_type"] == "collection":
                 collect_bin(connection, actor["id"], task["bin_id"], note, task_id)
             status = {

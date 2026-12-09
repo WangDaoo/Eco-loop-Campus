@@ -17,13 +17,13 @@ function safePoints(value: unknown) {
 export function selectLeaderboardUsers(users: UserProfile[], limit = 10): LeaderboardRow[] {
   return users
     .filter(user => user.status === 'active' && user.role === 'student')
-    .sort((left, right) => safePoints(right.points) - safePoints(left.points) || left.name.localeCompare(right.name, 'vi-VN'))
+    .sort((left, right) => safePoints(right.achievementPoints ?? right.points) - safePoints(left.achievementPoints ?? left.points) || left.name.localeCompare(right.name, 'vi-VN'))
     .slice(0, Math.max(0, limit))
     .map((user, index) => ({
       id: user.id,
       rank: index + 1,
       name: user.name,
-      points: safePoints(user.points),
+      points: safePoints(user.achievementPoints ?? user.points),
       displayMeta: resolveFacultyDisplayName(user),
     }));
 }

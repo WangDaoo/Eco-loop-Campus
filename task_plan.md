@@ -1,5 +1,25 @@
 # Kế hoạch lập chiến lược kiểm thử EcoLoop Campus
 
+## Lập kế hoạch giai đoạn sau P0–P3 ngày 09/12/2026
+
+- [complete] Đối chiếu mã hiện tại và thiết kế kho theo điểm, điều chuyển, kiểm kê, bảng công việc.
+- [complete] Viết kế hoạch triển khai chi tiết mục 1–2 và chạy thử tại một điểm thu gom/một điểm phát quà.
+- [complete] Lập lộ trình mục 3–6 với phụ thuộc bên trường, đối tác và chứng nhận.
+- [complete] Rà soát tiêu chí nghiệm thu, chuyển đổi dữ liệu, kiểm thử và bàn giao kế hoạch tại docs/next-phase-warehouse-workqueue-plan-2026-12-09.md; chưa triển khai mã sản phẩm trong nhiệm vụ lập plan.
+
+## Triển khai tài khoản danh hiệu và thưởng ngày 09/12/2026
+
+- [complete] P0 cập nhật tài khoản theo id, bảo vệ admin cuối cùng, thu hồi phiên khi đổi quyền, kiểm tra người nhận khi phát quà.
+- [complete] P1 quyền bổ sung có phạm vi/thời hạn, sổ cấp thưởng, giữ điểm/tồn và hoàn trả từng phần.
+- [complete] P2 danh hiệu có phiên bản/bằng chứng, điểm thành tích, kỳ xét.
+- [complete] P3 quyền lợi liên kết, cấp hàng loạt có chống trùng và đối soát/thu hồi liên thông.
+- [complete] Giao diện web/mobile, migration tương thích và hồi quy toàn hệ thống. Backend toàn bộ 270 pass; gate cuối 28 pass và 2 ca hoàn trả pass. Web 309 pass/16 legacy skip, build pass. Mobile 259 pass và typecheck pass.
+
+## Phân tích tài khoản, danh hiệu và phần thưởng ngày 09/12/2026
+
+- [complete] Đối chiếu code hiện tại, nghiên cứu OWASP/Open Badges/W3C và kiểm chứng năm trường hợp tài khoản/đổi quà trong database test riêng.
+- [complete] Đề xuất luồng cấp phát, tạm đình chỉ, thu hồi, hoàn trả, phân quyền và ưu tiên P0–P3 trong docs/account-award-reward-lifecycle-analysis-2026-12-09.md. Chỉ nghiên cứu và thiết kế, chưa sửa mã sản phẩm.
+
 ## Triển khai giai đoạn 3 ngày 08/12/2026
 
 - [complete] Danh mục loại rác/nhiệm vụ và thông báo bền vững.

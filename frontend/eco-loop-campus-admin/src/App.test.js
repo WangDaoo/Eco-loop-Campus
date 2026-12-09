@@ -3266,8 +3266,8 @@ test("ecopoints page shows filters and leaderboards", async () => {
   expect(await screen.findByRole("heading", { name: /ecopoint/i })).toBeInTheDocument();
   expect(screen.getByLabelText(/khoa/i)).toHaveValue("CNTT K18");
   fireEvent.click(screen.getByRole("tab", { name: /xếp hạng/i }));
-  expect(screen.getByRole("heading", { name: /bảng xếp hạng cá nhân/i })).toBeInTheDocument();
-  expect(screen.getByRole("heading", { name: /bảng xếp hạng lớp.?khoa/i })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: /xếp hạng thành tích cá nhân/i })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: /xếp hạng thành tích khoa/i })).toBeInTheDocument();
   expect((await screen.findAllByText("Nguyễn Minh Anh")).length).toBeGreaterThan(0);
 });
 
@@ -3407,7 +3407,7 @@ test("ecopoints page keeps malformed user points away from manual reward request
   expect(mockSupabaseUpsert).not.toHaveBeenCalledWith(expect.objectContaining({ user_id: "SV-BAD-POINTS" }));
 });
 
-test("admins can cancel fulfilled reward batches", async () => {
+test("fulfilled rewards direct admins to inspected returns", async () => {
   mockTables.reward_redemption_batches = [{ id: "BATCH-REJECT", student_id: "SV001", status: "fulfilled", created_at: "2026-07-07T10:00:00.000Z" }];
   mockTables.reward_redemption_items = [{ id: "ITEM-REJECT", batch_id: "BATCH-REJECT", reward_title: "Voucher căn tin 100 điểm", quantity: 1 }];
   window.location.hash = "#/ecopoints";
@@ -3417,10 +3417,8 @@ test("admins can cancel fulfilled reward batches", async () => {
   expect(await screen.findByRole("heading", { name: /ecopoint/i })).toBeInTheDocument();
   fireEvent.click(screen.getByRole("tab", { name: /đổi thưởng/i }));
   expect((await screen.findAllByText("BATCH-REJECT")).length).toBeGreaterThan(0);
-  fireEvent.click(screen.getByRole("button", { name: /hoàn tác đổi thưởng/i }));
-
-  await waitFor(() => expect(global.fetch).toHaveBeenCalledWith(expect.stringContaining("/api/admin/reward-redemption-batches/BATCH-REJECT/finalize"), expect.objectContaining({ method: "POST" })));
-  expect(await screen.findByText("cancelled")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /hoàn tác đổi thưởng/i })).not.toBeInTheDocument();
+  expect(screen.getByRole("link", { name: /hoàn trả qua kiểm nhận/i })).toHaveAttribute("href", "#/lifecycle");
 });
 
 test("ecopoints page keeps reward actions for dirty pending statuses", async () => {

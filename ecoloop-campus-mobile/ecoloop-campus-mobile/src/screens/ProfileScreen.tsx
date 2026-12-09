@@ -105,6 +105,13 @@ export default function ProfileScreen({ navigation }: any) {
         ) : null}
 
         <View style={styles.actionList}>
+          <Pressable accessibilityRole="button" style={styles.actionButton} onPress={()=>navigation?.navigate('Lifecycle')}>
+            <Text style={styles.actionButtonText}>Danh hiệu và quyền nhận quà</Text><Text style={styles.actionIcon}>›</Text>
+          </Pressable>
+          {(user.role === 'admin' || !!user.capabilities?.length) && <>
+            <Pressable accessibilityRole="button" style={styles.actionButton} onPress={()=>navigation?.navigate('OperatorDuty')}><Text style={styles.actionButtonText}>Ca trực được phân công</Text></Pressable>
+            <Pressable accessibilityRole="button" style={styles.actionButton} onPress={()=>navigation?.navigate('OperatorScanner')}><Text style={styles.actionButtonText}>Thực hiện nghiệp vụ quét mã</Text></Pressable>
+          </>}
           <Pressable accessibilityRole="button" style={styles.actionButton} onPress={()=>navigation?.navigate('Engagement')}>
             <Text style={styles.actionButtonText}>Chiến dịch và cộng đồng</Text><Text style={styles.actionIcon}>›</Text>
           </Pressable>

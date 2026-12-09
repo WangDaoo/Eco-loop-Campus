@@ -11,6 +11,22 @@ from fastapi.testclient import TestClient
 
 SCHEMA_PATH = Path(__file__).resolve().parents[1] / "local_db" / "schema.sql"
 TEST_TABLES = (
+    "lifecycle_bulk_results",
+    "lifecycle_bulk_jobs",
+    "benefit_reconciliations",
+    "recognition_benefits",
+    "recognition_awards",
+    "recognition_period_scores",
+    "recognition_periods",
+    "recognition_definitions",
+    "recognition_evidence",
+    "reward_return_lines",
+    "reward_returns",
+    "reward_award_requests",
+    "point_holds",
+    "reward_reservations",
+    "reward_programs",
+    "permission_grants",
     "model_inference_events",
     "model_runtime_state",
     "model_deployments",
@@ -156,24 +172,126 @@ def _test_password_hash(password="TestPass-2026!"):
 def seed_catalog(database_url):
     password_hash = _test_password_hash()
     users = (
-        (SEED_IDS["admin"], "Test Admin", "admin.test@hyute.edu.vn", password_hash, "admin", "Khoa Công nghệ thông tin", 0, "active", None, None, None),
-        (SEED_IDS["student_a"], "Test Student A", "student.a@hyute.edu.vn", password_hash, "student", "Khoa Công nghệ thông tin", 1000, "active", "TESTSTA2026", "information-technology", "0900000001"),
-        (SEED_IDS["student_b"], "Test Student B", "student.b@hyute.edu.vn", password_hash, "student", "Khoa Cơ khí", 800, "active", "TESTSTB2026", "mechanical-engineering", "0900000002"),
-        (SEED_IDS["volunteer_a"], "Test Volunteer A", "volunteer.a@hyute.edu.vn", password_hash, "volunteer", "Khoa Điện – Điện tử", 0, "active", "TESTVOLA2026", "electrical-electronics", "0900000003"),
-        (SEED_IDS["volunteer_b"], "Test Volunteer B", "volunteer.b@hyute.edu.vn", password_hash, "volunteer", "Khoa Công nghệ Hóa học và Môi trường", 0, "active", "TESTVOLB2026", "chemical-environmental", "0900000004"),
-        (SEED_IDS["volunteer_pending"], "Test Volunteer Pending", "volunteer.pending@hyute.edu.vn", password_hash, "volunteer", "Khoa Kinh tế", 0, "pending", "TESTVOLP2026", "economics", "0900000005"),
+        (
+            SEED_IDS["admin"],
+            "Test Admin",
+            "admin.test@hyute.edu.vn",
+            password_hash,
+            "admin",
+            "Khoa Công nghệ thông tin",
+            0,
+            "active",
+            None,
+            None,
+            None,
+        ),
+        (
+            SEED_IDS["student_a"],
+            "Test Student A",
+            "student.a@hyute.edu.vn",
+            password_hash,
+            "student",
+            "Khoa Công nghệ thông tin",
+            1000,
+            "active",
+            "TESTSTA2026",
+            "information-technology",
+            "0900000001",
+        ),
+        (
+            SEED_IDS["student_b"],
+            "Test Student B",
+            "student.b@hyute.edu.vn",
+            password_hash,
+            "student",
+            "Khoa Cơ khí",
+            800,
+            "active",
+            "TESTSTB2026",
+            "mechanical-engineering",
+            "0900000002",
+        ),
+        (
+            SEED_IDS["volunteer_a"],
+            "Test Volunteer A",
+            "volunteer.a@hyute.edu.vn",
+            password_hash,
+            "volunteer",
+            "Khoa Điện – Điện tử",
+            0,
+            "active",
+            "TESTVOLA2026",
+            "electrical-electronics",
+            "0900000003",
+        ),
+        (
+            SEED_IDS["volunteer_b"],
+            "Test Volunteer B",
+            "volunteer.b@hyute.edu.vn",
+            password_hash,
+            "volunteer",
+            "Khoa Công nghệ Hóa học và Môi trường",
+            0,
+            "active",
+            "TESTVOLB2026",
+            "chemical-environmental",
+            "0900000004",
+        ),
+        (
+            SEED_IDS["volunteer_pending"],
+            "Test Volunteer Pending",
+            "volunteer.pending@hyute.edu.vn",
+            password_hash,
+            "volunteer",
+            "Khoa Kinh tế",
+            0,
+            "pending",
+            "TESTVOLP2026",
+            "economics",
+            "0900000005",
+        ),
     )
     bins = (
-        (SEED_IDS["bin_a"], "Test Station A", "Tái chế", "Nhà A", "ECL-ST-TEST-BIN-A", "active", 20),
-        (SEED_IDS["bin_b"], "Test Station B", "Hữu cơ", "Nhà B", "ECL-ST-TEST-BIN-B", "active", 30),
+        (
+            SEED_IDS["bin_a"],
+            "Test Station A",
+            "Tái chế",
+            "Nhà A",
+            "ECL-ST-TEST-BIN-A",
+            "active",
+            20,
+        ),
+        (
+            SEED_IDS["bin_b"],
+            "Test Station B",
+            "Hữu cơ",
+            "Nhà B",
+            "ECL-ST-TEST-BIN-B",
+            "active",
+            30,
+        ),
     )
     waste_types = (
         (SEED_IDS["waste_plastic"], "Chai nhựa test", "item", 10, "Làm sạch", "active"),
         (SEED_IDS["waste_paper"], "Giấy test", "kg", 20, "Giữ khô", "active"),
     )
     rewards = (
-        (SEED_IDS["reward_voucher"], "Voucher test", "Voucher integration test", 100, "active", 3),
-        (SEED_IDS["reward_bottle"], "Bình nước test", "Quà integration test", 250, "active", 2),
+        (
+            SEED_IDS["reward_voucher"],
+            "Voucher test",
+            "Voucher integration test",
+            100,
+            "active",
+            3,
+        ),
+        (
+            SEED_IDS["reward_bottle"],
+            "Bình nước test",
+            "Quà integration test",
+            250,
+            "active",
+            2,
+        ),
     )
 
     with psycopg.connect(database_url) as connection:
@@ -221,15 +339,35 @@ def seed_catalog(database_url):
                 insert into missions (id, title, description, target, reward_points, action_label, status)
                 values (%s, %s, %s, %s, %s, %s, %s)
                 """,
-                (SEED_IDS["mission"], "Nhiệm vụ test", "Integration mission", 2, 25, "Đóng góp", "active"),
+                (
+                    SEED_IDS["mission"],
+                    "Nhiệm vụ test",
+                    "Integration mission",
+                    2,
+                    25,
+                    "Đóng góp",
+                    "active",
+                ),
             )
         connection.commit()
     with psycopg.connect(database_url) as connection:
-        connection.execute("insert into duty_shifts(id,volunteer_id,bin_id,starts_at,ends_at,status,checked_in_at) values (%s,%s,%s,now()-interval '1 hour',now()+interval '1 hour','checked_in',now()),(%s,%s,%s,now()-interval '1 hour',now()+interval '1 hour','checked_in',now())", (
-            "TEST-SHIFT-A",SEED_IDS["volunteer_a"],SEED_IDS["bin_a"],
-            "TEST-SHIFT-B",SEED_IDS["volunteer_b"],SEED_IDS["bin_b"],
-        ))
-        connection.execute("update risk_settings set duplicate_image_enabled=true, max_item_quantity=0, max_kg_quantity=0, max_g_quantity=0, max_submissions_per_hour=0")
+        connection.execute(
+            "insert into duty_shifts(id,volunteer_id,bin_id,starts_at,ends_at,status,checked_in_at) values (%s,%s,%s,now()-interval '1 hour',now()+interval '1 hour','checked_in',now()),(%s,%s,%s,now()-interval '1 hour',now()+interval '1 hour','checked_in',now())",
+            (
+                "TEST-SHIFT-A",
+                SEED_IDS["volunteer_a"],
+                SEED_IDS["bin_a"],
+                "TEST-SHIFT-B",
+                SEED_IDS["volunteer_b"],
+                SEED_IDS["bin_b"],
+            ),
+        )
+        connection.execute(
+            "insert into permission_grants(user_id,permission,starts_at,ends_at,reason) select u.id,p,now()-interval '1 day',now()+interval '1 day','Quyền test' from users u cross join unnest(array['contribution.verify','reward.fulfill']) p where u.role='volunteer'"
+        )
+        connection.execute(
+            "update risk_settings set duplicate_image_enabled=true, max_item_quantity=0, max_kg_quantity=0, max_g_quantity=0, max_submissions_per_hour=0"
+        )
     return dict(SEED_IDS)
 
 

@@ -1,4 +1,7 @@
 export type RootStackParamList = {
+  Lifecycle: undefined;
+  OperatorDuty: undefined;
+  OperatorScanner: undefined;
   Engagement: undefined;
   DailyTools: { submissionId?: string } | undefined;
   Splash: undefined;
@@ -38,6 +41,10 @@ export type UserProfile = {
   role: UserRole;
   group: string;
   points: number;
+  achievementPoints?: number;
+  availablePoints?: number;
+  heldPoints?: number;
+  capabilities?: string[];
   status: 'active' | 'locked' | 'pending' | 'rejected';
   avatarKey?: string;
   avatarUrl?: string;
@@ -245,13 +252,14 @@ export type RewardRedemption = {
   rewardId: string;
   rewardLabel: string;
   costPoints: number;
-  status: 'requested' | 'approved' | 'rejected' | 'delivered' | 'pending' | 'scanned' | 'fulfilled' | 'expired' | 'cancelled';
+  status: 'requested' | 'approved' | 'rejected' | 'delivered' | 'pending' | 'scanned' | 'fulfilled' | 'expired' | 'cancelled' | 'suspended' | 'revoked' | 'partially_returned' | 'returned';
   requestedAt: Date;
   reviewedAt?: Date;
   adminNote?: string;
   qrToken?: string;
   expiresAt?: Date;
   totalPoints?: number;
+  sourceKind?: string;
   items?: Array<{ rewardId: string; rewardLabel: string; quantity: number; pointsEach: number; pointsTotal: number }>;
 };
 

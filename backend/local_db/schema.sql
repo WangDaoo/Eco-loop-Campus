@@ -328,7 +328,7 @@ alter table reward_redemption_batches
   alter column status set default 'pending';
 alter table reward_redemption_batches
   add constraint reward_redemption_batches_status_check
-  check (status in ('pending', 'fulfilled', 'expired', 'cancelled'));
+  check (status in ('pending','fulfilled','expired','cancelled','suspended','revoked','partially_returned','returned'));
 alter table reward_redemption_batches
   drop constraint if exists reward_redemption_batches_total_cost_points_check;
 alter table reward_redemption_batches
@@ -640,7 +640,9 @@ begin
     update reward_redemption_batches set status = 'expired', updated_at = now() where id = v_batch.id;
     return jsonb_build_object('error', 'REWARD_BATCH_EXPIRED', 'id', v_batch.id, 'status', 'expired');
   end if;
-  select points into v_balance from users where id = v_batch.student_id for update;
+  if p_actor_id=v_batch.student_id then raise exception 'SELF_REDEMPTION_FORBIDDEN'; end if;
+  select points into v_balance from users where id = v_batch.student_id and role='student' and status='active' for update;
+  if not found then raise exception 'INVALID_REWARD_RECIPIENT'; end if;
   for v_item in
     select i.*, r.stock as current_stock
     from reward_redemption_items i
@@ -962,7 +964,7 @@ declare
   v_submission recycling_submissions%rowtype;
   v_result text;
 begin
-  if not exists (select 1 from users where id = p_scanned_by and role in ('volunteer', 'admin') and status = 'active') then
+  if not has_campus_permission(p_scanned_by,'contribution.verify',p_station_id) then
     raise exception 'INVALID_VOLUNTEER';
   end if;
 
@@ -973,6 +975,7 @@ begin
     return jsonb_build_object('result', 'INVALID_TOKEN');
   end if;
 
+  if v_submission.user_id=p_scanned_by then raise exception 'SELF_SUBMISSION_FORBIDDEN'; end if;
   if v_submission.status in ('QR_SCANNED', 'POINT_CONFIRMED', 'REJECTED', 'PENDING_REVIEW') then
     v_result := 'ALREADY_USED';
   elsif v_submission.expired_at < now() then
@@ -1013,7 +1016,7 @@ declare
 begin
   select role into v_actor_role
   from users
-  where id = p_volunteer_id and role in ('volunteer', 'admin') and status = 'active';
+  where id = p_volunteer_id and status = 'active';
   if not found then
     raise exception 'INVALID_VOLUNTEER';
   end if;
@@ -1033,6 +1036,8 @@ begin
   if p_actual_quantity is null or p_actual_quantity <= 0 then
     raise exception 'INVALID_QUANTITY';
   end if;
+  if v_submission.user_id=p_volunteer_id then raise exception 'SELF_SUBMISSION_FORBIDDEN'; end if;
+  if not has_campus_permission(p_volunteer_id,'contribution.verify',v_submission.bin_id) then raise exception 'OPERATION_PERMISSION_REQUIRED'; end if;
   if v_actor_role <> 'admin' and v_submission.verified_by is distinct from p_volunteer_id then
     raise exception 'SUBMISSION_ACTOR_MISMATCH';
   end if;
@@ -1111,7 +1116,7 @@ declare
 begin
   select role into v_actor_role
   from users
-  where id = p_volunteer_id and role in ('volunteer', 'admin') and status = 'active';
+  where id = p_volunteer_id and status = 'active';
   if not found then
     raise exception 'INVALID_VOLUNTEER';
   end if;
@@ -1122,6 +1127,8 @@ begin
   if not found or v_submission.status not in ('CREATED', 'QR_SCANNED', 'PENDING_REVIEW') then
     raise exception 'INVALID_SUBMISSION_STATUS';
   end if;
+  if v_submission.user_id=p_volunteer_id then raise exception 'SELF_SUBMISSION_FORBIDDEN'; end if;
+  if not has_campus_permission(p_volunteer_id,'contribution.verify',v_submission.bin_id) then raise exception 'OPERATION_PERMISSION_REQUIRED'; end if;
   if v_actor_role <> 'admin' and v_submission.verified_by is distinct from p_volunteer_id then
     raise exception 'SUBMISSION_ACTOR_MISMATCH';
   end if;
@@ -1149,7 +1156,7 @@ declare
 begin
   select role into v_actor_role
   from users
-  where id = p_volunteer_id and role in ('volunteer', 'admin') and status = 'active';
+  where id = p_volunteer_id and status = 'active';
   if not found then
     raise exception 'INVALID_VOLUNTEER';
   end if;
@@ -1160,6 +1167,8 @@ begin
   if not found or v_submission.status not in ('CREATED', 'QR_SCANNED') then
     raise exception 'INVALID_SUBMISSION_STATUS';
   end if;
+  if v_submission.user_id=p_volunteer_id then raise exception 'SELF_SUBMISSION_FORBIDDEN'; end if;
+  if not has_campus_permission(p_volunteer_id,'contribution.verify',v_submission.bin_id) then raise exception 'OPERATION_PERMISSION_REQUIRED'; end if;
   if v_actor_role <> 'admin' and v_submission.verified_by is distinct from p_volunteer_id then
     raise exception 'SUBMISSION_ACTOR_MISMATCH';
   end if;
@@ -1255,7 +1264,7 @@ begin
   if v_before is not distinct from v_after then return null; end if;
   insert into audit_logs(actor_id, action, resource, resource_id, reason, before_data, after_data)
   values (v_actor, TG_OP, TG_TABLE_NAME, coalesce(v_after->>'id', v_before->>'id', v_after->>'submission_id', v_before->>'submission_id',
-    (v_after->>'group_id')||':'||(v_after->>'user_id'),(v_before->>'group_id')||':'||(v_before->>'user_id'),v_after->>'key',v_before->>'key',''),
+    (v_after->>'group_id')||':'||(v_after->>'user_id'),(v_before->>'group_id')||':'||(v_before->>'user_id'),v_after->>'key',v_before->>'key',(v_after->>'period_id')||':'||(v_after->>'user_id'),(v_after->>'job_id')||':'||(v_after->>'user_id'),(v_after->>'batch_id')||':'||coalesce(v_after->>'reward_id','points'),(v_before->>'batch_id')||':'||coalesce(v_before->>'reward_id','points'),''),
     coalesce(nullif(v_reason, ''), v_after->>'volunteer_note', v_after->>'admin_note', ''), v_before, v_after);
   return null;
 end;
@@ -1273,7 +1282,7 @@ $$;
 
 create or replace function revoke_password_sessions() returns trigger language plpgsql as $$
 begin
-  if OLD.password_hash is distinct from NEW.password_hash or OLD.status is distinct from NEW.status then
+  if OLD.password_hash is distinct from NEW.password_hash or OLD.status is distinct from NEW.status or OLD.role is distinct from NEW.role then
     update auth_sessions set revoked_at = now() where user_id = NEW.id and revoked_at is null;
     update password_reset_requests set consumed_at = now() where user_id = NEW.id and consumed_at is null;
   end if;
@@ -1281,8 +1290,70 @@ begin
 end;
 $$;
 drop trigger if exists integrity_password_sessions on users;
-create trigger integrity_password_sessions after update of password_hash, status on users
+create trigger integrity_password_sessions after update of password_hash, status, role on users
 for each row execute function revoke_password_sessions();
+
+create or replace function protect_last_active_admin() returns trigger language plpgsql as $$
+begin
+  if OLD.role='admin' and OLD.status='active' then
+    if TG_OP='DELETE' or NEW.role is distinct from 'admin' or NEW.status is distinct from 'active' then
+      perform pg_advisory_xact_lock(737418299418);
+      if not exists(select 1 from users where role='admin' and status='active' and id<>OLD.id) then
+        raise exception 'LAST_ACTIVE_ADMIN';
+      end if;
+    end if;
+  end if;
+  if TG_OP='DELETE' then return OLD; end if;
+  return NEW;
+end; $$;
+drop trigger if exists integrity_last_admin on users;
+create trigger integrity_last_admin before update of role,status or delete on users for each row execute function protect_last_active_admin();
+
+-- Scoped operational grants. Existing volunteer authority is imported only once.
+create table if not exists permission_grants (
+  id text primary key default gen_random_uuid()::text,
+  user_id text not null references users(id) on delete restrict,
+  permission text not null check(permission in ('contribution.verify','reward.fulfill')),
+  bin_id text references bins(id) on delete restrict,
+  starts_at timestamptz not null,
+  ends_at timestamptz,
+  status text not null default 'active' check(status in ('active','revoked')),
+  legacy boolean not null default false,
+  granted_by text references users(id) on delete restrict,
+  reason text not null,
+  revoked_by text references users(id) on delete restrict,
+  revoked_at timestamptz,
+  revoke_reason text not null default '',
+  created_at timestamptz not null default now(),
+  check(ends_at is null or ends_at>starts_at),
+  check(legacy or ends_at is not null)
+);
+create index if not exists idx_permission_user on permission_grants(user_id,permission,status,ends_at);
+create index if not exists idx_permission_bin on permission_grants(bin_id);
+create table if not exists schema_upgrade_markers(id text primary key,applied_at timestamptz not null default now());
+do $$ begin
+  if not exists(select 1 from schema_upgrade_markers where id='scoped_permissions_v1') then
+    insert into permission_grants(id,user_id,permission,starts_at,legacy,reason)
+    select 'legacy:'||u.id||':'||p,u.id,p,now(),true,'Quyền kế thừa từ vai trò volunteer trước nâng cấp; cần rà soát phạm vi/thời hạn'
+    from users u cross join unnest(array['contribution.verify','reward.fulfill']) p where u.role='volunteer'
+    on conflict(id) do nothing;
+    insert into schema_upgrade_markers(id) values('scoped_permissions_v1');
+  end if;
+end; $$;
+create or replace function has_campus_permission(p_actor text,p_permission text,p_bin text default null)
+returns boolean language plpgsql as $$
+declare v_role text; v_grant text;
+begin
+  select role into v_role from users where id=p_actor and status='active';
+  if v_role='admin' then return true; end if;
+  if v_role is null then return false; end if;
+  select id into v_grant from permission_grants where user_id=p_actor and permission=p_permission and status='active'
+    and starts_at<=now() and (ends_at is null or ends_at>now()) and (bin_id is null or bin_id=p_bin)
+    order by id limit 1 for share;
+  return v_grant is not null;
+end; $$;
+drop trigger if exists integrity_audit on permission_grants;
+create trigger integrity_audit after insert or update or delete on permission_grants for each row execute function record_audit_change();
 
 create or replace function prepare_submission_integrity() returns trigger language plpgsql as $$
 declare
@@ -1471,7 +1542,7 @@ declare v_role text; v_shift text;
 begin
   select role into v_role from users where id=p_actor and status='active';
   if v_role='admin' then return; end if;
-  if v_role is distinct from 'volunteer' then raise exception 'INVALID_VOLUNTEER'; end if;
+  if not has_campus_permission(p_actor,'contribution.verify',p_bin) then raise exception 'INVALID_VOLUNTEER'; end if;
   select id into v_shift from duty_shifts
   where volunteer_id=p_actor and bin_id=p_bin and status='checked_in'
     and starts_at<=now() and ends_at>now()
@@ -1834,4 +1905,332 @@ do $$ declare v_table text; begin
     execute format('drop trigger if exists integrity_audit on %I',v_table);
     execute format('create trigger integrity_audit after insert or update or delete on %I for each row execute function record_audit_change()',v_table);
   end loop;
+end; $$;
+
+-- Reward rights, reservations and independently inspected returns.
+alter table rewards add column if not exists fulfillment_kind text not null default 'physical' check(fulfillment_kind in ('physical','voucher','service'));
+create table if not exists reward_programs (
+  id text primary key default gen_random_uuid()::text,
+  title text not null,
+  reward_id text not null references rewards(id) on delete restrict,
+  quantity integer not null check(quantity between 1 and 1000),
+  pickup_bin_id text not null references bins(id) on delete restrict,
+  starts_at timestamptz not null,
+  ends_at timestamptz not null,
+  max_per_user integer not null check(max_per_user between 1 and 1000),
+  max_grants integer not null check(max_grants between 1 and 1000000),
+  requires_second_approval boolean not null default true,
+  status text not null default 'active' check(status in ('active','paused','recalled','closed')),
+  campaign_id text references campaigns(id) on delete restrict,
+  created_by text not null references users(id) on delete restrict,
+  created_at timestamptz not null default now(),
+  check(ends_at>starts_at)
+);
+alter table reward_redemption_items add column if not exists fulfillment_kind text not null default 'physical';
+alter table reward_redemption_batches add column if not exists request_fingerprint text not null default '';
+alter table reward_redemption_batches add column if not exists source_kind text not null default 'points_redemption';
+alter table reward_redemption_batches add column if not exists source_reference text not null default '';
+alter table reward_redemption_batches add column if not exists program_id text references reward_programs(id) on delete restrict;
+alter table reward_redemption_batches add column if not exists pickup_bin_id text references bins(id) on delete restrict;
+alter table reward_redemption_batches add column if not exists granted_by text references users(id) on delete restrict;
+alter table reward_redemption_batches add column if not exists grant_note text not null default '';
+alter table reward_redemption_batches add column if not exists revoked_by text references users(id) on delete restrict;
+alter table reward_redemption_batches add column if not exists revoke_reason text not null default '';
+alter table reward_redemption_batches drop constraint if exists reward_redemption_batches_status_check;
+alter table reward_redemption_batches add constraint reward_redemption_batches_status_check check(status in ('pending','scanned','fulfilled','expired','rejected','cancelled','suspended','revoked','partially_returned','returned'));
+create index if not exists idx_reward_batch_program on reward_redemption_batches(program_id,student_id);
+create index if not exists idx_reward_batch_pickup on reward_redemption_batches(pickup_bin_id);
+create unique index if not exists idx_reward_batch_source on reward_redemption_batches(source_kind,source_reference,student_id) where source_reference<>'';
+drop index if exists idx_active_reward_batch_per_student;
+create unique index if not exists idx_active_reward_batch_per_student on reward_redemption_batches(student_id) where status='pending' and source_kind='points_redemption';
+create table if not exists point_holds (
+  batch_id text primary key references reward_redemption_batches(id) on delete restrict,
+  user_id text not null references users(id) on delete restrict,
+  amount integer not null check(amount>=0),
+  state text not null check(state in ('active','released','consumed')),
+  expires_at timestamptz not null
+);
+create index if not exists idx_point_hold_user on point_holds(user_id,state,expires_at);
+create table if not exists reward_reservations (
+  batch_id text not null references reward_redemption_batches(id) on delete restrict,
+  reward_id text not null references rewards(id) on delete restrict,
+  quantity integer not null check(quantity>0),
+  state text not null check(state in ('active','released','consumed')),
+  expires_at timestamptz not null,
+  primary key(batch_id,reward_id)
+);
+create index if not exists idx_reservation_reward on reward_reservations(reward_id,state,expires_at);
+create table if not exists reward_award_requests (
+  id text primary key default gen_random_uuid()::text,
+  program_id text not null references reward_programs(id) on delete restrict,
+  user_id text not null references users(id) on delete restrict,
+  source_kind text not null check(source_kind in ('manual_award','badge_award','campaign_award')),
+  source_reference text not null,
+  note text not null,
+  status text not null default 'pending' check(status in ('pending','approved','rejected')),
+  requested_by text not null references users(id) on delete restrict,
+  reviewed_by text references users(id) on delete restrict,
+  review_note text not null default '',
+  batch_id text unique references reward_redemption_batches(id) on delete restrict,
+  created_at timestamptz not null default now(),
+  reviewed_at timestamptz,
+  unique(program_id,user_id,source_reference)
+);
+create index if not exists idx_award_request_user on reward_award_requests(user_id);
+create table if not exists reward_returns (
+  id text primary key default gen_random_uuid()::text,
+  batch_id text not null references reward_redemption_batches(id) on delete restrict,
+  requested_by text not null references users(id) on delete restrict,
+  reason text not null,
+  status text not null default 'requested' check(status in ('requested','received','approved','rejected')),
+  received_by text references users(id) on delete restrict,
+  receipt_note text not null default '',
+  received_at timestamptz,
+  reviewed_by text references users(id) on delete restrict,
+  review_note text not null default '',
+  reviewed_at timestamptz,
+  refunded_points integer not null default 0 check(refunded_points>=0),
+  created_at timestamptz not null default now()
+);
+create index if not exists idx_returns_batch on reward_returns(batch_id);
+create table if not exists reward_return_lines (
+  id text primary key default gen_random_uuid()::text,
+  return_id text not null references reward_returns(id) on delete restrict,
+  item_id text not null references reward_redemption_items(id) on delete restrict,
+  quantity integer not null check(quantity>0),
+  received_quantity integer not null default 0 check(received_quantity>=0 and received_quantity<=quantity),
+  condition text check(condition in ('restockable','damaged','external_unused','external_consumed')),
+  restocked_at timestamptz,
+  restocked_by text references users(id) on delete restrict,
+  inspection_note text not null default '',
+  unique(return_id,item_id)
+);
+create index if not exists idx_return_line_item on reward_return_lines(item_id);
+
+create or replace function available_campus_points(p_user text) returns integer language sql as $$
+  select u.points-coalesce((select sum(amount) from point_holds where user_id=p_user and state='active' and expires_at>now()),0)::integer from users u where u.id=p_user;
+$$;
+create or replace function reserved_reward_quantity(p_reward text) returns integer language sql as $$
+  select coalesce(sum(quantity),0)::integer from reward_reservations where reward_id=p_reward and state='active' and expires_at>now();
+$$;
+create or replace function protect_reserved_points() returns trigger language plpgsql as $$
+begin
+  if NEW.points<coalesce((select sum(amount) from point_holds where user_id=NEW.id and state='active' and expires_at>now()),0) then raise exception 'POINTS_RESERVED'; end if;
+  return NEW;
+end; $$;
+drop trigger if exists reserved_points_guard on users;
+create trigger reserved_points_guard before update of points on users for each row execute function protect_reserved_points();
+create or replace function protect_reserved_stock() returns trigger language plpgsql as $$
+begin
+  if NEW.stock is not null and NEW.stock<reserved_reward_quantity(NEW.id) then raise exception 'STOCK_RESERVED'; end if;
+  return NEW;
+end; $$;
+drop trigger if exists reserved_stock_guard on rewards;
+create trigger reserved_stock_guard before update of stock on rewards for each row execute function protect_reserved_stock();
+create or replace function release_reward_reservations() returns trigger language plpgsql as $$
+begin
+  if NEW.status in ('expired','cancelled','rejected','revoked','suspended') then
+    update point_holds set state='released' where batch_id=NEW.id and state='active';
+    update reward_reservations set state='released' where batch_id=NEW.id and state='active';
+  end if;
+  return NEW;
+end; $$;
+drop trigger if exists release_batch_reservations on reward_redemption_batches;
+create trigger release_batch_reservations after update of status on reward_redemption_batches for each row execute function release_reward_reservations();
+-- Old QR requests had no reservations. Expire them once, preserving completed history.
+update reward_redemption_batches b set status='expired',updated_at=now() where status='pending' and not exists(select 1 from point_holds h where h.batch_id=b.id);
+
+create or replace function reserve_campus_reward(p_student text,p_items jsonb,p_ttl integer default 15,p_source text default 'points_redemption',p_reference text default '',p_program text default null,p_actor text default null,p_pickup text default null,p_note text default '')
+returns jsonb language plpgsql as $$
+declare v_user users%rowtype; v_reward rewards%rowtype; v_item jsonb; v_quantity integer; v_total integer:=0; v_id text:=gen_random_uuid()::text; v_expiry timestamptz:=now()+make_interval(mins=>least(43200,greatest(1,p_ttl))); v_each integer; v_fingerprint text;
+begin
+  v_fingerprint:=encode(digest(jsonb_build_object('items',p_items,'pickup',p_pickup,'program',p_program)::text,'sha256'),'hex');
+  select * into v_user from users where id=p_student for update;
+  if not found or v_user.status<>'active' or v_user.role='admin' or (p_source='points_redemption' and v_user.role<>'student') then raise exception 'INVALID_REWARD_RECIPIENT'; end if;
+  if p_source not in ('points_redemption','manual_award','badge_award','campaign_award') then raise exception 'INVALID_REWARD_SOURCE'; end if;
+  if p_source<>'points_redemption' and not exists(select 1 from users where id=p_actor and role='admin' and status='active') then raise exception 'INVALID_REDEMPTION_ACTOR'; end if;
+  if p_source<>'points_redemption' and p_actor=p_student then raise exception 'SELF_REDEMPTION_FORBIDDEN'; end if;
+  if p_reference<>'' and exists(select 1 from reward_redemption_batches where source_kind=p_source and source_reference=p_reference and student_id=p_student) then
+    select id into v_id from reward_redemption_batches where source_kind=p_source and source_reference=p_reference and student_id=p_student;
+    if (select request_fingerprint from reward_redemption_batches where id=v_id)<>v_fingerprint then raise exception 'CLIENT_REQUEST_CONFLICT'; end if;
+    return (select jsonb_build_object('id',id,'qrToken',qr_token,'status',status,'expiresAt',expires_at,'totalPoints',total_cost_points,'studentId',student_id,'pickupBinId',pickup_bin_id,'sourceKind',source_kind,'duplicate',true) from reward_redemption_batches where id=v_id);
+  end if;
+  if jsonb_typeof(p_items)<>'array' or jsonb_array_length(p_items)=0 or jsonb_array_length(p_items)>100 then raise exception 'REWARD_ITEMS_REQUIRED'; end if;
+  update reward_redemption_batches set status='expired',updated_at=now() where student_id=p_student and status='pending' and expires_at<=now();
+  if p_source='points_redemption' and exists(select 1 from reward_redemption_batches where student_id=p_student and status='pending' and source_kind='points_redemption') then raise exception 'ACTIVE_REWARD_BATCH_EXISTS'; end if;
+  if p_pickup is not null and not exists(select 1 from bins where id=p_pickup and status in ('active','full')) then raise exception 'INVALID_STATION'; end if;
+  insert into reward_redemption_batches(id,student_id,qr_token,expires_at,source_kind,source_reference,program_id,pickup_bin_id,granted_by,grant_note,request_fingerprint)
+  values(v_id,p_student,'ECL-REWARD-'||replace(gen_random_uuid()::text,'-',''),v_expiry,p_source,p_reference,p_program,p_pickup,p_actor,p_note,v_fingerprint);
+  for v_item in select value from jsonb_array_elements(p_items) order by value->>'rewardId' loop
+    if jsonb_typeof(v_item->'quantity') is distinct from 'number' or (v_item->>'quantity') !~ '^[1-9][0-9]*$' then raise exception 'INVALID_REWARD_QUANTITY'; end if;
+    begin v_quantity:=(v_item->>'quantity')::integer; exception when numeric_value_out_of_range then raise exception 'INVALID_REWARD_QUANTITY'; end;
+    if v_quantity<1 or v_quantity>1000000 then raise exception 'INVALID_REWARD_QUANTITY'; end if;
+    select * into v_reward from rewards where id=v_item->>'rewardId' and status='active' for update;
+    if not found then raise exception 'REWARD_NOT_FOUND'; end if;
+    if exists(select 1 from reward_redemption_items where batch_id=v_id and reward_id=v_reward.id) then raise exception 'DUPLICATE_REWARD_ITEM'; end if;
+    if v_reward.stock is not null and v_reward.stock-reserved_reward_quantity(v_reward.id)<v_quantity then raise exception 'REWARD_OUT_OF_STOCK'; end if;
+    v_each:=case when p_source='points_redemption' then v_reward.cost_points else 0 end;
+    if v_each::bigint*v_quantity>2147483647-v_total then raise exception 'REWARD_TOTAL_INVALID'; end if;
+    insert into reward_redemption_items(id,batch_id,reward_id,reward_title,quantity,points_each,points_total,fulfillment_kind) values(gen_random_uuid()::text,v_id,v_reward.id,v_reward.title,v_quantity,v_each,v_each*v_quantity,v_reward.fulfillment_kind);
+    insert into reward_reservations(batch_id,reward_id,quantity,state,expires_at) values(v_id,v_reward.id,v_quantity,'active',v_expiry);
+    v_total:=v_total+v_each*v_quantity;
+  end loop;
+  if available_campus_points(p_student)<v_total then raise exception 'INSUFFICIENT_POINTS'; end if;
+  insert into point_holds(batch_id,user_id,amount,state,expires_at) values(v_id,p_student,v_total,'active',v_expiry);
+  update reward_redemption_batches set total_cost_points=v_total where id=v_id;
+  return (select jsonb_build_object('id',id,'qrToken',qr_token,'status',status,'expiresAt',expires_at,'totalPoints',total_cost_points,'studentId',student_id,'pickupBinId',pickup_bin_id,'sourceKind',source_kind) from reward_redemption_batches where id=v_id);
+end; $$;
+create or replace function create_reward_redemption_batch(p_student_id text,p_items jsonb,p_ttl_minutes integer default 15) returns jsonb language sql as $$
+  select reserve_campus_reward(p_student_id,p_items,p_ttl_minutes);
+$$;
+create or replace function scan_reward_redemption_batch(p_qr_token text,p_actor_id text) returns jsonb language plpgsql as $$
+declare v_batch reward_redemption_batches%rowtype; v_user users%rowtype; v_owner text; v_points integer; v_item record;
+begin
+  select student_id into v_owner from reward_redemption_batches where qr_token=p_qr_token;
+  if v_owner is null then raise exception 'REWARD_BATCH_NOT_FOUND'; end if;
+  select * into v_user from users where id=v_owner for update;
+  select * into v_batch from reward_redemption_batches where qr_token=p_qr_token for update;
+  if not found then raise exception 'REWARD_BATCH_NOT_FOUND'; end if;
+  if v_user.status<>'active' or v_user.role='admin' or (v_batch.source_kind='points_redemption' and v_user.role<>'student') then raise exception 'INVALID_REWARD_RECIPIENT'; end if;
+  if not has_campus_permission(p_actor_id,'reward.fulfill',v_batch.pickup_bin_id) then raise exception 'INVALID_REDEMPTION_ACTOR'; end if;
+  if p_actor_id=v_owner then raise exception 'SELF_REDEMPTION_FORBIDDEN'; end if;
+  if v_batch.status<>'pending' then raise exception 'REWARD_BATCH_ALREADY_PROCESSED'; end if;
+  if v_batch.program_id is not null and not exists(select 1 from reward_programs where id=v_batch.program_id and status in ('active','paused') and ends_at>now()) then raise exception 'PROGRAM_OUTSIDE_WINDOW'; end if;
+  if v_batch.source_kind='badge_award' and not exists(select 1 from reward_award_requests r join recognition_awards a on a.id=split_part(r.source_reference,':',1) where r.id=v_batch.source_reference and a.status='issued' and a.expires_at>now()) then raise exception 'BADGE_BENEFIT_INELIGIBLE'; end if;
+
+  if v_batch.expires_at<=now() then
+    update reward_redemption_batches set status='expired',updated_at=now() where id=v_batch.id;
+    return jsonb_build_object('error','REWARD_BATCH_EXPIRED','id',v_batch.id,'status','expired');
+  end if;
+  select amount into v_points from point_holds where batch_id=v_batch.id and state='active' for update;
+  if not found or v_user.points<v_points then raise exception 'INSUFFICIENT_POINTS'; end if;
+  for v_item in select i.*,r.stock from reward_redemption_items i join rewards r on r.id=i.reward_id where i.batch_id=v_batch.id order by i.reward_id for update of r loop
+    if not exists(select 1 from reward_reservations where batch_id=v_batch.id and reward_id=v_item.reward_id and state='active' and quantity=v_item.quantity and expires_at>now()) then raise exception 'REWARD_RESERVATION_MISSING'; end if;
+    if v_item.stock is not null and v_item.stock<v_item.quantity then raise exception 'REWARD_OUT_OF_STOCK'; end if;
+  end loop;
+  update point_holds set state='consumed' where batch_id=v_batch.id;
+  update reward_reservations set state='consumed' where batch_id=v_batch.id;
+  update users set points=points-v_points,updated_at=now() where id=v_owner;
+  perform set_config('ecoloop.stock_kind','redemption',true); perform set_config('ecoloop.stock_reference',v_batch.id,true);
+  update rewards r set stock=case when r.stock is null then null else r.stock-i.quantity end,updated_at=now() from reward_redemption_items i where i.batch_id=v_batch.id and r.id=i.reward_id;
+  update reward_redemption_batches set status='fulfilled',scanned_by=p_actor_id,scanned_at=now(),fulfilled_at=now(),updated_at=now() where id=v_batch.id;
+  if v_points>0 then
+    insert into point_history(user_id,class,bin_group,action,points,source,description,status,reference_type,reference_id) values(v_owner,'reward','Đổi thưởng','Đổi phần thưởng',-v_points,'reward_redemption','Trừ điểm khi bàn giao quà','confirmed','reward_redemption_batch',v_batch.id);
+  end if;
+  return jsonb_build_object('id',v_batch.id,'status','fulfilled','pointsSpent',v_points,'studentId',v_owner);
+end; $$;
+create or replace function finalize_reward_redemption_batch(p_batch_id text,p_actor_id text,p_status text,p_note text default '') returns jsonb language plpgsql as $$
+declare v_batch reward_redemption_batches%rowtype; v_owner text;
+begin
+  if not exists(select 1 from users where id=p_actor_id and role='admin' and status='active') then raise exception 'INVALID_REDEMPTION_ACTOR'; end if;
+  select student_id into v_owner from reward_redemption_batches where id=p_batch_id;
+  perform 1 from users where id=v_owner for update;
+  select * into v_batch from reward_redemption_batches where id=p_batch_id for update;
+  if not found then raise exception 'REWARD_BATCH_NOT_FOUND'; end if;
+  if p_status='fulfilled' then return scan_reward_redemption_batch(v_batch.qr_token,p_actor_id); end if;
+  if p_status not in ('expired','cancelled') then raise exception 'INVALID_REDEMPTION_STATUS'; end if;
+  if v_batch.status in ('fulfilled','partially_returned','returned') then raise exception 'RETURN_PROCESS_REQUIRED'; end if;
+  if v_batch.status<>'pending' then raise exception 'INVALID_REDEMPTION_STATUS'; end if;
+  update reward_redemption_batches set status=p_status,grant_note=grant_note||' — '||coalesce(p_note,''),updated_at=now() where id=p_batch_id;
+  return jsonb_build_object('id',p_batch_id,'status',p_status,'studentId',v_owner);
+end; $$;
+do $$ declare t text; begin
+  foreach t in array array['reward_programs','reward_award_requests','point_holds','reward_reservations','reward_returns','reward_return_lines'] loop
+    execute format('drop trigger if exists integrity_audit on %I',t);
+    execute format('create trigger integrity_audit after insert or update or delete on %I for each row execute function record_audit_change()',t);
+  end loop;
+end; $$;
+
+-- Versioned recognition, immutable evidence and period snapshots.
+create table if not exists recognition_evidence (
+ id bigint generated always as identity primary key,
+ user_id text not null references users(id) on delete restrict,
+ point_history_id bigint not null unique references point_history(id) on delete restrict,
+ source_kind text not null check(source_kind in ('qr_submission','mission_reward')),
+ source_id text not null, points integer not null check(points>=0), occurred_at timestamptz not null,
+ status text not null default 'valid' check(status in ('valid','void')),
+ review_reason text not null default '',reviewed_by text references users(id) on delete restrict
+);
+create index if not exists idx_recognition_evidence_user_time on recognition_evidence(user_id,occurred_at) where status='valid';
+create or replace function capture_recognition_evidence() returns trigger language plpgsql as $$
+begin
+ if NEW.points>0 and NEW.source in ('qr_submission','mission_reward') then
+   insert into recognition_evidence(user_id,point_history_id,source_kind,source_id,points,occurred_at)
+   values(NEW.user_id,NEW.id,NEW.source,coalesce(NEW.submission_id,NEW.reference_id),NEW.points,NEW.timestamp) on conflict(point_history_id) do nothing;
+ end if; return NEW;
+end; $$;
+drop trigger if exists recognition_evidence_capture on point_history;
+create trigger recognition_evidence_capture after insert on point_history for each row execute function capture_recognition_evidence();
+insert into recognition_evidence(user_id,point_history_id,source_kind,source_id,points,occurred_at)
+select user_id,id,source,coalesce(submission_id,reference_id),points,timestamp from point_history where points>0 and source in ('qr_submission','mission_reward') on conflict(point_history_id) do nothing;
+create table if not exists recognition_definitions (
+ id text primary key default gen_random_uuid()::text, code text not null,version integer not null check(version>0),
+ title text not null,metric text not null check(metric in ('points','submissions','shifts')),
+ threshold integer not null check(threshold>0),valid_days integer not null check(valid_days between 1 and 3650),
+ status text not null default 'published' check(status in ('published','retired')),
+ created_by text not null references users(id) on delete restrict,created_at timestamptz not null default now(),unique(code,version)
+);
+create table if not exists recognition_periods (
+ id text primary key default gen_random_uuid()::text,title text not null,starts_at timestamptz not null,ends_at timestamptz not null,
+ status text not null default 'open' check(status in ('open','closed')),created_by text not null references users(id) on delete restrict,
+ closed_by text references users(id) on delete restrict,closed_at timestamptz,check(ends_at>starts_at)
+);
+create table if not exists recognition_period_scores (
+ period_id text not null references recognition_periods(id) on delete restrict,user_id text not null references users(id) on delete restrict,
+ points integer not null,submissions integer not null,shifts integer not null,rank integer not null,evidence jsonb not null,primary key(period_id,user_id)
+);
+create index if not exists idx_period_scores_user on recognition_period_scores(user_id,period_id);
+create table if not exists recognition_awards (
+ id text primary key default gen_random_uuid()::text,user_id text not null references users(id) on delete restrict,
+ definition_id text not null references recognition_definitions(id) on delete restrict,period_id text not null references recognition_periods(id) on delete restrict,
+ status text not null default 'issued' check(status in ('issued','suspended','revoked','expired')),
+ evidence jsonb not null,score integer not null,criteria_snapshot jsonb not null,
+ issued_by text not null references users(id) on delete restrict,issued_at timestamptz not null default now(),expires_at timestamptz not null,
+ reason text not null,changed_by text references users(id) on delete restrict,changed_at timestamptz,
+ supersedes text unique references recognition_awards(id) on delete restrict,
+ reference text not null unique,verification_code text not null unique default replace(gen_random_uuid()::text,'-',''),
+ public_visible boolean not null default false
+);
+create index if not exists idx_recognition_awards_user on recognition_awards(user_id,period_id);
+create unique index if not exists idx_active_recognition_award on recognition_awards(user_id,definition_id,period_id) where status in ('issued','suspended');
+create table if not exists recognition_benefits (
+ id text primary key default gen_random_uuid()::text,definition_id text not null references recognition_definitions(id) on delete restrict,
+ program_id text not null references reward_programs(id) on delete restrict,created_by text not null references users(id) on delete restrict,
+ created_at timestamptz not null default now(),unique(definition_id,program_id)
+);
+create table if not exists benefit_reconciliations (
+ id text primary key default gen_random_uuid()::text,batch_id text not null unique references reward_redemption_batches(id) on delete restrict,
+ user_id text not null references users(id) on delete restrict,reason text not null,created_by text not null references users(id) on delete restrict,
+ status text not null default 'open' check(status in ('open','returned','waived')),resolution text not null default '',
+ reviewed_by text references users(id) on delete restrict,reviewed_at timestamptz,created_at timestamptz not null default now()
+);
+create index if not exists idx_benefit_reconciliation_user on benefit_reconciliations(user_id,status);
+create table if not exists lifecycle_bulk_jobs (
+ id text primary key default gen_random_uuid()::text,reference text not null unique,kind text not null check(kind in ('recognition','reward')),
+ payload jsonb not null,created_by text not null references users(id) on delete restrict,created_at timestamptz not null default now()
+);
+create table if not exists lifecycle_bulk_results (
+ job_id text not null references lifecycle_bulk_jobs(id) on delete restrict,user_id text not null references users(id) on delete restrict,
+ status text not null default 'pending' check(status in ('pending','success','failed')),resource_id text,result text not null default '',
+ attempts integer not null default 0,primary key(job_id,user_id)
+);
+create index if not exists idx_bulk_result_user on lifecycle_bulk_results(user_id);
+create or replace function protect_recognition_snapshot() returns trigger language plpgsql as $$
+begin
+ if TG_OP='DELETE' then raise exception 'IMMUTABLE_RECOGNITION_RECORD'; end if;
+ if TG_TABLE_NAME='recognition_definitions' and (to_jsonb(OLD)-'status') is distinct from (to_jsonb(NEW)-'status') then raise exception 'IMMUTABLE_RECOGNITION_RECORD'; end if;
+ if TG_TABLE_NAME='recognition_awards' and (to_jsonb(OLD)-array['status','reason','changed_by','changed_at','public_visible']) is distinct from (to_jsonb(NEW)-array['status','reason','changed_by','changed_at','public_visible']) then raise exception 'IMMUTABLE_RECOGNITION_RECORD'; end if;
+ if TG_TABLE_NAME in ('recognition_period_scores','recognition_benefits') then raise exception 'IMMUTABLE_RECOGNITION_RECORD'; end if;
+ if TG_TABLE_NAME='recognition_evidence' and (to_jsonb(OLD)-array['status','review_reason','reviewed_by']) is distinct from (to_jsonb(NEW)-array['status','review_reason','reviewed_by']) then raise exception 'IMMUTABLE_RECOGNITION_RECORD'; end if;
+ return NEW;
+end; $$;
+do $$ declare t text; begin
+ foreach t in array array['recognition_definitions','recognition_awards','recognition_period_scores','recognition_benefits','recognition_evidence'] loop
+  execute format('drop trigger if exists immutable_recognition on %I',t);
+  execute format('create trigger immutable_recognition before update or delete on %I for each row execute function protect_recognition_snapshot()',t);
+ end loop;
+ foreach t in array array['recognition_definitions','recognition_periods','recognition_awards','recognition_benefits','recognition_evidence','recognition_period_scores','benefit_reconciliations','lifecycle_bulk_jobs','lifecycle_bulk_results'] loop
+  execute format('drop trigger if exists integrity_audit on %I',t);
+  execute format('create trigger integrity_audit after insert or update or delete on %I for each row execute function record_audit_change()',t);
+ end loop;
 end; $$;

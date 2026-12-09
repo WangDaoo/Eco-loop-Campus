@@ -23,8 +23,7 @@ def create_batch(api_client, headers, items=None):
         "/api/mobile/reward-redemptions",
         headers=headers,
         json={
-            "items": items
-            or [{"rewardId": SEED_IDS["reward_voucher"], "quantity": 1}]
+            "items": items or [{"rewardId": SEED_IDS["reward_voucher"], "quantity": 1}]
         },
     )
     assert response.status_code == 201, response.text
@@ -112,9 +111,7 @@ def test_create_rejects_a_second_active_batch_and_keeps_a_bounded_qr_ttl(
     duplicate = api_client.post(
         "/api/mobile/reward-redemptions",
         headers=student,
-        json={
-            "items": [{"rewardId": SEED_IDS["reward_bottle"], "quantity": 1}]
-        },
+        json={"items": [{"rewardId": SEED_IDS["reward_bottle"], "quantity": 1}]},
     )
 
     assert duplicate.status_code == 409
@@ -142,25 +139,32 @@ def test_create_batch_rejects_invalid_quantity_without_partial_write(
         "/api/mobile/reward-redemptions",
         headers=student,
         json={
-            "items": [
-                {"rewardId": SEED_IDS["reward_voucher"], "quantity": quantity}
-            ]
+            "items": [{"rewardId": SEED_IDS["reward_voucher"], "quantity": quantity}]
         },
     )
 
     assert response.status_code == 400
     assert response.json()["detail"] == "INVALID_REWARD_QUANTITY"
     with psycopg.connect(postgres_test_url) as connection:
-        assert connection.execute(
-            "select count(*) from reward_redemption_batches"
-        ).fetchone()[0] == 0
-        assert connection.execute(
-            "select points from users where id = %s", (SEED_IDS["student_a"],)
-        ).fetchone()[0] == 1000
-        assert connection.execute(
-            "select stock from rewards where id = %s",
-            (SEED_IDS["reward_voucher"],),
-        ).fetchone()[0] == 3
+        assert (
+            connection.execute(
+                "select count(*) from reward_redemption_batches"
+            ).fetchone()[0]
+            == 0
+        )
+        assert (
+            connection.execute(
+                "select points from users where id = %s", (SEED_IDS["student_a"],)
+            ).fetchone()[0]
+            == 1000
+        )
+        assert (
+            connection.execute(
+                "select stock from rewards where id = %s",
+                (SEED_IDS["reward_voucher"],),
+            ).fetchone()[0]
+            == 3
+        )
 
 
 def test_scan_is_atomic_handover_and_fulfills_immediately(
@@ -178,9 +182,7 @@ def test_scan_is_atomic_handover_and_fulfills_immediately(
 
     assert response.status_code == 200
     assert response.json()["data"]["status"] == "fulfilled"
-    state, points, stocks, history = read_reward_state(
-        postgres_test_url, batch["id"]
-    )
+    state, points, stocks, history = read_reward_state(postgres_test_url, batch["id"])
     assert state[0] == "fulfilled"
     assert state[1] == SEED_IDS["volunteer_a"]
     assert state[2] is not None
@@ -217,9 +219,7 @@ def test_invalid_and_replayed_qr_return_stable_errors_without_double_spending(
     assert first.status_code == 200
     assert replay.status_code == 409
     assert replay.json()["detail"] == "REWARD_BATCH_ALREADY_PROCESSED"
-    state, points, stocks, history = read_reward_state(
-        postgres_test_url, batch["id"]
-    )
+    state, points, stocks, history = read_reward_state(postgres_test_url, batch["id"])
     assert state[0] == "fulfilled"
     assert points[SEED_IDS["student_a"]] == 900
     assert stocks[SEED_IDS["reward_voucher"]] == 2
@@ -246,9 +246,7 @@ def test_token_from_a_newly_locked_volunteer_cannot_handover_a_reward(
     )
 
     assert response.status_code == 403
-    state, points, stocks, history = read_reward_state(
-        postgres_test_url, batch["id"]
-    )
+    state, points, stocks, history = read_reward_state(postgres_test_url, batch["id"])
     assert state[0] == "pending"
     assert points[SEED_IDS["student_a"]] == 1000
     assert stocks[SEED_IDS["reward_voucher"]] == 3
@@ -299,12 +297,18 @@ def test_create_batch_rejects_invalid_catalog_items_without_partial_write(
     assert response.status_code == expected_status
     assert response.json()["detail"] == expected_detail
     with psycopg.connect(postgres_test_url) as connection:
-        assert connection.execute(
-            "select count(*) from reward_redemption_batches"
-        ).fetchone()[0] == 0
-        assert connection.execute(
-            "select points from users where id = %s", (SEED_IDS["student_a"],)
-        ).fetchone()[0] == 1000
+        assert (
+            connection.execute(
+                "select count(*) from reward_redemption_batches"
+            ).fetchone()[0]
+            == 0
+        )
+        assert (
+            connection.execute(
+                "select points from users where id = %s", (SEED_IDS["student_a"],)
+            ).fetchone()[0]
+            == 1000
+        )
 
 
 def test_expired_qr_is_persisted_without_spending_points_or_stock(
@@ -328,45 +332,38 @@ def test_expired_qr_is_persisted_without_spending_points_or_stock(
 
     assert response.status_code == 409
     assert response.json()["detail"] == "REWARD_BATCH_EXPIRED"
-    state, points, stocks, history = read_reward_state(
-        postgres_test_url, batch["id"]
-    )
+    state, points, stocks, history = read_reward_state(postgres_test_url, batch["id"])
     assert state[0] == "expired"
     assert points[SEED_IDS["student_a"]] == 1000
     assert stocks[SEED_IDS["reward_voucher"]] == 3
     assert history == []
 
 
-def test_balance_change_after_create_rolls_back_the_entire_handover(
+def test_balance_cannot_be_reduced_below_an_active_hold(
     postgres_test_url, seed_operating_catalog, api_client
 ):
     student = login_headers(api_client, "student.a@hyute.edu.vn")
     volunteer = login_headers(api_client, "volunteer.a@hyute.edu.vn")
     batch = create_batch(api_client, student)
-    with psycopg.connect(postgres_test_url) as connection:
-        connection.execute(
-            "update users set points = 50 where id = %s", (SEED_IDS["student_a"],)
-        )
-        connection.commit()
-
+    with pytest.raises(psycopg.errors.RaiseException, match="POINTS_RESERVED"):
+        with psycopg.connect(postgres_test_url) as connection:
+            connection.execute(
+                "update users set points=50 where id=%s", (SEED_IDS["student_a"],)
+            )
     response = api_client.post(
         "/api/mobile/reward-redemptions/scan",
         headers=volunteer,
         json={"qrToken": batch["qrToken"]},
     )
-
-    assert response.status_code == 400
-    assert response.json()["detail"] == "INSUFFICIENT_POINTS"
-    state, points, stocks, history = read_reward_state(
-        postgres_test_url, batch["id"]
-    )
-    assert state[0] == "pending"
-    assert points[SEED_IDS["student_a"]] == 50
-    assert stocks[SEED_IDS["reward_voucher"]] == 3
-    assert history == []
+    assert response.status_code == 200
+    state, points, stocks, history = read_reward_state(postgres_test_url, batch["id"])
+    assert state[0] == "fulfilled" and points[SEED_IDS["student_a"]] == 900
+    assert stocks[SEED_IDS["reward_voucher"]] == 2 and history == [
+        ("reward_redemption", -100)
+    ]
 
 
-def test_admin_cancellation_refunds_points_and_stock_exactly_once(
+def test_fulfilled_batch_requires_inspected_return_instead_of_cancellation(
     postgres_test_url, seed_operating_catalog, api_client
 ):
     student = login_headers(api_client, "student.a@hyute.edu.vn")
@@ -398,22 +395,20 @@ def test_admin_cancellation_refunds_points_and_stock_exactly_once(
         json={"status": "cancelled", "note": "Lặp lại"},
     )
 
-    assert cancelled.status_code == 200
-    assert cancelled.json()["data"]["status"] == "cancelled"
-    assert replay.status_code == 400
-    state, points, stocks, history = read_reward_state(
-        postgres_test_url, batch["id"]
-    )
-    assert state[0] == "cancelled"
-    assert points[SEED_IDS["student_a"]] == 1000
+    assert cancelled.status_code == 409
+    assert cancelled.json()["detail"] == "RETURN_PROCESS_REQUIRED"
+    assert replay.status_code == 409
+    state, points, stocks, history = read_reward_state(postgres_test_url, batch["id"])
+    assert state[0] == "fulfilled"
+    assert points[SEED_IDS["student_a"]] == 550
     assert stocks == {
-        SEED_IDS["reward_voucher"]: 3,
-        SEED_IDS["reward_bottle"]: 2,
+        SEED_IDS["reward_voucher"]: 1,
+        SEED_IDS["reward_bottle"]: 1,
     }
     assert history == [
         ("reward_redemption", -450),
-        ("reward_refund", 450),
     ]
+
 
 def test_admin_can_fulfill_pending_reward_batch_without_volunteer_scan(
     postgres_test_url, seed_operating_catalog, api_client
@@ -430,9 +425,7 @@ def test_admin_can_fulfill_pending_reward_batch_without_volunteer_scan(
 
     assert fulfilled.status_code == 200
     assert fulfilled.json()["data"]["status"] == "fulfilled"
-    state, points, stocks, history = read_reward_state(
-        postgres_test_url, batch["id"]
-    )
+    state, points, stocks, history = read_reward_state(postgres_test_url, batch["id"])
     assert state[0] == "fulfilled"
     assert state[1] == SEED_IDS["admin"]
     assert state[2] is not None
@@ -440,6 +433,7 @@ def test_admin_can_fulfill_pending_reward_batch_without_volunteer_scan(
     assert points[SEED_IDS["student_a"]] == 900
     assert stocks[SEED_IDS["reward_voucher"]] == 2
     assert history == [("reward_redemption", -100)]
+
 
 def test_student_can_cancel_pending_reward_batch_as_expired_without_spending_points(
     postgres_test_url, seed_operating_catalog, api_client
@@ -455,9 +449,7 @@ def test_student_can_cancel_pending_reward_batch_as_expired_without_spending_poi
 
     assert cancelled.status_code == 200
     assert cancelled.json()["data"]["status"] == "expired"
-    state, points, stocks, history = read_reward_state(
-        postgres_test_url, batch["id"]
-    )
+    state, points, stocks, history = read_reward_state(postgres_test_url, batch["id"])
     assert state[0] == "expired"
     assert points[SEED_IDS["student_a"]] == 1000
     assert stocks[SEED_IDS["reward_voucher"]] == 3
@@ -478,9 +470,9 @@ def test_reward_status_is_consistent_in_student_and_admin_views(
     )
     assert scan.status_code == 200
 
-    mobile_rows = api_client.get(
-        "/api/mobile/initial-data", headers=student
-    ).json()["rewardRedemptions"]
+    mobile_rows = api_client.get("/api/mobile/initial-data", headers=student).json()[
+        "rewardRedemptions"
+    ]
     admin_rows = api_client.get(
         "/api/admin/reward-redemption-batches", headers=admin
     ).json()["data"]
@@ -514,78 +506,46 @@ def test_two_concurrent_scans_of_one_qr_have_one_winner(
 
     with ThreadPoolExecutor(max_workers=2) as executor:
         results = list(
-            executor.map(
-                scan, [SEED_IDS["volunteer_a"], SEED_IDS["volunteer_b"]]
-            )
+            executor.map(scan, [SEED_IDS["volunteer_a"], SEED_IDS["volunteer_b"]])
         )
 
     assert sorted(results) == ["REWARD_BATCH_ALREADY_PROCESSED", "fulfilled"]
-    state, points, stocks, history = read_reward_state(
-        postgres_test_url, batch["id"]
-    )
+    state, points, stocks, history = read_reward_state(postgres_test_url, batch["id"])
     assert state[0] == "fulfilled"
     assert points[SEED_IDS["student_a"]] == 900
     assert stocks[SEED_IDS["reward_voucher"]] == 2
     assert history == [("reward_redemption", -100)]
 
 
-def test_two_batches_competing_for_last_item_fail_with_stable_business_error(
+def test_second_reservation_for_last_item_fails_before_handover(
     postgres_test_url, seed_operating_catalog, api_client
 ):
     student_a = login_headers(api_client, "student.a@hyute.edu.vn")
     student_b = login_headers(api_client, "student.b@hyute.edu.vn")
     with psycopg.connect(postgres_test_url) as connection:
         connection.execute(
-            "update rewards set stock = 1 where id = %s",
-            (SEED_IDS["reward_voucher"],),
+            "update rewards set stock=1 where id=%s", (SEED_IDS["reward_voucher"],)
         )
-        connection.commit()
-    batch_a = create_batch(api_client, student_a)
-    batch_b = create_batch(api_client, student_b)
-
-    def scan(batch, actor_id):
-        try:
-            with psycopg.connect(postgres_test_url) as connection:
-                result = connection.execute(
-                    "select scan_reward_redemption_batch(%s, %s)",
-                    (batch["qrToken"], actor_id),
-                ).fetchone()[0]
-                connection.commit()
-                return result["status"]
-        except Exception as error:
-            return str(error).strip().splitlines()[0]
-
-    with ThreadPoolExecutor(max_workers=2) as executor:
-        results = list(
-            executor.map(
-                lambda args: scan(*args),
-                [
-                    (batch_a, SEED_IDS["volunteer_a"]),
-                    (batch_b, SEED_IDS["volunteer_b"]),
-                ],
-            )
-        )
-
-    assert sorted(results) == ["REWARD_OUT_OF_STOCK", "fulfilled"]
-    with psycopg.connect(postgres_test_url) as connection:
-        stocks = connection.execute(
-            "select stock from rewards where id = %s",
-            (SEED_IDS["reward_voucher"],),
-        ).fetchone()[0]
-        balances = connection.execute(
-            "select sum(points) from users where id in (%s, %s)",
-            (SEED_IDS["student_a"], SEED_IDS["student_b"]),
-        ).fetchone()[0]
-        statuses = [
-            row[0]
-            for row in connection.execute(
-                "select status from reward_redemption_batches order by id"
-            ).fetchall()
-        ]
-        history_count = connection.execute(
-            "select count(*) from point_history where source = 'reward_redemption'"
-        ).fetchone()[0]
-    assert stocks == 0
-    assert balances == 1700
-    assert sorted(statuses) == ["fulfilled", "pending"]
-    assert history_count == 1
+    batch = create_batch(api_client, student_a)
+    response = api_client.post(
+        "/api/mobile/reward-redemptions",
+        headers=student_b,
+        json={"items": [{"rewardId": SEED_IDS["reward_voucher"], "quantity": 1}]},
+    )
+    assert (
+        response.status_code == 409
+        and response.json()["detail"] == "REWARD_OUT_OF_STOCK"
+    )
+    volunteer = login_headers(api_client, "volunteer.a@hyute.edu.vn")
+    assert (
+        api_client.post(
+            "/api/mobile/reward-redemptions/scan",
+            headers=volunteer,
+            json={"qrToken": batch["qrToken"]},
+        ).status_code
+        == 200
+    )
+    state, points, stocks, history = read_reward_state(postgres_test_url, batch["id"])
+    assert stocks[SEED_IDS["reward_voucher"]] == 0
+    assert points[SEED_IDS["student_a"]] + points[SEED_IDS["student_b"]] == 1700
+    assert history == [("reward_redemption", -100)]

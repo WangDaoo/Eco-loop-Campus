@@ -32,12 +32,14 @@ import CatalogPage from "./pages/CatalogPage";
 import DailyToolsPage from "./pages/DailyToolsPage";
 import BackupsPage from "./pages/BackupsPage";
 import EngagementPage from "./pages/EngagementPage";
+import LifecyclePage from "./pages/LifecyclePage";
 import { AdminAuthProvider, useAdminAuth } from "./services/authContext";
 
 const navItems = [
   { path: "/dashboard", label: "Tổng quan", icon: House, element: <DashboardPage /> },
   { path: "/scans", label: "Lượt quét", icon: ListChecks, element: <ScansPage /> },
   { path: "/users", label: "Người dùng", icon: UsersThree, element: <UsersPage /> },
+  { path: "/lifecycle", label: "Danh hiệu / Quyền lợi", icon: ListChecks, element: <LifecyclePage /> },
   { path: "/avatars", label: "Avatar", icon: Palette, element: <AvatarPresetsPage /> },
   { path: "/bins", label: "Thùng rác", icon: Trash, element: <BinsPage /> },
   { path: "/ecopoints", label: "Ecopoint", icon: Coins, element: <EcoPointsPage /> },

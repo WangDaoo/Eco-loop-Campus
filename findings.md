@@ -119,3 +119,22 @@ Các mục 1–9 là phát hiện tĩnh cần được khóa bằng test đỏ t
 - Kiểm tra hình dạng model không chứng minh được thứ tự lớp ngữ nghĩa. Registry yêu cầu khai báo đúng classKeys và người đánh giá đối chiếu cấu hình huấn luyện, đồng thời kiểm tra checksum/tải/chạy thử trước kích hoạt.
 - Full backend 251 pass, nhóm cuối 33 pass; web 306 pass và 16 legacy skip, nhóm cuối 5 pass/build pass; mobile 257 pass/typecheck pass. Đã thử phục hồi database/ảnh thật trong môi trường test và chạy migration lặp hai lần.
 - PostgreSQL test đã dừng sau xác minh. Không có database sản xuất được nâng cấp, APK mới, email/push thật hoặc cảm biến thật trong lần triển khai mã nguồn này. Hướng dẫn và trạng thái có tại `docs/feature-completion-status.md`.
+
+### Phân tích bổ sung tài khoản danh hiệu và thưởng — 09/12/2026
+
+- Đã kiểm chứng trên DB test: QR đổi quà tạo trước khi khóa người nhận vẫn fulfilled; hủy lô fulfilled tăng tồn 2 lên 3 mà chưa có hồ sơ nhận lại riêng; đổi role không thu hồi phiên; dữ liệu cho phép không còn admin hoạt động. Hàm cập nhật trạng thái cũng chưa có chốt admin cuối cùng.
+- Gọi hàm Python save_admin_resource với user hiện có xác nhận lỗi insert trùng email do allowlist users bỏ id. Các phép thử dữ liệu có rollback/dọn DB test, không thao tác môi trường thật.
+- Hiện chưa có sổ danh hiệu; leaderboard dùng điểm ví nên chi đổi quà làm tụt hạng. Nên tách thành tích từ sự kiện hợp lệ với điểm có thể tiêu, không dùng danh hiệu làm quyền admin/volunteer.
+- Thiết kế đề xuất tách tài khoản/quyền bổ sung, hồ sơ cấp danh hiệu và quyền nhận quà; quyền có phạm vi/thời hạn; giữ điểm/tồn; thu hồi chưa phát khác với nhận lại/kiểm tra quà đã phát; voucher tiêu thụ không tạo lại tồn.
+- Nguồn nghiên cứu chính: OWASP Authorization Cheat Sheet, 1EdTech Open Badges 3.0 và W3C Bitstring Status List 1.0 Recommendation. Bản thiết kế đầy đủ ở docs/account-award-reward-lifecycle-analysis-2026-12-09.md, chưa triển khai sửa mã sản phẩm.
+
+
+### Khảo sát kế hoạch sau P0–P3 — 09/12/2026
+
+- Số dư quà hiện ở rewards.stock; reward_stock_movements và reward_reservations không có khóa địa điểm. pickup_bin_id trong lô là nơi hẹn nhận, không chứng minh tồn thật tại đó. Kho theo điểm phải chuyển cả đặt giữ, phát, nhập trả và điều chỉnh danh mục sang cùng sổ tồn địa điểm; không chỉ bổ sung bảng hiển thị.
+- permission_grants hiện chỉ có contribution.verify/reward.fulfill và bin_id; mở kho cần thực thể địa điểm và mã quyền kho riêng, không biến kho thành thùng rác hoặc tự nâng role sinh viên.
+- Đề nghị thưởng, hoàn trả, khiếu nại, giao dịch chờ kiểm tra và quyền có hạn đã có nguồn dữ liệu. Bảng công việc phải liên kết nguồn, giữ trạng thái/phê duyệt tại nghiệp vụ gốc, không tạo đường hoàn điểm/duyệt thưởng qua thao tác hoàn thành task.
+- Các thay đổi P0–P3 còn trong working tree; kế hoạch mới cần checkpoint baseline riêng trước sửa sản phẩm, giữ nguyên lịch sử và các test cũ.
+
+- Tài liệu chuẩn đối chiếu cho các đợt sau: OpenID Connect Core (https://openid.net/specs/openid-connect-core-1_0.html) định nghĩa định danh issuer/sub; RFC 9700 (https://www.rfc-editor.org/rfc/rfc9700.html) hướng dẫn an toàn OAuth/PKCE; SCIM RFC 7644 (https://www.rfc-editor.org/info/rfc7644/) là lựa chọn đồng bộ nếu phía trường hỗ trợ, không giả định trường đã có SCIM. Open Badges 3.0 (https://www.imsglobal.org/spec/ob/v3p0/) có cấu trúc achievement credential, proof và status; ví dụ cryptosuite eddsa-rdfc-2022. Các lựa chọn tích hợp trong plan là đề xuất, không phải xác nhận hệ thống trường/đối tác đã sẵn sàng.
+- Worker push hiện dùng PostgreSQL outbox/FOR UPDATE SKIP LOCKED; có thể tái dùng cách vận hành cho work queue, không cần thêm hạ tầng hàng đợi cho MVP.

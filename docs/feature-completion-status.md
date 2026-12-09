@@ -8,6 +8,7 @@ Cập nhật ngày 09/12/2026. Các mục dưới đây đã được triển kh
 | Vận hành tại trường | Phân ca, check-in/check-out, phiếu thu gom/bảo trì, snapshot vật liệu, đối tác, lô bàn giao và xác nhận thực nhận | Phân công ca trước khi volunteer xác nhận, chuyển liên kết bàn giao cho đối tác |
 | Công cụ hằng ngày | Danh mục loại rác/nhiệm vụ, hộp thư, khiếu nại và điều chỉnh điểm một lần, phản hồi hai chiều, cache/bản nháp có ảnh và chống gửi trùng, sổ kho quà, sao lưu và phục hồi | Build mobile mới; push cần EAS/FCM/APNs; sao lưu định kỳ mặc định tắt |
 | Tham gia và đo lường | Chiến dịch theo khoảng tham gia, nhà tài trợ và sổ chứng từ, cộng đồng có kiểm duyệt, báo cáo/CSV tác động, IoT có khóa và chống phát lại, registry/kích hoạt/chuyển lại model | Cấu hình cảm biến thật, nhập hệ số có căn cứ, triển khai artifact đã đánh giá tới máy chủ |
+| Tài khoản, danh hiệu và quyền lợi (P0–P3) | Bảo vệ admin cuối cùng, quyền theo điểm/thời hạn, sổ cấp thưởng, giữ điểm/tồn, trả từng phần có kiểm nhận, danh hiệu có bằng chứng và kỳ xét, quyền lợi liên kết, cấp hàng loạt và đối soát thu hồi | Rà soát quyền kế thừa và loại bàn giao quà; nâng cấp schema/backend/web/mobile cùng phiên bản; có admin duyệt độc lập khi chính sách yêu cầu |
 
 ## Các ranh giới đã giữ
 
@@ -32,5 +33,6 @@ Cập nhật ngày 09/12/2026. Các mục dưới đây đã được triển kh
 - [Ca trực, thu gom và bàn giao](superpowers/specs/2026-12-08-campus-operations-design.md)
 - [Công cụ hằng ngày, sao lưu và phục hồi](daily-tools-operations.md)
 - [Chiến dịch, cộng đồng, tác động, IoT và model](engagement-measurement-operations.md)
+- [Tài khoản, danh hiệu và vòng đời quyền lợi](account-recognition-benefits-implementation-2026-12-09.md)
 
 Các bộ kiểm thử dùng PostgreSQL riêng có hậu tố `_test`. Không có email, push, bài cộng đồng hoặc giao dịch tài trợ gửi tới người dùng thật trong quá trình kiểm thử.

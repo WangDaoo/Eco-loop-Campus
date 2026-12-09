@@ -323,7 +323,7 @@ def test_submission_and_feedback_retry_are_idempotent_and_bound_to_owner(
     )
 
 
-def test_redemption_and_refund_have_referenced_stock_movements(db, api_client):
+def test_redemption_stock_cannot_be_reversed_without_return_inspection(db, api_client):
     reward = SEED_IDS["reward_voucher"]
     batch = sql(
         db,
@@ -335,11 +335,12 @@ def test_redemption_and_refund_have_referenced_stock_movements(db, api_client):
         "select scan_reward_redemption_batch(%s,%s)",
         (batch["qrToken"], SEED_IDS["admin"]),
     )
-    sql(
-        db,
-        "select finalize_reward_redemption_batch(%s,%s,'cancelled','Hoàn tác')",
-        (batch["id"], SEED_IDS["admin"]),
-    )
+    with pytest.raises(psycopg.errors.RaiseException, match="RETURN_PROCESS_REQUIRED"):
+        sql(
+            db,
+            "select finalize_reward_redemption_batch(%s,%s,'cancelled','Hoàn tác')",
+            (batch["id"], SEED_IDS["admin"]),
+        )
     rows = sql(
         db,
         "select stock_before,stock_after,delta,kind,reference_id from reward_stock_movements where reference_id=%s order by id",
@@ -347,7 +348,6 @@ def test_redemption_and_refund_have_referenced_stock_movements(db, api_client):
     )
     assert rows == [
         (3, 2, -1, "redemption", batch["id"]),
-        (2, 3, 1, "refund", batch["id"]),
     ]
 
 

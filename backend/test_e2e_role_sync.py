@@ -105,9 +105,9 @@ def test_scenario_a_registered_student_submission_is_synced_exactly_once(
         "/api/admin/recycling-submissions", headers=admin
     ).json()["data"]
     admin_users = api_client.get("/api/admin/users", headers=admin).json()["data"]
-    admin_history = api_client.get(
-        "/api/admin/point-history", headers=admin
-    ).json()["data"]
+    admin_history = api_client.get("/api/admin/point-history", headers=admin).json()[
+        "data"
+    ]
     mobile_submission = next(
         row for row in mobile["submissions"] if row["id"] == created["id"]
     )
@@ -129,9 +129,15 @@ def test_scenario_a_registered_student_submission_is_synced_exactly_once(
     assert mobile_submission["status"] == "POINT_CONFIRMED"
     assert len(mobile_history) == len(matching_admin_history) == 1
     assert mobile_history[0]["points"] == matching_admin_history[0]["points"] == 15
-    assert mobile_user["points"] == mobile_profile["points"] == admin_user["points"] == 15
+    assert (
+        mobile_user["points"] == mobile_profile["points"] == admin_user["points"] == 15
+    )
     assert mobile_profile["studentCode"] == admin_user["studentCode"] == "E2E20260001"
-    assert mobile_profile["facultyCode"] == admin_user["facultyCode"] == "information-technology"
+    assert (
+        mobile_profile["facultyCode"]
+        == admin_user["facultyCode"]
+        == "information-technology"
+    )
     assert mobile_profile["phoneNumber"] == admin_user["phoneNumber"] == "0911222333"
 
 
@@ -158,29 +164,67 @@ def test_scenario_b_reward_handover_and_admin_reversal_stay_in_sync(
         "/api/admin/reward-redemption-batches", headers=admin
     ).json()["data"]
     mobile_batch = next(
-        row for row in mobile_after_handover["rewardRedemptions"] if row["id"] == batch["id"]
+        row
+        for row in mobile_after_handover["rewardRedemptions"]
+        if row["id"] == batch["id"]
     )
     admin_batch = next(row for row in admin_after_handover if row["id"] == batch["id"])
     student_row = next(
-        row for row in mobile_after_handover["users"] if row["id"] == SEED_IDS["student_a"]
+        row
+        for row in mobile_after_handover["users"]
+        if row["id"] == SEED_IDS["student_a"]
     )
     assert mobile_batch["status"] == admin_batch["status"] == "fulfilled"
     assert mobile_batch["items"] == admin_batch["items"]
     assert mobile_batch["totalPoints"] == 450
     assert student_row["points"] == 550
 
-    cancelled = api_client.post(
-        f"/api/admin/reward-redemption-batches/{batch['id']}/finalize",
-        headers=admin,
-        json={"status": "cancelled", "note": "Hoàn tác E2E"},
+    returned = api_client.post(
+        f"/api/mobile/benefits/grants/{batch['id']}/returns",
+        headers=student,
+        json={
+            "reason": "Trả quà E2E",
+            "lines": [
+                {"itemId": i["id"], "quantity": i["quantity"]}
+                for i in admin_batch["items"]
+            ],
+        },
     )
-    replay = api_client.post(
-        f"/api/admin/reward-redemption-batches/{batch['id']}/finalize",
-        headers=admin,
-        json={"status": "cancelled", "note": "Không hoàn lần hai"},
+    assert returned.status_code == 200, returned.text
+    return_id = returned.json()["data"]["id"]
+    with psycopg.connect(postgres_test_url) as connection:
+        lines = connection.execute(
+            "select id,quantity from reward_return_lines where return_id=%s",
+            (return_id,),
+        ).fetchall()
+    receipt = api_client.post(
+        f"/api/mobile/benefits/returns/{return_id}/receive",
+        headers=volunteer,
+        json={
+            "reason": "Kiểm nhận hàng nguyên vẹn",
+            "lines": [
+                {"id": lid, "receivedQuantity": qty, "condition": "restockable"}
+                for lid, qty in lines
+            ],
+        },
     )
-    assert cancelled.status_code == 200
-    assert replay.status_code == 400
+    assert receipt.status_code == 200, receipt.text
+    for _ in range(2):
+        resolved = api_client.post(
+            f"/api/admin/benefits/returns/{return_id}/resolve",
+            headers=admin,
+            json={"status": "approved", "reason": "Hoàn theo bằng chứng"},
+        )
+        assert resolved.status_code == 200, resolved.text
+    for lid, _ in lines:
+        assert (
+            api_client.post(
+                f"/api/admin/benefits/return-lines/{lid}/restock",
+                headers=admin,
+                json={"reason": "Hàng đủ chuẩn"},
+            ).status_code
+            == 200
+        )
 
     mobile_after_reversal = api_client.get(
         "/api/mobile/initial-data", headers=student
@@ -190,11 +234,15 @@ def test_scenario_b_reward_handover_and_admin_reversal_stay_in_sync(
     ).json()["data"]
     admin_rewards = api_client.get("/api/admin/rewards", headers=admin).json()["data"]
     mobile_reversed = next(
-        row for row in mobile_after_reversal["rewardRedemptions"] if row["id"] == batch["id"]
+        row
+        for row in mobile_after_reversal["rewardRedemptions"]
+        if row["id"] == batch["id"]
     )
     admin_reversed = next(row for row in admin_batches if row["id"] == batch["id"])
     student_row = next(
-        row for row in mobile_after_reversal["users"] if row["id"] == SEED_IDS["student_a"]
+        row
+        for row in mobile_after_reversal["users"]
+        if row["id"] == SEED_IDS["student_a"]
     )
     stocks = {row["id"]: row["stock"] for row in admin_rewards}
     batch_history = [
@@ -202,12 +250,20 @@ def test_scenario_b_reward_handover_and_admin_reversal_stay_in_sync(
         for row in mobile_after_reversal["pointTransactions"]
         if row.get("referenceId") == batch["id"]
     ]
-    assert mobile_reversed["status"] == admin_reversed["status"] == "cancelled"
+    assert mobile_reversed["status"] == admin_reversed["status"] == "returned"
     assert student_row["points"] == 1000
+    assert (
+        sum(
+            r["points"]
+            for r in mobile_after_reversal["pointTransactions"]
+            if r.get("referenceId") == return_id
+        )
+        == 450
+    )
     assert stocks[SEED_IDS["reward_voucher"]] == 3
     assert stocks[SEED_IDS["reward_bottle"]] == 2
     assert sorted((row["source"], row["points"]) for row in batch_history) == sorted(
-        [("reward_redemption", -450), ("reward_refund", 450)]
+        [("reward_redemption", -450)]
     )
 
 
@@ -275,7 +331,8 @@ def test_scenario_c_ineligible_and_non_owner_actions_leave_database_unchanged(
             (created["id"],),
         ).fetchone()
         proof_count = connection.execute(
-            "select count(*) from proof_images where submission_id = %s", (created["id"],)
+            "select count(*) from proof_images where submission_id = %s",
+            (created["id"],),
         ).fetchone()[0]
         batch_state = connection.execute(
             "select status, scanned_by from reward_redemption_batches where id = %s",
@@ -290,7 +347,9 @@ def test_scenario_c_ineligible_and_non_owner_actions_leave_database_unchanged(
                 (SEED_IDS["reward_voucher"], SEED_IDS["reward_bottle"]),
             ).fetchall()
         )
-        history_count = connection.execute("select count(*) from point_history").fetchone()[0]
+        history_count = connection.execute(
+            "select count(*) from point_history"
+        ).fetchone()[0]
 
     assert submission_state == ("QR_SCANNED", SEED_IDS["volunteer_a"])
     assert proof_count == 1

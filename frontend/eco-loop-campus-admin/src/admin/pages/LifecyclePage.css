@@ -1,0 +1,91 @@
+.eg-lifecycle {
+  max-width: 1200px;
+}
+.eg-lifecycle nav {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 20px 0;
+}
+.eg-lifecycle button {
+  padding: 9px 14px;
+  border: 1px solid #c7d8cc;
+  border-radius: 8px;
+  background: #fff;
+  color: #17442d;
+  cursor: pointer;
+  margin: 4px;
+}
+.eg-lifecycle button[aria-pressed="true"],
+.eg-lifecycle button[type="submit"] {
+  background: #17623a;
+  color: #fff;
+}
+.eg-lifecycle button:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+.eg-lifecycle :is(button, input, select, textarea):focus-visible {
+  outline: 3px solid #2478a6;
+  outline-offset: 2px;
+}
+.eg-lifecycle :is(article, fieldset) {
+  padding: 20px;
+  border: 1px solid #d8e3dc;
+  border-radius: 12px;
+  background: #fff;
+  margin: 16px 0;
+}
+.eg-lifecycle fieldset {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+}
+.eg-lifecycle legend {
+  font-weight: 650;
+  padding: 0 8px;
+}
+.eg-lifecycle label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-weight: 500;
+}
+.eg-lifecycle :is(input, select, textarea) {
+  font: inherit;
+  padding: 10px;
+  border: 1px solid #879e90;
+  border-radius: 6px;
+  min-width: 0;
+  width: 100%;
+  box-sizing: border-box;
+}
+.eg-lifecycle textarea {
+  min-height: 74px;
+}
+.eg-lifecycle h3 {
+  font-size: 16px;
+  margin-top: 0;
+}
+.eg-lifecycle p {
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.eg-lifecycle-error {
+  color: #992924;
+  background: #fff0ee;
+  padding: 12px;
+}
+.eg-lifecycle table {
+  width: 100%;
+  text-align: left;
+  border-collapse: collapse;
+}
+.eg-lifecycle :is(th, td) {
+  padding: 10px 6px;
+  border-bottom: 1px solid #e4ebe6;
+}
+.eg-lifecycle-receipt {
+  display: grid;
+  gap: 10px;
+}
