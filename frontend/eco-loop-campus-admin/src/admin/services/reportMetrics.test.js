@@ -1,4 +1,4 @@
-import { buildReportSummary, filterReportData, makeDailyReportData, makeReportCsvRows } from "./reportMetrics";
+import { buildReportSummary, filterReportData, makeDailyReportData, makeReadableReportRows, makeReportCsvRows } from "./reportMetrics";
 
 const predictions = [
   { id: "S1", binGroup: "Tái chế", status: "approved", confidence: 0.91, timestamp: "2026-07-07T08:00:00.000Z", binId: "BIN-A1" },
@@ -63,6 +63,15 @@ test("builds daily chart and csv rows", () => {
   expect(chart.labels).toEqual(["07/07", "08/07"]);
   expect(chart.datasets[0].label).toBe("Lượt quét");
   expect(csvRows[0]).toEqual(expect.objectContaining({ loai: "scan", ma: "S1", nhom: "Tái chế" }));
+});
+test("the exported report reads in Vietnamese and keeps bin fill level out of the time column", () => {
+  const [scan, bin] = makeReadableReportRows([
+    { loai: "scan", ma: "S1", nhom: "Giấy", trang_thai: "approved", diem: "", thoi_gian: "2026-12-27 10:50" },
+    { loai: "bin", ma: "B1", nhom: "Tái chế", trang_thai: "full", diem: "", thoi_gian: "92%" },
+  ]);
+
+  expect(scan).toEqual(expect.objectContaining({ "Loại dữ liệu": "Lượt quét", "Trạng thái / Nội dung": "Đã duyệt", "Thời gian": "2026-12-27 10:50", "Mức đầy": "" }));
+  expect(bin).toEqual(expect.objectContaining({ "Loại dữ liệu": "Thùng rác", "Trạng thái / Nội dung": "Đầy", "Thời gian": "", "Mức đầy": "92%" }));
 });
 test("report filters ignore invalid dates instead of crashing", () => {
   const dirtyData = {

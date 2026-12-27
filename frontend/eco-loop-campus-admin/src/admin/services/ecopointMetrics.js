@@ -1,8 +1,5 @@
-function dateOnly(value) {
-  if (!value) return "";
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? "" : date.toISOString().slice(0, 10);
-}
+import { resolveBinGroup } from "../data/wasteConfig";
+import { localDayKey } from "./localDay";
 
 function safeNumber(value) {
   const number = Number(value || 0);
@@ -23,9 +20,9 @@ function matchesUserGroup(user, userGroup) {
 }
 
 function inDateRange(value, filters = {}) {
-  const current = dateOnly(value);
-  const dateFrom = dateOnly(filters.dateFrom);
-  const dateTo = dateOnly(filters.dateTo);
+  const current = localDayKey(value);
+  const dateFrom = localDayKey(filters.dateFrom);
+  const dateTo = localDayKey(filters.dateTo);
   const hasDateFilter = Boolean(dateFrom || dateTo);
   if (!current) return !hasDateFilter;
   if (dateFrom && current < dateFrom) return false;
@@ -41,7 +38,7 @@ export function filterPointHistory(history, users, filters = {}) {
     const user = userMap.get(item.userId);
     if (filters.userId && item.userId !== filters.userId) return false;
     if (filters.userGroup && labelCode(user?.group) !== labelCode(filters.userGroup)) return false;
-    if (filters.binGroup && labelCode(item.binGroup) !== labelCode(filters.binGroup)) return false;
+    if (filters.binGroup && resolveBinGroup(item.binGroup) !== resolveBinGroup(filters.binGroup)) return false;
     return inDateRange(item.timestamp || item.createdAt, filters);
   });
 }
@@ -106,4 +103,15 @@ export function buildGroupLeaderboard(users, history, options = {}) {
   });
 
   return Array.from(groups.values()).sort((a, b) => b.totalPoints - a.totalPoints || String(a.group || "").localeCompare(String(b.group || ""), "vi-VN"));
+}
+
+export function rewardItemLabel(item) {
+  const title = item.rewardTitle || item.rewardLabel || item.rewardId;
+  return Number(item.quantity) > 1 ? `${title} x${item.quantity}` : title;
+}
+
+// The server only marks a code expired when someone tries to use it.
+export function redemptionDisplayStatus(row, now = Date.now()) {
+  const deadline = row.expiresAt ? new Date(row.expiresAt).getTime() : NaN;
+  return String(row.status || "").toLowerCase() === "pending" && deadline <= now ? "expired" : row.status;
 }

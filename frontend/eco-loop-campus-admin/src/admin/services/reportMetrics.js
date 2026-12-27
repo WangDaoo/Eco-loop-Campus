@@ -1,14 +1,15 @@
 import { isOpenFeedback } from "../data/feedbackConfig";
-
-function dateOnly(value) {
-  if (!value) return "";
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? "" : date.toISOString().slice(0, 10);
-}
+import { STATUS_LABELS } from "../data/wasteConfig";
+import { localDateTime, localDayKey } from "./localDay";
 
 function safeNumber(value) {
   const number = Number(value || 0);
   return Number.isFinite(number) ? number : 0;
+}
+
+/** Điểm đã cấp chỉ tính lượt cộng; điểm bị thu hồi hoặc đem đổi quà không làm giảm con số này. */
+export function awardedPoints(item) {
+  return Math.max(0, safeNumber(item?.points));
 }
 
 function statusCode(value) {
@@ -29,9 +30,9 @@ function formatDayLabel(dateKey) {
 }
 
 function inDateRange(value, filters) {
-  const current = dateOnly(value);
-  const dateFrom = dateOnly(filters.dateFrom);
-  const dateTo = dateOnly(filters.dateTo);
+  const current = localDayKey(value);
+  const dateFrom = localDayKey(filters.dateFrom);
+  const dateTo = localDayKey(filters.dateTo);
   const hasDateFilter = Boolean(dateFrom || dateTo);
   if (!current) return !hasDateFilter;
   if (dateFrom && current < dateFrom) return false;
@@ -72,7 +73,7 @@ export function buildReportSummary(data) {
   const bins = rows(data.bins);
   return {
     totalScans: predictions.length,
-    totalPoints: pointHistory.reduce((sum, item) => sum + safeNumber(item.points), 0),
+    totalPoints: pointHistory.reduce((sum, item) => sum + awardedPoints(item), 0),
     openFeedback: feedback.filter(isOpenFeedback).length,
     fullBins: bins.filter(bin => statusCode(bin.status) === "full" || safeNumber(bin.capacity) >= 85).length,
   };
@@ -81,7 +82,7 @@ export function buildReportSummary(data) {
 export function makeDailyReportData(data) {
   const dayMap = new Map();
   const ensure = value => {
-    const date = dateOnly(value);
+    const date = localDayKey(value);
     if (!date) return null;
     if (!dayMap.has(date)) dayMap.set(date, { scans: 0, points: 0, feedback: 0 });
     return dayMap.get(date);
@@ -93,7 +94,7 @@ export function makeDailyReportData(data) {
   });
   rows(data.pointHistory).forEach(item => {
     const row = ensure(item.timestamp || item.createdAt);
-    if (row) row.points += safeNumber(item.points);
+    if (row) row.points += awardedPoints(item);
   });
   rows(data.feedback).forEach(item => {
     const row = ensure(item.timestamp);
@@ -112,9 +113,24 @@ export function makeDailyReportData(data) {
 }
 
 export function makeReportCsvRows(data) {
-  const scanRows = rows(data.predictions).map(item => ({ loai: "scan", ma: item.id, nhom: item.binGroup, trang_thai: item.status, diem: "", thoi_gian: item.timestamp }));
-  const pointRows = rows(data.pointHistory).map(item => ({ loai: "point", ma: item.id, nhom: item.binGroup, trang_thai: item.action, diem: item.points, thoi_gian: item.timestamp || item.createdAt }));
-  const feedbackRows = rows(data.feedback).map(item => ({ loai: "feedback", ma: item.id, nhom: item.category, trang_thai: item.status, diem: "", thoi_gian: item.timestamp }));
+  const scanRows = rows(data.predictions).map(item => ({ loai: "scan", ma: item.id, nhom: item.binGroup, trang_thai: item.status, diem: "", thoi_gian: localDateTime(item.timestamp) }));
+  const pointRows = rows(data.pointHistory).map(item => ({ loai: "point", ma: item.id, nhom: item.binGroup, trang_thai: item.action, diem: item.points, thoi_gian: localDateTime(item.timestamp || item.createdAt) }));
+  const feedbackRows = rows(data.feedback).map(item => ({ loai: "feedback", ma: item.id, nhom: item.category, trang_thai: item.status, diem: "", thoi_gian: localDateTime(item.timestamp) }));
   const binRows = rows(data.bins).map(item => ({ loai: "bin", ma: item.id, nhom: item.binGroup, trang_thai: item.status, diem: "", thoi_gian: `${safeNumber(item.capacity)}%` }));
   return [...scanRows, ...pointRows, ...feedbackRows, ...binRows];
+}
+
+const REPORT_ROW_TYPES = { scan: "Lượt quét", point: "Ecopoint", feedback: "Phản hồi", bin: "Thùng rác" };
+
+// Tệp tải về dành cho người đọc: tiêu đề và trạng thái tiếng Việt, mức đầy có cột riêng.
+export function makeReadableReportRows(csvRows) {
+  return rows(csvRows).map(row => ({
+    "Loại dữ liệu": REPORT_ROW_TYPES[row.loai] || row.loai,
+    "Mã": row.ma,
+    "Nhóm": row.nhom,
+    "Trạng thái / Nội dung": STATUS_LABELS[String(row.trang_thai || "").trim().toLowerCase()] || row.trang_thai,
+    "Điểm": row.diem,
+    "Thời gian": row.loai === "bin" ? "" : row.thoi_gian,
+    "Mức đầy": row.loai === "bin" ? row.thoi_gian : "",
+  }));
 }

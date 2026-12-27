@@ -1,4 +1,4 @@
-import { buildGroupLeaderboard, buildUserLeaderboard, filterPointHistory } from "./ecopointMetrics";
+import { buildGroupLeaderboard, buildUserLeaderboard, filterPointHistory, redemptionDisplayStatus, rewardItemLabel } from "./ecopointMetrics";
 
 const users = [
   { id: "SV001", name: "Nguyễn Minh Anh", group: "CNTT K18", points: 245 },
@@ -129,4 +129,18 @@ test("profile-point leaderboards respect selected class or faculty filter", () =
 
   expect(userRows.map(row => row.userId)).toEqual(["SV002"]);
   expect(groupRows.map(row => row.group)).toEqual([targetGroup]);
+});
+
+test("reward labels only mention the quantity when there is more than one", () => {
+  expect(rewardItemLabel({ rewardTitle: "Bình nước", quantity: 1 })).toBe("Bình nước");
+  expect(rewardItemLabel({ rewardTitle: "Bình nước", quantity: 3 })).toBe("Bình nước x3");
+  expect(rewardItemLabel({ rewardId: "rw-1" })).toBe("rw-1");
+});
+
+test("a pending code past its deadline is shown as expired", () => {
+  const now = Date.parse("2026-12-27T10:00:00Z");
+  expect(redemptionDisplayStatus({ status: "pending", expiresAt: "2026-12-27T09:59:00Z" }, now)).toBe("expired");
+  expect(redemptionDisplayStatus({ status: "pending", expiresAt: "2026-12-27T10:01:00Z" }, now)).toBe("pending");
+  expect(redemptionDisplayStatus({ status: "pending" }, now)).toBe("pending");
+  expect(redemptionDisplayStatus({ status: "fulfilled", expiresAt: "2026-12-27T09:59:00Z" }, now)).toBe("fulfilled");
 });
