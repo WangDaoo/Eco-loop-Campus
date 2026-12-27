@@ -4,7 +4,7 @@ import "leaflet/dist/leaflet.css";
 import proj4 from "proj4";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { isOpenFeedback } from "../data/feedbackConfig";
-import { BIN_GROUPS, STATUS_LABELS, getGroupColor } from "../data/wasteConfig";
+import { BIN_GROUPS, STATUS_LABELS, getGroupColor, resolveBinGroup } from "../data/wasteConfig";
 import StatusBadge from "./StatusBadge";
 
 const CAMPUS_FRAME = {
@@ -15,23 +15,32 @@ const CAMPUS_FRAME = {
 };
 
 const STATION_FOCUS_ZOOM = 19;
+const FIT_OPTIONS = { padding: [22, 22], maxZoom: 18, animate: true };
 const POSITION_NUDGE_STEP = 1;
+const MAP_ATTRIBUTION = "© OpenStreetMap, Overture Maps, OpenGeoHub";
 
 proj4.defs("EPSG:32648", "+proj=utm +zone=48 +datum=WGS84 +units=m +no_defs");
 
 const geoJsonLayers = [
-  { id: "buildings", label: "Tòa nhà", countLabel: "233 tòa nhà", fileName: "buildings", url: "/assets/geojson/buildings.geojson", color: "#64748b", fillColor: "#cbd5e1", weight: 1.4, fillOpacity: 0.76 },
-  { id: "roads", label: "Đường sá", countLabel: "64 tuyến đường", fileName: "roads", url: "/assets/geojson/roads.geojson", color: "#3b82f6", weight: 3, opacity: 0.9 },
-  { id: "contours", label: "Địa hình", countLabel: "15 đường đồng mức", fileName: "contours", url: "/assets/geojson/contours.geojson", color: "#94a3b8", weight: 1, dashArray: "4, 4" },
-  { id: "frame", label: "Ranh giới", countLabel: "1 khung campus", fileName: "frame", url: "/assets/geojson/frame.geojson", color: "#0f172a", weight: 2.5, fillOpacity: 0 },
-  { id: "green", label: "Mảng xanh", countLabel: "0 mảng xanh", fileName: "green", url: "/assets/geojson/green_areas.geojson", color: "#22c55e", fillColor: "#86efac", weight: 1, fillOpacity: 0.45 },
-  { id: "trees", label: "Cây xanh", countLabel: "0 cây", fileName: "trees", url: "/assets/geojson/trees.geojson", color: "#16a34a", fillColor: "#bbf7d0", weight: 1, fillOpacity: 0.55 },
+  { id: "buildings", label: "Tòa nhà", countLabel: "233 tòa nhà", fileName: "buildings", url: "/assets/geojson/buildings.geojson", color: "#a3b3a8", fillColor: "#d3ddd5", weight: 1, fillOpacity: 1 },
+  { id: "roads", label: "Đường sá", countLabel: "64 tuyến đường", fileName: "roads", url: "/assets/geojson/roads.geojson", color: "#ffffff", weight: 4.5, opacity: 1 },
+  { id: "contours", label: "Địa hình", countLabel: "15 đường đồng mức", fileName: "contours", url: "/assets/geojson/contours.geojson", color: "#b4c3b9", weight: 1, dashArray: "4, 4" },
+  { id: "frame", label: "Ranh giới", countLabel: "1 khung campus", fileName: "frame", url: "/assets/geojson/frame.geojson", color: "#1c4636", weight: 2, fillOpacity: 0 },
+  { id: "green", label: "Mảng xanh", countLabel: "0 mảng xanh", fileName: "green", url: "/assets/geojson/green_areas.geojson", color: "#8fc7a2", fillColor: "#c9e6d1", weight: 1, fillOpacity: 0.45 },
+  { id: "trees", label: "Cây xanh", countLabel: "0 cây", fileName: "trees", url: "/assets/geojson/trees.geojson", color: "#6fae8c", fillColor: "#c9e6d1", weight: 1, fillOpacity: 0.55 },
   { id: "railways", label: "Đường sắt", countLabel: "0 tuyến", fileName: "railways", url: "/assets/geojson/railways.geojson", color: "#a855f7", weight: 2, dashArray: "8, 5" },
 ];
 
 function utmToLatLng(coords) {
   const converted = proj4("EPSG:32648", "EPSG:4326", [coords[0], coords[1]]);
   return L.latLng(converted[1], converted[0]);
+}
+
+/** Khung bao cả trường; mọi điểm thùng đều nằm trong khung này. */
+function getCampusBounds() {
+  return L.latLngBounds(
+    [CAMPUS_FRAME.minX, CAMPUS_FRAME.maxX].flatMap(x => [CAMPUS_FRAME.minY, CAMPUS_FRAME.maxY].map(y => utmToLatLng([x, y])))
+  );
 }
 
 function stationToLatLng(station) {
@@ -181,9 +190,11 @@ export default function CampusMap({ bins = [], feedback = [], onUpdateBinPositio
   const leafletLayerGroupRef = useRef(null);
   const latestBoundsRef = useRef(null);
   const hasFitInitialBoundsRef = useRef(false);
+  const geoJsonCacheRef = useRef(new Map());
   const openFeedbackByBin = useMemo(() => countOpenFeedbackByBin(feedback), [feedback]);
   const stations = useMemo(() => bins.map((bin, index) => ({
     ...bin,
+    binGroup: resolveBinGroup(bin.binGroup) || bin.binGroup,
     status: stationStatusCode(bin.status) || bin.status || "active",
     capacity: readPercent(bin.capacity, 0),
     ...getStationPosition(bin, index),
@@ -244,15 +255,14 @@ export default function CampusMap({ bins = [], feedback = [], onUpdateBinPositio
       zoom: 16,
       minZoom: 15,
       maxZoom: 22,
+      zoomSnap: 0.25,
       zoomControl: false,
       zoomAnimation: true,
       fadeAnimation: true,
+      // Nền bản đồ vẽ từ GeoJSON của trường nên không phụ thuộc dịch vụ bản đồ bên ngoài.
+      attributionControl: false,
     });
-
-    L.tileLayer("https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png", {
-      maxZoom: 22,
-      attribution: "CartoDB, OpenStreetMap, TopoExport",
-    }).addTo(map);
+    L.control.attribution({ prefix: false }).addAttribution(MAP_ATTRIBUTION).addTo(map);
 
     const layerGroup = L.featureGroup().addTo(map);
     leafletMapRef.current = map;
@@ -273,20 +283,21 @@ export default function CampusMap({ bins = [], feedback = [], onUpdateBinPositio
     if (!map || !layerGroup) return undefined;
 
     let cancelled = false;
-    layerGroup.clearLayers();
 
     const fitVisibleLayers = () => {
-      const bounds = layerGroup.getBounds();
+      // Lớp đường sá kéo dài ra ngoài trường, nên canh theo ranh giới campus chứ không theo mọi lớp.
+      const bounds = getCampusBounds();
       if (bounds.isValid()) {
         latestBoundsRef.current = bounds;
         if (!hasFitInitialBoundsRef.current) {
-          map.fitBounds(bounds, { padding: [28, 28], maxZoom: 18, animate: true });
+          map.fitBounds(bounds, FIT_OPTIONS);
           hasFitInitialBoundsRef.current = true;
         }
       }
     };
 
     const renderStationFallback = () => {
+      layerGroup.clearLayers();
       addStationMarkers(layerGroup, visibleStations, {
         editingStationId: editingPosition ? effectiveSelectedStationId : null,
         onDraftPosition: (stationId, position) => {
@@ -305,12 +316,23 @@ export default function CampusMap({ bins = [], feedback = [], onUpdateBinPositio
       return undefined;
     }
 
-    Promise.all(visibleLayerConfigs.map(layer => window.fetch(layer.url).then(response => {
-      if (!response.ok) throw new Error(`Không tải được ${layer.url}`);
-      return response.json().then(data => ({ layer, data }));
-    }))).then(results => {
+    // Mỗi lần chọn hoặc kéo thùng đều vẽ lại, nên giữ dữ liệu đã tải để bản đồ không chớp.
+    const cache = geoJsonCacheRef.current;
+    const loadLayer = layer => {
+      if (cache.has(layer.id)) return Promise.resolve({ layer, data: cache.get(layer.id) });
+      return window.fetch(layer.url).then(response => {
+        if (!response.ok) throw new Error(`Không tải được ${layer.url}`);
+        return response.json();
+      }).then(data => {
+        cache.set(layer.id, data);
+        return { layer, data };
+      });
+    };
+
+    Promise.all(visibleLayerConfigs.map(loadLayer)).then(results => {
       if (cancelled) return;
 
+      layerGroup.clearLayers();
       results.forEach(({ layer, data }) => {
         L.geoJSON(data, {
           coordsToLatLng: utmToLatLng,
@@ -400,7 +422,7 @@ export default function CampusMap({ bins = [], feedback = [], onUpdateBinPositio
 
   const resetView = () => {
     if (latestBoundsRef.current?.isValid()) {
-      leafletMapRef.current?.fitBounds(latestBoundsRef.current, { padding: [28, 28], maxZoom: 18, animate: true });
+      leafletMapRef.current?.fitBounds(latestBoundsRef.current, FIT_OPTIONS);
     }
   };
 
@@ -467,10 +489,10 @@ export default function CampusMap({ bins = [], feedback = [], onUpdateBinPositio
     <section className="eg-card eg-campus-card eg-gis-panel" aria-labelledby="campus-map-title">
       <div className="eg-card-head compact eg-gis-intro">
         <div>
-          <span className="eg-section-kicker">Giám sát vị trí</span>
           <h2 id="campus-map-title">Bản đồ GIS campus</h2>
+          <p>Chọn một điểm trên bản đồ hoặc trong danh sách để xem chi tiết và chỉnh vị trí.</p>
         </div>
-        <span className="eg-map-count"><Trash size={16} weight="duotone" aria-hidden="true" /> {stations.length} điểm</span>
+        <span className="eg-map-count"><Trash size={16} aria-hidden="true" /> {stations.length} điểm</span>
       </div>
 
       <div className="eg-gis-map-frame">
@@ -493,7 +515,7 @@ export default function CampusMap({ bins = [], feedback = [], onUpdateBinPositio
               aria-label={layerPanelOpen ? "Ẩn lớp bản đồ" : "Hiện lớp bản đồ"}
               onClick={() => setLayerPanelOpen(current => !current)}
             >
-              <SlidersHorizontal size={17} weight="bold" aria-hidden="true" />
+              <SlidersHorizontal size={17} aria-hidden="true" />
               <span>{layerPanelOpen ? "Ẩn lớp" : "Lớp bản đồ"}</span>
             </button>
           </div>
@@ -519,12 +541,12 @@ export default function CampusMap({ bins = [], feedback = [], onUpdateBinPositio
 
       <div className="eg-campus-map">
         <div className="eg-map-controls" aria-label="Điều khiển bản đồ">
-          <button type="button" aria-label="Phóng to bản đồ" onClick={zoomIn}><Plus size={16} weight="bold" aria-hidden="true" /></button>
-          <button type="button" aria-label="Thu nhỏ bản đồ" onClick={zoomOut}><Minus size={16} weight="bold" aria-hidden="true" /></button>
+          <button type="button" aria-label="Phóng to bản đồ" onClick={zoomIn}><Plus size={16} aria-hidden="true" /></button>
+          <button type="button" aria-label="Thu nhỏ bản đồ" onClick={zoomOut}><Minus size={16} aria-hidden="true" /></button>
         </div>
 
         <button type="button" className="eg-map-reset" aria-label="Căn giữa campus" onClick={resetView}>
-          <Crosshair size={17} weight="bold" aria-hidden="true" />
+          <Crosshair size={17} aria-hidden="true" />
           <span>Căn giữa</span>
         </button>
 
@@ -560,7 +582,6 @@ export default function CampusMap({ bins = [], feedback = [], onUpdateBinPositio
             <>
               <div className="eg-map-detail-head">
                 <div>
-                  <span className="eg-section-kicker">Điểm đang chọn</span>
                   <h3>{selectedStation.name}</h3>
                 </div>
                 <StatusBadge group={selectedStation.binGroup}>{selectedStation.binGroup}</StatusBadge>
@@ -586,7 +607,7 @@ export default function CampusMap({ bins = [], feedback = [], onUpdateBinPositio
               <div className="eg-map-position-actions" aria-label="Chỉnh vị trí điểm thùng">
                 {!editingPosition ? (
                   <button type="button" className="eg-secondary-btn" onClick={startPositionEdit}>
-                    <ArrowsOutCardinal size={16} weight="bold" aria-hidden="true" />
+                    <ArrowsOutCardinal size={16} aria-hidden="true" />
                     Chỉnh vị trí
                   </button>
                 ) : (
@@ -594,27 +615,27 @@ export default function CampusMap({ bins = [], feedback = [], onUpdateBinPositio
                     <span className="eg-map-drag-hint">Dùng tay cầm hoặc kéo marker trên bản đồ để chỉnh vị trí thùng.</span>
                     <div className="eg-map-gamepad" aria-label="Tay cầm chỉnh vị trí thùng">
                       <button type="button" className="is-up" aria-label="Di chuyển lên trên" disabled={savingPosition} onClick={() => nudgeDraftPosition(0, -POSITION_NUDGE_STEP)}>
-                        <CaretUp size={17} weight="bold" aria-hidden="true" />
+                        <CaretUp size={17} aria-hidden="true" />
                       </button>
                       <button type="button" className="is-left" aria-label="Di chuyển sang trái" disabled={savingPosition} onClick={() => nudgeDraftPosition(-POSITION_NUDGE_STEP, 0)}>
-                        <CaretLeft size={17} weight="bold" aria-hidden="true" />
+                        <CaretLeft size={17} aria-hidden="true" />
                       </button>
                       <button type="button" className="is-center" aria-label="Đưa về vị trí ban đầu" disabled={savingPosition} onClick={resetDraftPosition}>
-                        <Crosshair size={16} weight="bold" aria-hidden="true" />
+                        <Crosshair size={16} aria-hidden="true" />
                       </button>
                       <button type="button" className="is-right" aria-label="Di chuyển sang phải" disabled={savingPosition} onClick={() => nudgeDraftPosition(POSITION_NUDGE_STEP, 0)}>
-                        <CaretRight size={17} weight="bold" aria-hidden="true" />
+                        <CaretRight size={17} aria-hidden="true" />
                       </button>
                       <button type="button" className="is-down" aria-label="Di chuyển xuống dưới" disabled={savingPosition} onClick={() => nudgeDraftPosition(0, POSITION_NUDGE_STEP)}>
-                        <CaretDown size={17} weight="bold" aria-hidden="true" />
+                        <CaretDown size={17} aria-hidden="true" />
                       </button>
                     </div>
                     <button type="button" className="eg-primary-btn" aria-label="Xác nhận vị trí" disabled={savingPosition || !hasPositionChanges} onClick={confirmPositionEdit}>
-                      <CheckCircle size={16} weight="bold" aria-hidden="true" />
+                      <CheckCircle size={16} aria-hidden="true" />
                       {savingPosition ? "Đang lưu..." : "Xác nhận vị trí"}
                     </button>
                     <button type="button" className="eg-secondary-btn" aria-label="Hủy thay đổi vị trí" disabled={savingPosition} onClick={cancelPositionEdit}>
-                      <XCircle size={16} weight="bold" aria-hidden="true" />
+                      <XCircle size={16} aria-hidden="true" />
                       Hủy
                     </button>
                   </>

@@ -1,4 +1,4 @@
-import { DEFAULT_POINT_RULES, getBinGroup, getGroupColor, getWasteLabel, normalizePrediction } from "./wasteConfig";
+import { DEFAULT_POINT_RULES, getBinGroup, getGroupColor, getPredictionGroup, getWasteLabel, normalizePrediction, resolveBinGroup } from "./wasteConfig";
 
 test("maps all AI classes into the expected school bin groups", () => {
   expect(getBinGroup("biological")).toBe("Hữu cơ");
@@ -74,4 +74,21 @@ test("normalizes non-string prediction classes to the safe fallback class", () =
   expect(() => normalizePrediction({ class: 123, confidence: 0.7 })).not.toThrow();
   expect(normalizePrediction({ class: 123, confidence: 0.7 }).class).toBe("trash");
   expect(normalizePrediction({ className: { value: "paper" }, confidence: 0.7 }).class).toBe("trash");
+});
+
+test("resolves the detailed backend groups to the four campus bins", () => {
+  expect(resolveBinGroup("Giấy")).toBe("Tái chế");
+  expect(resolveBinGroup("Nhựa")).toBe("Tái chế");
+  expect(resolveBinGroup("Thủy tinh")).toBe("Tái chế");
+  expect(resolveBinGroup("Lon kim loại")).toBe("Tái chế");
+  expect(resolveBinGroup("Điện tử")).toBe("Pin / nguy hại");
+  expect(resolveBinGroup("Không tái chế")).toBe("Còn lại");
+  expect(resolveBinGroup(" hữu cơ ")).toBe("Hữu cơ");
+  expect(resolveBinGroup("Nhóm chưa có")).toBeNull();
+  expect(resolveBinGroup(null)).toBeNull();
+});
+
+test("falls back to the waste class when a prediction has no usable group", () => {
+  expect(getPredictionGroup({ class: "battery", binGroup: "" })).toBe("Pin / nguy hại");
+  expect(getPredictionGroup({ class: "plastic", binGroup: "Nhựa" })).toBe("Tái chế");
 });

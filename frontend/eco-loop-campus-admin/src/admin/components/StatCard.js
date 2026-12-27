@@ -1,3 +1,5 @@
+import { isIconComponent } from "../utils/icon";
+
 const STAT_TONES = ["blue", "green", "orange", "red"];
 
 function normalizeTone(tone) {
@@ -7,7 +9,6 @@ function normalizeTone(tone) {
 
 export default function StatCard({ title, value, hint, tone = "blue", icon: Icon }) {
   const safeTone = normalizeTone(tone);
-  const hasIcon = typeof Icon === "function";
 
   return (
     <article className={`eg-stat-card tone-${safeTone}`}>
@@ -16,9 +17,9 @@ export default function StatCard({ title, value, hint, tone = "blue", icon: Icon
         <strong>{value}</strong>
         {hint && <small>{hint}</small>}
       </div>
-      {hasIcon && (
+      {isIconComponent(Icon) && (
         <div className="eg-stat-icon" aria-hidden="true">
-          <Icon size={28} weight="duotone" />
+          <Icon size={20} />
         </div>
       )}
     </article>

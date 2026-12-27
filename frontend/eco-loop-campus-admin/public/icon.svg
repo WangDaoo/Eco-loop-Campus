@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Eco-loop Campus">
+  <rect width="64" height="64" rx="15" fill="#0d2119"/>
+  <path d="M48.5 32a16.5 16.5 0 1 1-6.2-12.9" fill="none" stroke="#c3ee52" stroke-width="6" stroke-linecap="round"/>
+  <path d="M43.6 9.6v10.6H33" fill="none" stroke="#c3ee52" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M26 26.5h12l-1.5 13a2.5 2.5 0 0 1-2.5 2.2h-4a2.5 2.5 0 0 1-2.5-2.2z" fill="#f2f5f1"/>
+</svg>

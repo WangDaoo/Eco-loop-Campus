@@ -1,17 +1,26 @@
-import { ChartLineUp, Clock, Coins, Trash } from "@phosphor-icons/react";
-import { useEffect, useState } from "react";
+import { CaretRight, ChartLineUp, ChatCircleText, CheckCircle, Clock, ClockCountdown, Coins, Trash, WarningCircle } from "@phosphor-icons/react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import ChartPanel from "../components/ChartPanel";
+import ChartPanel, { SINGLE_SERIES_OPTIONS } from "../components/ChartPanel";
 import CampusMap from "../components/CampusMap";
 import DataTable from "../components/DataTable";
 import StatCard from "../components/StatCard";
 import StatusBadge from "../components/StatusBadge";
 import { isOpenFeedback } from "../data/feedbackConfig";
-import { BIN_GROUPS, getWasteLabel } from "../data/wasteConfig";
+import { getPredictionGroup, getWasteLabel } from "../data/wasteConfig";
+import { buildDailySeries, buildGroupShares } from "../services/dashboardMetrics";
 import { loadDashboardData, saveBin } from "../services/supabaseStore";
 
 const LOW_CONFIDENCE_THRESHOLD = 0.65;
 const BIN_CAPACITY_WARNING = 85;
+const MAX_LEVEL_BINS = 12;
+const CHART_RANGES = [7, 30];
+const PRIORITY_ICONS = {
+  feedback: ChatCircleText,
+  "low-confidence": WarningCircle,
+  "pending-scans": ClockCountdown,
+  "bin-alerts": Trash,
+};
 const dateFormatter = new Intl.DateTimeFormat("vi-VN", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 
 const safeNumber = value => {
@@ -27,65 +36,23 @@ const formatDate = value => {
 };
 const formatPercent = value => `${Math.round(safeNumber(value) * 100)}%`;
 const statusCode = value => String(value || "").trim().toLowerCase();
-const groupCode = value => String(value || "").trim().toLocaleLowerCase("vi-VN");
-const normalizeBinGroup = value => BIN_GROUPS.find(group => groupCode(group.label) === groupCode(value))?.label || String(value || "").trim();
 const safeList = items => Array.isArray(items) ? items.filter(Boolean) : [];
 const isPendingScan = item => Boolean(item) && statusCode(item.status) === "pending";
 const isMaintenanceBin = bin => Boolean(bin) && statusCode(bin.status) === "maintenance";
 const isBinAttention = bin => Boolean(bin) && (isMaintenanceBin(bin) || statusCode(bin.status) === "full" || safePercent(bin.capacity) >= BIN_CAPACITY_WARNING);
 
-function countBy(items, getKey) {
-  return items.reduce((acc, item) => {
-    const key = getKey(item);
-    acc[key] = (acc[key] || 0) + 1;
-    return acc;
-  }, {});
+const formatPoints = value => {
+  const points = safeNumber(value);
+  return points > 0 ? `+${points}` : String(points);
+};
+
+function makeSeriesData(label, series, style) {
+  return { labels: series.labels, datasets: [{ label, data: series.values, ...style }] };
 }
 
-function makeDailyScanData(predictions, pointHistory = []) {
-  const labels = ["Thứ 2", "Thứ 3", "Thứ 4", "Thứ 5", "Thứ 6", "Thứ 7", "CN"];
-  const fallback = [6, 9, 12, 8, 14, 10, 7];
-  const values = predictions.length ? labels.map((_, index) => predictions.filter((__, itemIndex) => itemIndex % 7 === index).length) : fallback;
-  const pointValues = labels.map((_, index) => pointHistory
-    .filter((__, itemIndex) => itemIndex % 7 === index)
-    .reduce((sum, item) => sum + Number(item.points || 0), 0));
-
-  return {
-    labels,
-    datasets: [
-      {
-        label: "Lượt quét",
-        data: values,
-        borderColor: "#4680ff",
-        backgroundColor: "rgba(70, 128, 255, 0.12)",
-        borderWidth: 3,
-        fill: true,
-        tension: 0.38,
-      },
-      {
-        label: "Ecopoint đã cấp",
-        data: pointValues,
-        borderColor: "#2ca87f",
-        backgroundColor: "rgba(44, 168, 127, 0.12)",
-        borderWidth: 3,
-        fill: true,
-        tension: 0.38,
-      },
-    ],
-  };
-}
-
-function makeGroupData(groupCounts) {
-  return {
-    labels: BIN_GROUPS.map(group => group.label),
-    datasets: [
-      {
-        data: BIN_GROUPS.map(group => groupCounts[group.label] || 0),
-        backgroundColor: BIN_GROUPS.map(group => group.color),
-        borderWidth: 0,
-      },
-    ],
-  };
+/** Thùng đầy nhất đứng trước; thùng bảo trì xuống cuối vì không nhận rác. */
+function sortBinsByLevel(bins) {
+  return [...bins].sort((a, b) => isMaintenanceBin(a) - isMaintenanceBin(b) || safePercent(b.capacity) - safePercent(a.capacity));
 }
 
 function makePriorityItems(predictions, bins, feedback, confidenceThreshold = LOW_CONFIDENCE_THRESHOLD) {
@@ -148,10 +115,48 @@ function makePriorityItems(predictions, bins, feedback, confidenceThreshold = LO
   return items;
 }
 
+function BinLevels({ bins }) {
+  if (!bins.length) return null;
+  const visibleBins = sortBinsByLevel(bins).slice(0, MAX_LEVEL_BINS);
+
+  return (
+    <div className="eg-levels">
+      <ul className="eg-levels-row" aria-label="Mức đầy từng thùng">
+        {visibleBins.map((bin, index) => {
+          const level = safePercent(bin.capacity);
+          const maintenance = isMaintenanceBin(bin);
+          const tone = maintenance ? "is-maintenance" : level >= BIN_CAPACITY_WARNING ? "is-high" : "";
+          return (
+            <li key={bin.id}>
+              <Link
+                to={`/bins?q=${encodeURIComponent(bin.name || bin.id)}`}
+                className={`eg-level ${tone}`}
+                style={{ "--level": `${level}%`, "--delay": `${index * 45}ms` }}
+                title={`${bin.name || bin.id}: ${level}%${maintenance ? ", đang bảo trì" : ""}`}
+              >
+                <span className="eg-level-bin" aria-hidden="true"><i /></span>
+                <strong>{level}%</strong>
+                <small>{bin.building || bin.location || bin.id}</small>
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+      <div className="eg-levels-key">
+        <span><i aria-hidden="true" />Dưới {BIN_CAPACITY_WARNING}%</span>
+        <span className="is-high"><i aria-hidden="true" />Từ {BIN_CAPACITY_WARNING}%, nên thu gom</span>
+        <span className="is-maintenance"><i aria-hidden="true" />Đang bảo trì</span>
+        {bins.length > visibleBins.length && <span>{visibleBins.length} thùng đầy nhất trong {bins.length}</span>}
+      </div>
+    </div>
+  );
+}
+
 export default function DashboardPage() {
   const [dashboard, setDashboard] = useState({ predictions: [], bins: [], users: [], pointRules: [], feedback: [], pointHistory: [], settings: { threshold: LOW_CONFIDENCE_THRESHOLD } });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [rangeDays, setRangeDays] = useState(CHART_RANGES[0]);
 
   const loadData = async () => {
     setLoading(true);
@@ -185,139 +190,215 @@ export default function DashboardPage() {
   const users = safeList(dashboard.users);
   const feedback = safeList(dashboard.feedback);
   const pointHistory = safeList(dashboard.pointHistory);
+  const awards = pointHistory.filter(item => safeNumber(item.points) > 0);
   const modelThreshold = safeNumber(dashboard.settings?.threshold) || LOW_CONFIDENCE_THRESHOLD;
-  const groupCounts = countBy(predictions, item => normalizeBinGroup(item.binGroup));
   const pendingCount = predictions.filter(isPendingScan).length;
   const maintenanceCount = bins.filter(isMaintenanceBin).length;
   const binAttentionCount = bins.filter(isBinAttention).length;
   const totalUserPoints = users.reduce((sum, user) => sum + safeNumber(user.points), 0);
-  const totalAwardedPoints = pointHistory.reduce((sum, item) => sum + safeNumber(item.points), 0);
+  const totalAwardedPoints = awards.reduce((sum, item) => sum + safeNumber(item.points), 0);
   const avgCapacity = bins.length ? Math.round(bins.reduce((sum, bin) => sum + safePercent(bin.capacity), 0) / bins.length) : 0;
   const avgConfidence = predictions.length ? Math.round(predictions.reduce((sum, item) => sum + safeNumber(item.confidence), 0) / predictions.length * 100) : 0;
-  const latestScans = predictions.slice(0, 6);
-  const latestPointHistory = pointHistory.slice(0, 6);
+  const groupShares = buildGroupShares(predictions);
   const priorityItems = makePriorityItems(predictions, bins, feedback, modelThreshold);
 
-  const tableColumns = [
-    { key: "class", label: "Loại AI", render: row => getWasteLabel(row.class) },
-    { key: "group", label: "Nhóm thùng", render: row => <StatusBadge group={row.binGroup}>{row.binGroup}</StatusBadge> },
-    { key: "confidence", label: "Tin cậy", render: row => formatPercent(row.confidence) },
+  const { scanSeries, pointSeries, scanChart, pointChart } = useMemo(() => {
+    const scans = buildDailySeries(dashboard.predictions, { days: rangeDays, getDate: item => item.timestamp });
+    const points = buildDailySeries(dashboard.pointHistory, {
+      days: rangeDays,
+      getDate: item => item.timestamp || item.createdAt,
+      getValue: item => Math.max(0, safeNumber(item.points)),
+    });
+    const pointRadius = rangeDays > 7 ? 0 : 4;
+    return {
+      scanSeries: scans,
+      pointSeries: points,
+      scanChart: makeSeriesData("Lượt quét", scans, { borderColor: "#1c6b4a", backgroundColor: "rgba(28, 107, 74, 0.09)", pointBackgroundColor: "#1c6b4a", pointRadius, fill: true }),
+      pointChart: makeSeriesData("Điểm", points, { backgroundColor: "#4c9a75", maxBarThickness: 28 }),
+    };
+  }, [dashboard.predictions, dashboard.pointHistory, rangeDays]);
+
+  const scanColumns = [
+    {
+      key: "class",
+      label: "Loại rác",
+      render: row => (
+        <>
+          <strong className="eg-cell-main">{getWasteLabel(row.class)}</strong>
+          <small className="eg-cell-sub">{formatDate(row.timestamp)}</small>
+        </>
+      ),
+    },
+    { key: "group", label: "Nhóm thùng", render: row => <StatusBadge group={getPredictionGroup(row)} /> },
+    { key: "confidence", label: "Tin cậy", className: "is-right", render: row => formatPercent(row.confidence) },
     { key: "status", label: "Trạng thái", render: row => <StatusBadge status={row.status} /> },
-    { key: "timestamp", label: "Thời gian", render: row => formatDate(row.timestamp) },
   ];
 
   const pointColumns = [
-    { key: "action", label: "Hoạt động", render: row => row.action || "Cộng điểm" },
-    { key: "user", label: "Người nhận", render: row => row.userName || row.userId || "Chưa rõ" },
-    { key: "bin", label: "Trạm", render: row => row.binName || row.binId || "Chưa gắn thùng" },
-    { key: "points", label: "Điểm", render: row => <strong className="eg-positive-points">+{safeNumber(row.points)}</strong> },
-    { key: "timestamp", label: "Thời gian", render: row => formatDate(row.timestamp || row.createdAt) },
+    {
+      key: "action",
+      label: "Hoạt động",
+      render: row => (
+        <>
+          <strong className="eg-cell-main">{row.action || "Cộng điểm"}</strong>
+          <small className="eg-cell-sub">{formatDate(row.timestamp || row.createdAt)}</small>
+        </>
+      ),
+    },
+    {
+      key: "user",
+      label: "Người nhận",
+      render: row => (
+        <>
+          <strong className="eg-cell-main">{row.userName || row.userId || "Chưa rõ"}</strong>
+          <small className="eg-cell-sub">{row.binName || row.binId || "Không qua thùng"}</small>
+        </>
+      ),
+    },
+    {
+      key: "points",
+      label: "Điểm",
+      className: "is-right",
+      render: row => <strong className={safeNumber(row.points) < 0 ? "eg-negative-points" : "eg-positive-points"}>{formatPoints(row.points)}</strong>,
+    },
   ];
 
   return (
     <div className="eg-page">
       <div className="eg-page-title">
         <div>
-          <span>Eco-loop Campus</span>
           <h1>Tổng quan quản trị</h1>
+          <p>Việc cần làm, mức đầy của thùng và hoạt động quét rác trong trường.</p>
         </div>
       </div>
 
-      {loading && <section className="eg-card eg-state-card">Đang tải dữ liệu quản trị...</section>}
-      {error && <section className="eg-alert">Không tải được dữ liệu từ backend PostgreSQL. Kiểm tra cấu hình hoặc quyền truy cập.</section>}
+      {error && <section className="eg-alert" role="alert">Không tải được dữ liệu từ máy chủ. Kiểm tra kết nối hoặc quyền truy cập rồi tải lại trang.</section>}
 
-      <section className="eg-command-panel" aria-labelledby="ops-center-title">
-        <div>
-          <span className="eg-section-kicker">Datta Able Operations</span>
-          <h2 id="ops-center-title">Trung tâm điều phối</h2>
-          <p>Theo dõi AI, thùng rác, cảnh báo và điểm thưởng trong một màn hình quản trị.</p>
-        </div>
-        <div className="eg-command-metrics" aria-label="Tóm tắt vận hành campus">
-          <article>
-            <span>Mức độ đầy trung bình</span>
-            <strong>{avgCapacity}%</strong>
-          </article>
-          <article>
-            <span>Cảnh báo bảo trì</span>
-            <strong>{maintenanceCount}</strong>
-          </article>
-          <article>
-            <span>Độ tin cậy AI</span>
-            <strong>{avgConfidence}%</strong>
-          </article>
-          <article>
-            <span>Đang chờ duyệt</span>
-            <strong>{pendingCount}</strong>
-          </article>
-        </div>
-      </section>
-
-      <section className="eg-card eg-priority-panel" aria-labelledby="priority-work-title">
-        <div className="eg-card-head compact">
-          <div>
-            <h2 id="priority-work-title">Việc cần xử lý hôm nay</h2>
-            <p>Cảnh báo tổng hợp từ phản hồi, lượt quét AI và trạng thái thùng rác.</p>
-          </div>
-        </div>
-        {priorityItems.length ? (
-          <div className="eg-priority-list">
-            {priorityItems.map(item => (
-              <Link key={item.id} to={item.href} className={`eg-priority-item tone-${item.tone}`}>
-                <span>{item.title}</span>
-                <strong>{item.detail}</strong>
-                <small>{item.meta}</small>
-              </Link>
-            ))}
-          </div>
-        ) : (
-          <div className="eg-priority-empty">Không có cảnh báo cần xử lý ngay.</div>
-        )}
-      </section>
-
-      <div className="eg-stat-grid">
-        <StatCard title="Tổng lượt quét" value={predictions.length} hint="Dữ liệu PostgreSQL" tone="blue" icon={ChartLineUp} />
-        <StatCard title="Chờ duyệt" value={pendingCount} hint="Cần admin kiểm tra" tone="orange" icon={Clock} />
-        <StatCard title="Thùng cần kiểm tra" value={binAttentionCount} hint={`${bins.length} điểm thu gom`} tone="red" icon={Trash} />
-        <StatCard title="Ecopoint đã cấp" value={totalAwardedPoints} hint={`${pointHistory.length} lượt cộng điểm · ${totalUserPoints} điểm người dùng`} tone="green" icon={Coins} />
-      </div>
-
-      <div className="eg-dashboard-grid">
-        <ChartPanel title="Lượt quét & Ecopoint theo tuần" subtitle="Dựa trên lịch sử quét và lịch sử cộng điểm" type="line" data={makeDailyScanData(predictions, pointHistory)} options={{ responsive: true, maintainAspectRatio: false, plugins: { legend: { display: true } } }} />
-        <ChartPanel title="Phân bổ nhóm thùng" subtitle="4 nhóm dùng trong trường" type="doughnut" data={makeGroupData(groupCounts)} options={{ responsive: true, maintainAspectRatio: false, cutout: "68%" }} />
-      </div>
-
-      <div className="eg-group-strip">
-        {BIN_GROUPS.map(group => (
-          <article key={group.id} className="eg-group-card" style={{ "--group-color": group.color }}>
-            <span>{group.label}</span>
-            <strong>{groupCounts[group.label] || 0}</strong>
-          </article>
-        ))}
-      </div>
-
-      <div className="eg-ops-grid">
-        <CampusMap bins={bins} feedback={feedback} onUpdateBinPosition={updateBinPosition} />
-
-        <section className="eg-card eg-latest-card">
+      <div className="eg-overview">
+        <section className="eg-card eg-priority-panel" aria-labelledby="priority-work-title">
           <div className="eg-card-head">
             <div>
-              <h2>Lượt quét mới nhất</h2>
-              <p>Dữ liệu chờ duyệt và kết quả đã xử lý</p>
+              <h2 id="priority-work-title">Việc cần xử lý hôm nay</h2>
+              <p>Bấm vào từng dòng để mở danh sách đã lọc sẵn.</p>
             </div>
           </div>
-          <DataTable columns={tableColumns} rows={latestScans} emptyText="Chưa có lượt quét nào. Dùng trang Kiểm thử AI để tạo dữ liệu." />
+          {priorityItems.length ? (
+            <div className="eg-priority-list">
+              {priorityItems.map(item => {
+                const Icon = PRIORITY_ICONS[item.id];
+                return (
+                  <Link key={item.id} to={item.href} className={`eg-priority-item tone-${item.tone}`}>
+                    <span className="eg-priority-icon" aria-hidden="true"><Icon size={18} /></span>
+                    <strong>{item.title}</strong>
+                    <small>{item.meta}</small>
+                    <CaretRight className="eg-priority-go" size={16} aria-hidden="true" />
+                  </Link>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="eg-priority-empty">
+              {!loading && !error && <CheckCircle size={26} aria-hidden="true" />}
+              <span>{loading ? "Đang tải dữ liệu..." : error ? "Chưa tải được danh sách việc." : "Không có cảnh báo cần xử lý ngay."}</span>
+            </div>
+          )}
+        </section>
+
+        <section className="eg-command-panel" aria-labelledby="ops-center-title">
+          <div>
+            <h2 id="ops-center-title">Trung tâm điều phối</h2>
+            <p>Mực trong mỗi cột là mức đầy hiện tại của thùng.</p>
+          </div>
+          <div className="eg-command-metrics">
+            <article>
+              <span>Mức độ đầy trung bình</span>
+              <strong>{avgCapacity}%</strong>
+            </article>
+            <article>
+              <span>Cảnh báo bảo trì</span>
+              <strong>{maintenanceCount}</strong>
+            </article>
+            <article>
+              <span>Độ tin cậy AI</span>
+              <strong>{avgConfidence}%</strong>
+            </article>
+          </div>
+          <BinLevels bins={bins} />
         </section>
       </div>
 
-      <section className="eg-card eg-latest-card">
-        <div className="eg-card-head">
-          <div>
-            <h2>Hoạt động cộng điểm mới nhất</h2>
-            <p>Dựa trên lịch sử cộng điểm thật từ quy trình duyệt AI</p>
-          </div>
+      <div className="eg-stat-grid">
+        <StatCard title="Tổng lượt quét" value={predictions.length} hint="Dữ liệu PostgreSQL" tone="blue" icon={ChartLineUp} />
+        <StatCard title="Chờ duyệt" value={pendingCount} hint="Cần quản trị viên kiểm tra" tone="orange" icon={Clock} />
+        <StatCard title="Thùng cần kiểm tra" value={binAttentionCount} hint={`${bins.length} điểm thu gom`} tone="red" icon={Trash} />
+        <StatCard title="Ecopoint đã cấp" value={totalAwardedPoints} hint={`${awards.length} lượt cộng điểm · ${totalUserPoints} điểm người dùng`} tone="green" icon={Coins} />
+      </div>
+
+      <div className="eg-section-heading">
+        <h2>Hoạt động</h2>
+        <div className="eg-segmented" role="group" aria-label="Khoảng thời gian của biểu đồ">
+          {CHART_RANGES.map(days => (
+            <button key={days} type="button" aria-pressed={rangeDays === days} onClick={() => setRangeDays(days)}>{days} ngày</button>
+          ))}
         </div>
-        <DataTable columns={pointColumns} rows={latestPointHistory} emptyText="Chưa có lịch sử cộng điểm. Duyệt lượt quét hợp lệ để tạo dữ liệu." />
-      </section>
+      </div>
+
+      <div className="eg-dashboard-grid">
+        <ChartPanel
+          title="Lượt quét theo ngày"
+          subtitle={`${scanSeries.total} lượt trong ${rangeDays} ngày qua`}
+          type="line"
+          data={scanChart}
+          options={SINGLE_SERIES_OPTIONS}
+          label={`Lượt quét theo ngày, tổng ${scanSeries.total} lượt trong ${rangeDays} ngày qua`}
+        />
+        <ChartPanel
+          title="Điểm thưởng theo ngày"
+          subtitle={`${pointSeries.total} điểm trong ${rangeDays} ngày qua`}
+          type="bar"
+          data={pointChart}
+          options={SINGLE_SERIES_OPTIONS}
+          label={`Điểm thưởng theo ngày, tổng ${pointSeries.total} điểm trong ${rangeDays} ngày qua`}
+        />
+        <section className="eg-card">
+          <div className="eg-card-head">
+            <div>
+              <h2>Phân bổ nhóm thùng</h2>
+              <p>Tính trên toàn bộ lượt quét</p>
+            </div>
+          </div>
+          <div className="eg-group-strip">
+            {groupShares.map(group => (
+              <article key={group.id} className="eg-group-card" style={{ "--group-color": group.color, "--share": `${group.share}%` }}>
+                <span>{group.label}</span>
+                <strong>{group.count}</strong>
+                <small>{group.share}%</small>
+                <i aria-hidden="true" />
+              </article>
+            ))}
+          </div>
+        </section>
+      </div>
+
+      <CampusMap bins={bins} feedback={feedback} onUpdateBinPosition={updateBinPosition} />
+
+      <div className="eg-latest-grid">
+        <section className="eg-card">
+          <div className="eg-card-head">
+            <h2>Lượt quét mới nhất</h2>
+            <Link to="/scans" className="eg-card-link">Xem tất cả</Link>
+          </div>
+          <DataTable columns={scanColumns} rows={predictions.slice(0, 6)} emptyText={loading ? "Đang tải dữ liệu..." : "Chưa có lượt quét nào."} />
+        </section>
+
+        <section className="eg-card">
+          <div className="eg-card-head">
+            <h2>Hoạt động cộng điểm mới nhất</h2>
+            <Link to="/ecopoints" className="eg-card-link">Xem tất cả</Link>
+          </div>
+          <DataTable columns={pointColumns} rows={pointHistory.slice(0, 6)} emptyText={loading ? "Đang tải dữ liệu..." : "Chưa có lịch sử cộng điểm."} />
+        </section>
+      </div>
     </div>
   );
 }

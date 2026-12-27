@@ -1,10 +1,17 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import AuthLayout from "../components/AuthLayout";
 import Toast from "../components/Toast";
 import { useAdminAuth } from "../services/authContext";
 import { signInAdmin, requestPasswordRecovery, resetPassword } from "../services/supabaseStore";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+const MODE_COPY = {
+  login: { title: "Đăng nhập quản trị", intro: "Dùng email và mật khẩu của tài khoản quản trị.", submit: "Đăng nhập" },
+  recovery: { title: "Khôi phục mật khẩu", intro: "Nhập email tài khoản. Hệ thống sẽ gửi mã khôi phục qua email.", submit: "Gửi mã qua email" },
+  reset: { title: "Khôi phục mật khẩu", intro: "Nhập mã trong email và đặt mật khẩu mới.", submit: "Đặt lại mật khẩu" },
+};
 
 export default function LoginPage() {
   const navigate = useNavigate();
@@ -56,29 +63,32 @@ export default function LoginPage() {
       const authUser = authData?.user || authData?.session?.user || null;
       const authState = await applyAuthUser(authUser);
       if (!authState.profile) throw new Error(authState.error?.message || "Tài khoản chưa có quyền admin hoặc đang bị khóa.");
-      setToast("Đã đăng nhập backend PostgreSQL");
       navigate("/dashboard", { replace: true });
     } catch (error) {
-      const message = error?.message || "Kiểm tra backend Auth hoặc tài khoản admin.";
+      const message = error?.message || "Kiểm tra lại email, mật khẩu hoặc kết nối máy chủ.";
       setToast(`Không đăng nhập được: ${message}`);
     } finally {
       setLoading(false);
     }
   };
 
+  const copy = MODE_COPY[mode];
+
   return (
-    <div className="eg-login-page">
+    <AuthLayout>
       <form className="eg-login-card" onSubmit={mode === "login" ? submitLogin : submitRecovery}>
-        <span>Eco-loop Campus</span>
-        <h1>{mode === "login" ? "Đăng nhập quản trị" : "Khôi phục mật khẩu"}</h1>
+        <h1>{copy.title}</h1>
+        <p>{copy.intro}</p>
         <label>Email<input type="email" required value={email} onChange={event => setEmail(event.target.value)} autoComplete="email" /></label>
         {mode === "reset" && <label>Mã khôi phục<input required value={code} onChange={event => setCode(event.target.value)} autoComplete="one-time-code" inputMode="numeric" maxLength={8} /></label>}
         {mode !== "recovery" && <label>{mode === "reset" ? "Mật khẩu mới" : "Mật khẩu"}<input type="password" required minLength={mode === "reset" ? 6 : undefined} value={password} onChange={event => setPassword(event.target.value)} autoComplete={mode === "reset" ? "new-password" : "current-password"} /></label>}
-        <button type="submit" className="eg-primary-btn" disabled={loading}>{loading ? "Đang xử lý..." : mode === "login" ? "Đăng nhập" : mode === "recovery" ? "Gửi mã qua email" : "Đặt lại mật khẩu"}</button>
-        <button type="button" className="eg-secondary-btn" disabled={loading} onClick={() => { setMode(mode === "login" ? "recovery" : "login"); setPassword(""); }}>{mode === "login" ? "Quên mật khẩu" : "Quay lại đăng nhập"}</button>
-        {mode === "reset" && <button type="button" className="eg-secondary-btn" disabled={loading} onClick={() => setMode("recovery")}>Gửi lại mã khôi phục</button>}
+        <button type="submit" className="eg-primary-btn" disabled={loading}>{loading ? "Đang xử lý..." : copy.submit}</button>
+        <div className="eg-login-links">
+          <button type="button" className="eg-link-btn" disabled={loading} onClick={() => { setMode(mode === "login" ? "recovery" : "login"); setPassword(""); }}>{mode === "login" ? "Quên mật khẩu" : "Quay lại đăng nhập"}</button>
+          {mode === "reset" && <button type="button" className="eg-link-btn" disabled={loading} onClick={() => setMode("recovery")}>Gửi lại mã khôi phục</button>}
+        </div>
       </form>
       <Toast message={toast} tone={toast.includes("Không") ? "danger" : "success"} onClose={() => setToast("")} />
-    </div>
+    </AuthLayout>
   );
 }

@@ -1,17 +1,24 @@
 import {
   BellSimple,
+  CalendarCheck,
   ChartBar,
+  ChatCircleText,
   Coins,
   Cpu,
-  Gauge,
+  Database,
+  Flask,
+  HandHeart,
   House,
-  Palette,
-  ListChecks,
+  Recycle,
+  Scan,
+  ShieldCheck,
   Trash,
+  UserCircle,
   UsersThree,
 } from "@phosphor-icons/react";
-import { HashRouter, Navigate, Route, Routes } from "react-router-dom";
+import { HashRouter, Navigate, Route, Routes, useNavigate } from "react-router-dom";
 import { useState } from "react";
+import AuthLayout from "./components/AuthLayout";
 import Sidebar from "./components/Sidebar";
 import Topbar from "./components/Topbar";
 import AiTesterPage from "./pages/AiTesterPage";
@@ -33,35 +40,37 @@ import DailyToolsPage from "./pages/DailyToolsPage";
 import BackupsPage from "./pages/BackupsPage";
 import EngagementPage from "./pages/EngagementPage";
 import { AdminAuthProvider, useAdminAuth } from "./services/authContext";
+import { useBackendHealth } from "./services/healthStore";
 
 const navItems = [
   { path: "/dashboard", label: "Tổng quan", icon: House, element: <DashboardPage /> },
-  { path: "/scans", label: "Lượt quét", icon: ListChecks, element: <ScansPage /> },
+  { path: "/scans", label: "Lượt quét", icon: Scan, element: <ScansPage /> },
   { path: "/users", label: "Người dùng", icon: UsersThree, element: <UsersPage /> },
-  { path: "/avatars", label: "Avatar", icon: Palette, element: <AvatarPresetsPage /> },
+  { path: "/avatars", label: "Avatar", icon: UserCircle, element: <AvatarPresetsPage /> },
   { path: "/bins", label: "Thùng rác", icon: Trash, element: <BinsPage /> },
   { path: "/ecopoints", label: "Ecopoint", icon: Coins, element: <EcoPointsPage /> },
-  { path: "/integrity", label: "Kiểm soát giao dịch", icon: ListChecks, element: <IntegrityPage /> },
-  { path: "/operations", label: "Vận hành", icon: ListChecks, element: <OperationsPage /> },
-  { path: "/catalog", label: "Loại rác / Nhiệm vụ", icon: ListChecks, element: <CatalogPage /> },
+  { path: "/integrity", label: "Kiểm soát giao dịch", icon: ShieldCheck, element: <IntegrityPage /> },
+  { path: "/operations", label: "Ca trực & thu gom", icon: CalendarCheck, element: <OperationsPage /> },
+  { path: "/catalog", label: "Loại rác & nhiệm vụ", icon: Recycle, element: <CatalogPage /> },
   { path: "/daily", label: "Công cụ hằng ngày", icon: BellSimple, element: <DailyToolsPage /> },
-  { path: "/backups", label: "Sao lưu", icon: ListChecks, element: <BackupsPage /> },
-  { path: "/engagement", label: "Tham gia / Đo lường", icon: UsersThree, element: <EngagementPage /> },
+  { path: "/backups", label: "Sao lưu", icon: Database, element: <BackupsPage /> },
+  { path: "/engagement", label: "Tham gia & đo lường", icon: HandHeart, element: <EngagementPage /> },
   { path: "/reports", label: "Báo cáo", icon: ChartBar, element: <ReportsPage /> },
-  { path: "/feedback", label: "Phản hồi", icon: BellSimple, element: <FeedbackPage /> },
+  { path: "/feedback", label: "Phản hồi", icon: ChatCircleText, element: <FeedbackPage /> },
   { path: "/model", label: "Cài đặt model", icon: Cpu, element: <ModelSettingsPage /> },
-  { path: "/ai-test", label: "Kiểm thử AI", icon: Gauge, element: <AiTesterPage /> },
+  { path: "/ai-test", label: "Kiểm thử AI", icon: Flask, element: <AiTesterPage /> },
 ];
 
 function AdminLayout() {
   const [sidebarToggled, setSidebarToggled] = useState(false);
+  const health = useBackendHealth();
 
   return (
     <div className={`eg-shell ${sidebarToggled ? "is-sidebar-toggled" : ""}`}>
-      <Sidebar items={navItems} open={sidebarToggled} onClose={() => setSidebarToggled(false)} />
+      <Sidebar items={navItems} open={sidebarToggled} onClose={() => setSidebarToggled(false)} health={health} />
       {sidebarToggled && <button type="button" className="eg-sidebar-backdrop" onClick={() => setSidebarToggled(false)} aria-label="Đóng menu" />}
       <main className="eg-main">
-        <Topbar onToggleSidebar={() => setSidebarToggled(open => !open)} sidebarOpen={sidebarToggled} />
+        <Topbar onToggleSidebar={() => setSidebarToggled(open => !open)} sidebarOpen={sidebarToggled} pages={navItems} health={health} />
         <div className="eg-content">
           <Routes>
             <Route path="/" element={<Navigate to="/dashboard" replace />} />
@@ -76,25 +85,35 @@ function AdminLayout() {
 
 function LoadingPage() {
   return (
-    <div className="eg-login-page">
-      <section className="eg-login-card">
-        <span>Eco-loop Campus</span>
+    <AuthLayout>
+      <section className="eg-login-card" aria-busy="true">
         <h1>Đang kiểm tra phiên đăng nhập</h1>
         <p>Đang xác thực tài khoản quản trị.</p>
       </section>
-    </div>
+    </AuthLayout>
   );
 }
 
 function ForbiddenPage() {
+  const navigate = useNavigate();
+  const { logout } = useAdminAuth();
+  const switchAccount = async () => {
+    try {
+      await logout();
+    } catch (error) {
+      // Vẫn đưa về trang đăng nhập khi máy chủ không nhận được yêu cầu đăng xuất.
+    }
+    navigate("/login", { replace: true });
+  };
+
   return (
-    <div className="eg-login-page">
+    <AuthLayout>
       <section className="eg-login-card">
-        <span>Eco-loop Campus</span>
         <h1>Không có quyền truy cập</h1>
-        <p>Tài khoản hiện tại không có vai trò admin trong backend PostgreSQL.</p>
+        <p>Tài khoản này không phải tài khoản quản trị. Hãy dùng tài khoản khác hoặc nhờ quản trị viên cấp quyền.</p>
+        <button type="button" className="eg-secondary-btn" onClick={switchAccount}>Dùng tài khoản khác</button>
       </section>
-    </div>
+    </AuthLayout>
   );
 }
 

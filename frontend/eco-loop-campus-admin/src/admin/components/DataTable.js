@@ -25,7 +25,7 @@ export default function DataTable({ columns, rows, emptyText = "Không có dữ 
         <thead>
           <tr>
             {safeColumns.map(column => (
-              <th key={column.key} scope="col">{column.label}</th>
+              <th key={column.key} scope="col" className={column.className}>{column.label}</th>
             ))}
           </tr>
         </thead>
@@ -33,7 +33,7 @@ export default function DataTable({ columns, rows, emptyText = "Không có dữ 
           {safeRows.length ? safeRows.map((row, rowIndex) => (
             <tr key={row.id || rowIndex}>
               {safeColumns.map(column => (
-                <td key={column.key}>{column.render ? column.render(row) : formatCellValue(row[column.key])}</td>
+                <td key={column.key} className={column.className}>{column.render ? column.render(row) : formatCellValue(row[column.key])}</td>
               ))}
             </tr>
           )) : (

@@ -129,13 +129,41 @@ export const STATUS_LABELS = {
   resolved: "Đã xử lý",
 };
 
+const FALLBACK_GROUP = "Còn lại";
+
+// Trạm và ứng dụng di động ghi nhóm chi tiết ("Giấy", "Lon kim loại"); trang quản trị gộp về 4 nhóm thùng.
+const GROUP_ALIASES = {
+  "Hữu cơ": ["rác hữu cơ", "thực phẩm", "organic"],
+  "Tái chế": ["nhựa", "chai nhựa", "giấy", "carton", "giấy / carton", "bìa carton", "kim loại", "lon kim loại", "thủy tinh", "thuỷ tinh", "recycle", "recyclable"],
+  "Pin / nguy hại": ["pin", "điện tử", "rác điện tử", "nguy hại", "rác nguy hại", "hazard"],
+  "Còn lại": ["không tái chế", "khác", "rác khác", "rác còn lại", "vải", "quần áo", "remain"],
+};
+
+const labelCode = value => (typeof value === "string" ? value.trim().normalize("NFC").toLocaleLowerCase("vi-VN") : "");
+
+const GROUP_BY_LABEL = new Map([
+  ...WASTE_CLASSES.flatMap(item => [[item.key, item.binGroup], [labelCode(item.label), item.binGroup]]),
+  ...Object.entries(GROUP_ALIASES).flatMap(([group, aliases]) => [[labelCode(group), group], ...aliases.map(alias => [labelCode(alias), group])]),
+]);
+
 export function getWasteClass(classKey) {
-  const normalizedKey = typeof classKey === "string" ? classKey.trim().toLowerCase() : "";
+  const original = typeof classKey === "string" ? classKey.trim() : "";
+  const normalizedKey = original.toLowerCase();
   return WASTE_CLASSES.find(item => item.key === normalizedKey) || {
     key: normalizedKey || "unknown",
-    label: normalizedKey || "Không rõ",
-    binGroup: "Còn lại",
+    label: original || "Không rõ",
+    binGroup: GROUP_BY_LABEL.get(labelCode(original)) || FALLBACK_GROUP,
   };
+}
+
+/** Nhóm thùng chuẩn của một nhãn bất kỳ, hoặc null khi nhãn không thuộc nhóm nào. */
+export function resolveBinGroup(value) {
+  return GROUP_BY_LABEL.get(labelCode(value)) || null;
+}
+
+/** Nhóm thùng chuẩn của một lượt quét: ưu tiên nhóm đã lưu, sau đó suy từ loại rác. */
+export function getPredictionGroup(prediction) {
+  return resolveBinGroup(prediction?.binGroup) || resolveBinGroup(prediction?.class) || FALLBACK_GROUP;
 }
 
 export function getWasteLabel(classKey) {
@@ -147,8 +175,8 @@ export function getBinGroup(classKey) {
 }
 
 export function getGroupColor(groupLabel) {
-  const normalizedLabel = typeof groupLabel === "string" ? groupLabel.trim().toLocaleLowerCase("vi-VN") : "";
-  return (BIN_GROUPS.find(group => group.label.toLocaleLowerCase("vi-VN") === normalizedLabel) || BIN_GROUPS[3]).color;
+  const groupName = resolveBinGroup(groupLabel) || FALLBACK_GROUP;
+  return BIN_GROUPS.find(group => group.label === groupName).color;
 }
 
 function normalizeConfidence(value) {
@@ -167,7 +195,9 @@ function normalizeImageUrl(value) {
 
 export function normalizePrediction(record) {
   const rawClass = typeof record.class === "string" ? record.class : typeof record.className === "string" ? record.className : "trash";
-  const classKey = rawClass.trim().toLowerCase() || "trash";
+  const trimmedClass = rawClass.trim() || "trash";
+  const isKnownClass = WASTE_CLASSES.some(item => item.key === trimmedClass.toLowerCase());
+  const classKey = isKnownClass ? trimmedClass.toLowerCase() : trimmedClass;
   const confidence = normalizeConfidence(record.confidence);
 
   return {

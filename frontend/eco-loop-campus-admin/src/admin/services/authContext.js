@@ -31,8 +31,12 @@ export function AdminAuthProvider({ children }) {
   }, []);
 
   const logout = useCallback(async () => {
-    await signOutAdmin();
-    setState({ loading: false, user: null, profile: null, source: null, error: null });
+    try {
+      await signOutAdmin();
+    } finally {
+      // Máy chủ từ chối yêu cầu đăng xuất thì phiên trên trình duyệt này vẫn phải kết thúc.
+      setState({ loading: false, user: null, profile: null, source: null, error: null });
+    }
   }, []);
 
   useEffect(() => {

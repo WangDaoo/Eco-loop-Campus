@@ -95,6 +95,7 @@ function mockBackendFetch(rawUrl, init = {}) {
   const url = new URL(String(rawUrl), "http://127.0.0.1:8000");
   const path = url.pathname;
   const method = String(init.method || "GET").toUpperCase();
+  if (path === "/api/health/db") return jsonResponse({ configured: true, status: "ok" });
   if (path === "/api/admin/integrity/point-rates") {
     if (method === "POST") {
       const body = readRequestBody(init);
@@ -1787,7 +1788,7 @@ test("dashboard renders empty operations data without crashing", async () => {
   render(<App />);
 
   expect(await screen.findByRole("heading", { name: /tổng quan quản trị/i })).toBeInTheDocument();
-  expect(screen.getByText(/không có cảnh báo cần xử lý ngay/i)).toBeInTheDocument();
+  expect(await screen.findByText(/không có cảnh báo cần xử lý ngay/i)).toBeInTheDocument();
   expect(screen.getByText(/chưa có lượt quét nào/i)).toBeInTheDocument();
   expect(screen.getByText(/chưa có lịch sử cộng điểm/i)).toBeInTheDocument();
   expect(screen.getAllByText("0").length).toBeGreaterThanOrEqual(4);

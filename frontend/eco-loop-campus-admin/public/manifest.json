@@ -1,7 +1,12 @@
 {
-  "short_name": "Phân loại rác",
-  "name": "Phân loại rác thông minh",
+  "short_name": "Eco-loop",
+  "name": "Eco-loop Campus · Quản trị",
   "icons": [
+    {
+      "src": "icon.svg",
+      "type": "image/svg+xml",
+      "sizes": "any"
+    },
     {
       "src": "favicon.ico",
       "sizes": "64x64 32x32 24x24 16x16",
@@ -20,6 +25,6 @@
   ],
   "start_url": ".",
   "display": "standalone",
-  "theme_color": "#000000",
-  "background_color": "#ffffff"
+  "theme_color": "#0d2119",
+  "background_color": "#f2f5f1"
 }
