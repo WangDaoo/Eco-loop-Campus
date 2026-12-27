@@ -122,3 +122,15 @@
 - Web 306 pass, 16 legacy skip, 36 suites. Nhóm cuối 5 pass, production build pass. Mobile 257 pass, TypeScript pass. Static Python checks và `git diff --check` pass.
 - Migration full schema chạy liên tiếp hai lần thành công trên PostgreSQL 16 test. Các thay đổi chưa được áp dụng vào database sản xuất, chưa phát hành APK mới, chưa thử Docker image/cảm biến/push thật.
 - Tài liệu tổng hợp tại `docs/feature-completion-status.md`, hướng dẫn chi tiết tại `docs/engagement-measurement-operations.md`.
+
+### Đợt hoàn thiện giao diện và sửa lỗi — 27/12/2026
+
+- Gộp ba nhánh đang lệch nhau vào `feat/pro-ui-unified`, kiểm thử lại từ backend đến web và mobile trước khi sửa giao diện. `main` chưa thay đổi.
+- Web quản trị và ứng dụng di động dùng chung một ngôn ngữ thiết kế (Be Vietnam Pro, xanh rêu đậm, điểm nhấn xanh chanh). Làm lại toàn bộ trang quản trị; tách Kiểm soát giao dịch thành hai tab, bảng chuyển thành thẻ trên màn hình hẹp, có bước xác nhận trước khi từ chối, hủy hoặc hoàn tác.
+- Mobile gom gửi rác và phản hồi vào một màn hình hai tab, làm lại Ca trực, Quét QR, Bản đồ, Bảng xếp hạng và Hồ sơ.
+- Lỗi đã sửa ở backend: ngưỡng AI bị mất sau khi kích hoạt model, nhiệm vụ hoàn thành sớm vì đếm lượt thay cho khối lượng, báo cáo tính nhầm ngày với hoạt động sáng sớm, admin tự khóa tài khoản đang dùng, mã quà sinh viên hủy bị ghi sai trạng thái, dữ liệu lon nhôm và giày dép sai nhóm, đổi tên avatar có sẵn bị từ chối.
+- Lỗi đã sửa ở mobile: nhận diện AI không gửi phiên đăng nhập, nút chụp ảnh không mở trên Android mới, phiên cũ còn lại khi đăng xuất lúc mạng chậm, bấm hai lần tạo hai yêu cầu.
+- Rà soát chéo toàn bộ thay đổi của đợt này: 13 vấn đề xác nhận, đã sửa 10. Ba vấn đề còn lại không gây hại nên giữ nguyên.
+- Full backend 275 pass trên PostgreSQL 17. Web 355 pass, 16 legacy skip, 42 suites, production build pass với `CI=true`. Mobile 440 pass, TypeScript pass, Android debug build pass và đã chạy trên máy ảo.
+- Database đang có cần chạy `backend/local_db/upgrade_transaction_integrity.py` để nhận cách tính nhiệm vụ mới, nhóm lon nhôm và gộp dòng cài đặt trùng. Nhiệm vụ đã hoàn thành sai trước đây được giữ nguyên.
+- Chưa kiểm tra: điện thoại thật, APK release mới, migration trên database sản xuất, email/push/cảm biến thật. Tên ứng dụng sau khi cài và logo màn hình khởi động native vẫn là bản cũ. Nhiệm vụ "hôm nay" và "trong tuần" chưa tự lặp lại.
