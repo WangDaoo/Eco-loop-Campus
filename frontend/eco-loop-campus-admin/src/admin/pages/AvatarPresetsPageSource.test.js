@@ -26,11 +26,11 @@ test('AvatarPresetsPage keeps avatar management to code, name, and image upload 
   expect(source).not.toMatch(/--avatar-bg|--avatar-tile|--avatar-accent|--avatar-face/);
 });
 
-test('AvatarPresetsPage lets admins replace an existing avatar image without restoring old fields', () => {
+test('AvatarPresetsPage lets admins rename an avatar or replace its image without restoring old fields', () => {
   expect(source).toMatch(/editingKey/);
   expect(source).toMatch(/openEditForm/);
-  expect(source).toMatch(/Sửa ảnh/);
-  expect(source).toMatch(/Chọn ảnh mới trước khi lưu/);
+  expect(source).toMatch(/Sửa avatar/);
+  expect(source).toMatch(/!selectedFile && !editingKey/);
   expect(source).toMatch(/disabled=\{Boolean\(editingKey\)/);
   expect(source).not.toMatch(/URL ảnh/);
   expect(source).not.toMatch(/Thứ tự/);

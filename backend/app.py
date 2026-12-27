@@ -2651,24 +2651,57 @@ def list_avatar_presets():
             return [to_avatar_preset(row) for row in cursor.fetchall()]
 
 
+def resolve_avatar_key(key, label):
+    # Seeded avatars have keys such as UTEHY_AVATAR_TECH; only a new avatar gets a slug.
+    sent_key = str(key or "").strip()
+    if sent_key:
+        with business_connection(require_database_url()) as connection:
+            with connection.cursor() as cursor:
+                cursor.execute("select key from avatar_presets where key = %s", (sent_key,))
+                if cursor.fetchone():
+                    return sent_key
+    return slugify(key or label, "avatar")
+
+
+def rename_avatar_preset(key, label):
+    with business_connection(require_database_url()) as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                update avatar_presets set label = %s, updated_at = now()
+                where key = %s
+                returning key, label, image_url, created_at, updated_at
+                """,
+                (label, key),
+            )
+            row = cursor.fetchone()
+        connection.commit()
+    if not row:
+        raise HTTPException(status_code=400, detail="Chọn ảnh cho avatar mới")
+    return to_avatar_preset(row)
+
+
 @backup_service.coordinate_uploads(get_database_url)
 def save_avatar_preset(key, label, file_name, content_type, content):
-    preset_key = slugify(key or label, "avatar")
     preset_label = str(label or "").strip()
-    if not preset_key or not preset_label:
+    if not preset_label:
         raise HTTPException(status_code=400, detail="Thiếu mã avatar hoặc tên avatar")
+    preset_key = resolve_avatar_key(key, preset_label)
+    if content is None:
+        return rename_avatar_preset(preset_key, preset_label)
     if not str(content_type or "").startswith("image/"):
         raise HTTPException(status_code=400, detail="File avatar phải là ảnh")
     if not content:
         raise HTTPException(status_code=400, detail="File avatar trống")
 
     AVATAR_UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
-    preset_dir = AVATAR_UPLOADS_DIR / preset_key
+    folder = slugify(preset_key, "avatar")
+    preset_dir = AVATAR_UPLOADS_DIR / folder
     preset_dir.mkdir(parents=True, exist_ok=True)
     storage_name = f"{int(time.time() * 1000)}-{safe_upload_file_name(file_name)}"
     storage_path = preset_dir / storage_name
     storage_path.write_bytes(content)
-    image_url = f"/uploads/avatars/{preset_key}/{storage_name}"
+    image_url = f"/uploads/avatars/{folder}/{storage_name}"
 
     database_url = require_database_url()
     with business_connection(database_url) as connection:
@@ -2744,10 +2777,12 @@ def avatar_presets_index(authorization: str | None = Header(default=None)):
 async def avatar_presets_create(
     key: str = Form(...),
     label: str = Form(...),
-    file: UploadFile = File(...),
+    file: UploadFile | None = File(default=None),
     authorization: str | None = Header(default=None),
 ):
     require_admin_user(authorization)
+    if file is None:
+        return save_avatar_preset(key, label, None, None, None)
     content = await read_limited_upload(file)
     return save_avatar_preset(key, label, file.filename, file.content_type, content)
 

@@ -58,15 +58,16 @@ export async function listAvatarPresets() {
 }
 
 export async function saveAvatarPreset({ key, label, file }) {
-  if (!key?.trim() || !label?.trim() || !file) {
-    return result(null, errorFromMessage("Thiếu mã avatar, tên avatar hoặc ảnh"));
+  if (!key?.trim() || !label?.trim()) {
+    return result(null, errorFromMessage("Thiếu mã avatar hoặc tên avatar"));
   }
 
   try {
     const formData = new FormData();
     formData.append("key", key.trim());
     formData.append("label", label.trim());
-    formData.append("file", file);
+    // Không gửi ảnh thì máy chủ giữ ảnh đang có và chỉ đổi tên.
+    if (file) formData.append("file", file);
 
     const response = await fetch(`${API_URL}/api/avatar-presets`, {
       method: "POST",

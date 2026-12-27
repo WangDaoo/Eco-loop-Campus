@@ -68,6 +68,20 @@ describe("backendAvatarStore", () => {
     expect(response.data.imageUrl).toBe("http://127.0.0.1:8000/uploads/avatars/mam-xanh/avatar.png");
   });
 
+  test("renames an existing preset without sending an image", async () => {
+    global.fetch.mockResolvedValue({
+      ok: true,
+      json: async () => ({ key: "mam-xanh", label: "Mầm non", imageUrl: "/uploads/avatars/mam-xanh/avatar.png" }),
+    });
+
+    const response = await saveAvatarPreset({ key: "mam-xanh", label: "Mầm non", file: null });
+
+    const formData = global.fetch.mock.calls[0][1].body;
+    expect(formData.get("label")).toBe("Mầm non");
+    expect(formData.has("file")).toBe(false);
+    expect(response.data.label).toBe("Mầm non");
+  });
+
   test("returns backend errors without Supabase wording", async () => {
     global.fetch.mockResolvedValue({
       ok: false,

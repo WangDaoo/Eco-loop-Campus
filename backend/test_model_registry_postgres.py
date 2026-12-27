@@ -262,3 +262,71 @@ def test_upgrade_folds_the_extra_settings_row_into_the_one_the_web_reads(db):
     assert upgrade(saved_later) == [("default", 0.55, "Model đang chạy")]
     assert upgrade([("main", 0.72, "Một dòng")]) == [("main", 0.72, "Một dòng")]
     assert upgrade([]) == []
+
+
+def test_admin_renames_an_avatar_without_uploading_the_image_again(
+    db, api_client, tmp_path, monkeypatch
+):
+    import app
+
+    monkeypatch.setattr(app, "AVATAR_UPLOADS_DIR", tmp_path)
+    admin = login(api_client)
+    created = api_client.post(
+        "/api/avatar-presets",
+        headers=admin,
+        data={"key": "la-moi", "label": "Lá mới"},
+        files={"file": ("la.png", b"png-bytes", "image/png")},
+    ).json()
+
+    renamed = api_client.post(
+        "/api/avatar-presets",
+        headers=admin,
+        data={"key": "la-moi", "label": "Lá xanh"},
+    )
+    assert renamed.status_code == 200
+    assert renamed.json()["label"] == "Lá xanh"
+    assert renamed.json()["imageUrl"] == created["imageUrl"]
+
+    missing = api_client.post(
+        "/api/avatar-presets",
+        headers=admin,
+        data={"key": "chua-co", "label": "Chưa có ảnh"},
+    )
+    assert missing.status_code == 400
+    assert missing.json()["detail"] == "Chọn ảnh cho avatar mới"
+
+
+def test_editing_an_avatar_whose_key_is_not_a_slug_changes_that_avatar(
+    db, api_client, tmp_path, monkeypatch
+):
+    import app
+
+    monkeypatch.setattr(app, "AVATAR_UPLOADS_DIR", tmp_path)
+    with psycopg.connect(db) as connection:
+        connection.execute("delete from avatar_presets")
+        connection.execute(
+            "insert into avatar_presets (key, label, image_url) "
+            "values ('UTEHY_AVATAR_TECH', 'Kỹ thuật trẻ', '/uploads/avatars/tech.svg')"
+        )
+    admin = login(api_client)
+
+    renamed = api_client.post(
+        "/api/avatar-presets",
+        headers=admin,
+        data={"key": "UTEHY_AVATAR_TECH", "label": "Kỹ sư trẻ"},
+    )
+    assert renamed.status_code == 200
+    assert renamed.json()["imageUrl"] == "/uploads/avatars/tech.svg"
+
+    replaced = api_client.post(
+        "/api/avatar-presets",
+        headers=admin,
+        data={"key": "UTEHY_AVATAR_TECH", "label": "Kỹ sư trẻ"},
+        files={"file": ("moi.png", b"png-bytes", "image/png")},
+    )
+    assert replaced.status_code == 200
+    assert replaced.json()["key"] == "UTEHY_AVATAR_TECH"
+    assert replaced.json()["imageUrl"].startswith("/uploads/avatars/utehy-avatar-tech/")
+    with psycopg.connect(db) as connection:
+        presets = connection.execute("select key, label from avatar_presets").fetchall()
+    assert presets == [("UTEHY_AVATAR_TECH", "Kỹ sư trẻ")]

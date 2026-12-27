@@ -107,8 +107,8 @@ export default function AvatarPresetsPage() {
       showToast("Nhập mã avatar trước khi lưu", "danger");
       return;
     }
-    if (!selectedFile) {
-      showToast(editingKey ? "Chọn ảnh mới trước khi lưu" : "Chọn ảnh trước khi lưu", "danger");
+    if (!selectedFile && !editingKey) {
+      showToast("Chọn ảnh trước khi lưu", "danger");
       return;
     }
     setSaving(true);
@@ -121,7 +121,7 @@ export default function AvatarPresetsPage() {
     setItems(current => [response.data, ...current.filter(item => item.key !== response.data.key)].sort((a, b) => a.label.localeCompare(b.label, "vi")));
     setModalOpen(false);
     resetForm();
-    showToast(editingKey ? "Đã cập nhật ảnh avatar" : "Đã lưu avatar");
+    showToast(editingKey ? "Đã cập nhật avatar" : "Đã lưu avatar");
   };
 
   const confirmAndDelete = row => {
@@ -196,9 +196,9 @@ export default function AvatarPresetsPage() {
                     type="button"
                     className="eg-small-btn"
                     onClick={() => openEditForm(row)}
-                    aria-label={`Sửa ảnh ${row.label}`}
+                    aria-label={`Sửa ${row.label}`}
                   >
-                    Sửa ảnh
+                    Sửa
                   </button>
                   <button
                     type="button"
@@ -219,7 +219,7 @@ export default function AvatarPresetsPage() {
       {/* Modal thêm / sửa avatar */}
       <Modal
         open={modalOpen}
-        title={editingKey ? "Sửa ảnh avatar" : "Thêm avatar"}
+        title={editingKey ? "Sửa avatar" : "Thêm avatar"}
         onClose={closeModal}
       >
         <form className="eg-form is-single" onSubmit={submitForm}>
@@ -246,7 +246,7 @@ export default function AvatarPresetsPage() {
             />
           </label>
           <label className="eg-dropzone">
-            <strong>{selectedFile ? selectedFile.name : editingKey ? "Chọn ảnh mới" : "Chọn ảnh"}</strong>
+            <strong>{selectedFile ? selectedFile.name : editingKey ? "Đổi ảnh (không bắt buộc)" : "Chọn ảnh"}</strong>
             <span>{selectedFile ? "Bấm để đổi ảnh khác" : "Bấm để chọn hoặc kéo ảnh vào đây"}</span>
             <input
               type="file"
@@ -261,7 +261,7 @@ export default function AvatarPresetsPage() {
               Hủy
             </button>
             <button type="submit" className="eg-primary-btn" disabled={saving}>
-              {saving ? "Đang lưu..." : editingKey ? "Cập nhật ảnh" : "Lưu avatar"}
+              {saving ? "Đang lưu..." : editingKey ? "Lưu thay đổi" : "Lưu avatar"}
             </button>
           </div>
         </form>
