@@ -293,6 +293,7 @@ def test_integrity_api_permissions_rates_and_audit_actor(db, api_client):
     audit = api_client.get("/api/admin/integrity/audit?resource=waste_types", headers=headers)
     assert audit.status_code == 200
     assert audit.json()["data"][0]["actorId"] == SEED_IDS["admin"]
+    assert audit.json()["data"][0]["actorName"] == "Test Admin"
     assert audit.json()["data"][0]["afterData"]["point_per_unit"] == 31
 
 

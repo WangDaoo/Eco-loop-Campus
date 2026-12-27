@@ -1720,11 +1720,14 @@ def admin_audit(resource: str = "", beforeId: int | None = None, authorization: 
     require_admin_user(authorization)
     with business_connection(require_database_url()) as connection:
         rows = connection.execute(
-            "select id, actor_id, action, resource, resource_id, reason, before_data, after_data, created_at "
-            "from audit_logs where (%s = '' or resource = %s) and (%s::bigint is null or id < %s) "
-            "order by id desc limit 100", (resource, resource, beforeId, beforeId),
+            "select a.id, a.actor_id, coalesce(u.name, p.name, '') as actor_name, a.action, a.resource, a.resource_id, "
+            "a.reason, a.before_data, a.after_data, a.created_at "
+            "from audit_logs a left join users u on u.id = a.actor_id "
+            "left join recycling_partners p on a.actor_id = 'partner:' || p.id "
+            "where (%s = '' or a.resource = %s) and (%s::bigint is null or a.id < %s) "
+            "order by a.id desc limit 100", (resource, resource, beforeId, beforeId),
         ).fetchall()
-    keys = ["id", "actorId", "action", "resource", "resourceId", "reason", "beforeData", "afterData", "createdAt"]
+    keys = ["id", "actorId", "actorName", "action", "resource", "resourceId", "reason", "beforeData", "afterData", "createdAt"]
     return {"data": [dict(zip(keys, [json_value(value) for value in row])) for row in rows],
             "nextBeforeId": rows[-1][0] if len(rows) == 100 else None}
 

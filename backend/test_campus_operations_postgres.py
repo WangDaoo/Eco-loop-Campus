@@ -403,6 +403,13 @@ def test_partner_receipt_requires_complete_items_and_difference_reason(db, api_c
     )
     assert audit[0][0].startswith("partner:")
     assert "partner_token_hash" not in audit[0][1]
+    listed = api_client.get("/api/admin/integrity/audit", headers=admin).json()["data"]
+    partner_name = sql(
+        db, "select name from recycling_partners where 'partner:' || id = %s", (audit[0][0],)
+    )[0][0]
+    assert {row["actorName"] for row in listed if row["actorId"] == audit[0][0]} == {
+        partner_name
+    }
 
 
 def test_expired_and_rotated_partner_tokens_are_rejected(db, api_client):
