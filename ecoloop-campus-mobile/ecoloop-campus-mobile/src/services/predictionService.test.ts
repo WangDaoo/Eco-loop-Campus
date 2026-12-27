@@ -24,6 +24,7 @@ test('prediction service submits image to FastAPI queue, polls result, and norma
   const service = createPredictionService({
     baseUrl: 'http://127.0.0.1:8000/',
     FormDataCtor: FakeFormData,
+    readToken: async () => '',
     fetcher: async (url, init) => {
       calls.push({ url, init: init as { method: string; body?: FakeFormData } });
       if (url.endsWith('/predict/jobs')) {
@@ -51,6 +52,7 @@ test('prediction service falls back to direct /predict when queue API is missing
   const service = createPredictionService({
     baseUrl: 'http://127.0.0.1:8000',
     FormDataCtor: FakeFormData,
+    readToken: async () => '',
     fetcher: async (url) => {
       calls.push(url);
       if (url.endsWith('/predict/jobs')) return { ok: false, status: 404, json: async () => ({ error: 'not found' }) };
@@ -68,6 +70,7 @@ test('prediction service reports a busy message when the AI queue is full', asyn
   const service = createPredictionService({
     baseUrl: 'http://127.0.0.1:8000',
     FormDataCtor: FakeFormData,
+    readToken: async () => '',
     fetcher: async () => ({ ok: false, status: 429, json: async () => ({ error: 'AI queue is full' }) })
   });
 
@@ -82,6 +85,7 @@ test('prediction service reports a natural timeout when queued AI takes too long
   const service = createPredictionService({
     baseUrl: 'http://127.0.0.1:8000',
     FormDataCtor: FakeFormData,
+    readToken: async () => '',
     queueTimeoutMs: 5,
     pollIntervalMs: 5,
     wait: async () => {
@@ -104,6 +108,7 @@ test('prediction service throws useful message when backend returns an error pay
   const service = createPredictionService({
     baseUrl: 'http://127.0.0.1:8000',
     FormDataCtor: FakeFormData,
+    readToken: async () => '',
     fetcher: async () => ({ ok: true, status: 200, json: async () => ({ error: 'Model not loaded' }) })
   });
 
@@ -119,6 +124,7 @@ test('prediction service defaults to Android Studio Emulator host URL', async ()
   const calls: string[] = [];
   const service = createPredictionService({
     FormDataCtor: FakeFormData,
+    readToken: async () => '',
     fetcher: async (url) => {
       calls.push(url);
       return { ok: true, status: 200, json: async () => ({ class: 'paper', confidence: 0.8 }) };
@@ -172,13 +178,15 @@ test('aiClassDisplayName presents model classes in Vietnamese for users', () => 
   assert.equal(aiClassDisplayName('plastic'), 'Nhựa');
   assert.equal(aiClassDisplayName('shoes'), 'Giày dép');
   assert.equal(aiClassDisplayName('trash'), 'Rác còn lại');
-  assert.equal(aiClassDisplayName('unknown-class'), 'unknown-class');
+  assert.equal(aiClassDisplayName('unknown-class'), 'Unknown-class');
+  assert.equal(aiClassDisplayName(' chai nhựa PET '), 'Chai nhựa PET');
 });
 
 test('prediction service can prefer on-device AI and avoid FastAPI when local engine is available', async () => {
   let remoteCalls = 0;
   const service = createPredictionService({
     aiMode: 'local-first',
+    readToken: async () => '',
     localEngine: {
       isAvailable: () => true,
       predictImage: async () => ({ className: 'glass', confidence: 0.81, confidencePercent: 81 })
@@ -200,6 +208,7 @@ test('prediction service can prefer on-device AI and avoid FastAPI when local en
 test('prediction service falls back to FastAPI when local-first has no native engine', async () => {
   const service = createPredictionService({
     aiMode: 'local-first',
+    readToken: async () => '',
     localEngine: {
       isAvailable: () => false,
       predictImage: async () => {
@@ -215,4 +224,40 @@ test('prediction service falls back to FastAPI when local-first has no native en
   assert.equal(result.className, 'plastic');
   assert.equal(result.runtime, 'remote');
   assert.match(result.fallbackReason ?? '', /On-device AI/);
+});
+
+test('prediction service signs every AI request with the session of the signed-in user', async () => {
+  const calls: { url: string; headers?: Record<string, string> }[] = [];
+  const service = createPredictionService({
+    baseUrl: 'http://127.0.0.1:8000',
+    FormDataCtor: FakeFormData,
+    readToken: async () => 'phien-dang-nhap',
+    fetcher: async (url, init) => {
+      calls.push({ url, headers: init.headers });
+      if (url.endsWith('/predict/jobs')) return { ok: true, status: 202, json: async () => ({ job_id: 'job-9', status: 'queued' }) };
+      return { ok: true, status: 200, json: async () => ({ status: 'done', class: 'paper', confidence: 0.8 }) };
+    }
+  });
+
+  await service.predictImage({ uri: 'file:///tmp/paper.jpg', name: 'paper.jpg', mimeType: 'image/jpeg' });
+
+  assert.equal(calls.length, 2);
+  calls.forEach(call => assert.equal(call.headers?.Authorization, 'Bearer phien-dang-nhap'));
+});
+
+test('prediction service asks the student to sign in again when the session is refused', async () => {
+  const service = createPredictionService({
+    baseUrl: 'http://127.0.0.1:8000',
+    FormDataCtor: FakeFormData,
+    readToken: async () => '',
+    fetcher: async (_url, init) => {
+      assert.equal(init.headers?.Authorization, undefined);
+      return { ok: false, status: 401, json: async () => ({}) };
+    }
+  });
+
+  await assert.rejects(
+    () => service.predictImage({ uri: 'file:///tmp/paper.jpg', name: 'paper.jpg', mimeType: 'image/jpeg' }),
+    /đăng nhập lại/
+  );
 });

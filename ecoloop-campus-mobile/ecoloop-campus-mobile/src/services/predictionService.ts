@@ -1,3 +1,4 @@
+import { readSessionToken } from './sessionToken';
 import { WasteType } from '../types';
 import { AiRuntimeMode, createAiRuntime, LocalAiEngine } from './aiRuntime';
 import { localAiService } from './localAiService';
@@ -29,11 +30,12 @@ type FetchResponseLike = {
   json(): Promise<Record<string, unknown>>;
 };
 
-type FetchLike = (url: string, init: { method: string; body?: FormDataLike; signal?: AbortSignal }) => Promise<FetchResponseLike>;
+type FetchLike = (url: string, init: { method: string; headers?: Record<string, string>; body?: FormDataLike; signal?: AbortSignal }) => Promise<FetchResponseLike>;
 
 type PredictionServiceOptions = {
   baseUrl?: string;
   fetcher?: FetchLike;
+  readToken?: () => Promise<string>;
   FormDataCtor?: FormDataConstructor;
   aiMode?: AiRuntimeMode;
   localEngine?: LocalAiEngine;
@@ -88,6 +90,7 @@ function isPredictionPayload(payload: Record<string, unknown>) {
 export function createPredictionService({
   baseUrl = process.env.EXPO_PUBLIC_API_URL ?? 'http://10.0.2.2:8000',
   fetcher = fetch as unknown as FetchLike,
+  readToken = readSessionToken,
   FormDataCtor = FormData as unknown as FormDataConstructor,
   aiMode = aiModeFromEnv(),
   localEngine,
@@ -108,15 +111,23 @@ export function createPredictionService({
       });
 
       const endpointBaseUrl = normalizedBaseUrl(baseUrl);
+      // Máy chủ chỉ nhận ảnh từ tài khoản đã đăng nhập và chỉ trả kết quả cho người gửi.
+      const token = await readToken();
+      const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
+      const unavailable = (status?: number) =>
+        status === 401
+          ? new Error('Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại để dùng gợi ý từ AI.')
+          : new Error(`Dịch vụ AI tạm thời chưa sẵn sàng${status ? ` (${status})` : ''}`);
 
       const postDirectPrediction = async () => {
         const response = await fetcher(`${endpointBaseUrl}/predict`, {
           method: 'POST',
+          headers,
           body: formData
         });
 
         if (!response.ok) {
-          throw new Error(`Dịch vụ AI tạm thời chưa sẵn sàng${response.status ? ` (${response.status})` : ''}`);
+          throw unavailable(response.status);
         }
 
         return normalizePredictionPayload(await response.json());
@@ -125,9 +136,9 @@ export function createPredictionService({
       const pollPredictionJob = async (jobId: string) => {
         const deadline = now() + queueTimeoutMs;
         while (now() <= deadline) {
-          const response = await fetcher(`${endpointBaseUrl}/predict/jobs/${jobId}`, { method: 'GET' });
+          const response = await fetcher(`${endpointBaseUrl}/predict/jobs/${jobId}`, { method: 'GET', headers });
           if (!response.ok) {
-            throw new Error(`Dịch vụ AI tạm thời chưa sẵn sàng${response.status ? ` (${response.status})` : ''}`);
+            throw unavailable(response.status);
           }
           const payload = await response.json();
           if (payload.status === 'done') return normalizePredictionPayload(payload);
@@ -140,13 +151,14 @@ export function createPredictionService({
       const submitQueuedPrediction = async () => {
         const response = await fetcher(`${endpointBaseUrl}/predict/jobs`, {
           method: 'POST',
+          headers,
           body: formData
         });
 
         if (!response.ok) {
           if (response.status === 429) throw new Error('Hệ thống AI đang bận, vui lòng thử lại sau.');
           if (response.status === 404 || response.status === 405) return postDirectPrediction();
-          throw new Error(`Dịch vụ AI tạm thời chưa sẵn sàng${response.status ? ` (${response.status})` : ''}`);
+          throw unavailable(response.status);
         }
 
         const payload = await response.json();
@@ -197,7 +209,8 @@ function searchable(value: string) {
 
 export function aiClassDisplayName(className: string) {
   const normalized = className.trim().toLowerCase();
-  return aiClassDisplayNames[normalized] ?? className;
+  const label = className.trim();
+  return aiClassDisplayNames[normalized] ?? label.charAt(0).toUpperCase() + label.slice(1);
 }
 
 export function binGroupForAiClass(className: string) {

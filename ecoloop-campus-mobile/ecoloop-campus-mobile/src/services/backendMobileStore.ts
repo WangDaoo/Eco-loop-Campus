@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { TOKEN_KEY } from './sessionToken';
 import {
   AvatarPreset,
   DutyShift,
@@ -122,7 +123,6 @@ export type BackendMobileStore = {
 };
 
 const DEFAULT_API_URL = 'http://10.0.2.2:8000';
-const TOKEN_KEY = 'ecoloop_backend_token';
 const LOGIN_FAILURE_MESSAGE = 'Sai tài khoản hoặc mật khẩu';
 const LAST_USER_KEY = 'ecoloop_last_verified_user';
 export function isTemporaryFailure(error: unknown) {
