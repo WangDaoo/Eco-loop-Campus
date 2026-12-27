@@ -17,3 +17,11 @@ test('VolunteerDutyScreen keeps Vietnamese UI text readable', () => {
   assert.match(source, /Hợp lệ/);
   assert.match(source, /Nghi gian lận/);
 });
+
+test('VolunteerDutyScreen uses assigned shifts, hides expired codes and explains what to do next', () => {
+  assert.match(source, /getPendingDutySubmissions\(\s*submissions,\s*dutyStationId,?\s*\)/);
+  assert.match(source, /transitionDutyShift\(shift\.id, "check-in"\)/);
+  assert.match(source, /isStationAcceptingWaste\(selectedStation\)/);
+  assert.match(source, /Check-in ca được phân công/);
+  assert.doesNotMatch(source, /setDutyStation\(station\.id\)/);
+});

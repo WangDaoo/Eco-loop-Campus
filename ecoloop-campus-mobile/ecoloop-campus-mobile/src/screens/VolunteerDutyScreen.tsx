@@ -10,7 +10,11 @@ import {
 import { Card } from "../components/Card";
 import { Screen } from "../components/Screen";
 import { useAppContext } from "../context/AppContext";
-import { getStationStatusLabel } from "../services/stationPresentation";
+import { getPendingDutySubmissions } from "../services/scannerFlow";
+import {
+  getStationStatusLabel,
+  isStationAcceptingWaste,
+} from "../services/stationPresentation";
 import { QRScanLog } from "../types";
 import { colors, radius } from "../theme/colors";
 
@@ -62,10 +66,9 @@ export default function VolunteerDutyScreen() {
       setBusy(false);
     }
   };
-  const activeSubmissions = submissions.filter(
-    (item) =>
-      item.binId === dutyStationId &&
-      (item.status === "CREATED" || item.status === "QR_SCANNED"),
+  const activeSubmissions = getPendingDutySubmissions(
+    submissions,
+    dutyStationId,
   );
   const selectedStation = stations.find((item) => item.id === dutyStationId);
   const recentQrScanLogs = qrScanLogs
@@ -77,13 +80,24 @@ export default function VolunteerDutyScreen() {
 
   return (
     <Screen scroll>
-      <Text style={styles.kicker}>{currentUser.group}</Text>
+      <Text style={styles.kicker}>{currentUser.group || 'Tình nguyện viên'}</Text>
       <Text style={styles.title}>Ca trực tình nguyện viên</Text>
       <Card style={styles.summary}>
         <Text style={styles.summaryLabel}>Trạm đang trực</Text>
         <Text style={styles.summaryStation}>
           {selectedStation?.name ?? "Chưa chọn trạm"}
         </Text>
+        {!selectedStation ? (
+          <Text style={styles.summaryHint}>
+            Check-in ca được phân công bên dưới để bắt đầu quét QR gửi rác.
+          </Text>
+        ) : !isStationAcceptingWaste(selectedStation) ? (
+          <Text style={styles.summaryHint}>
+            Trạm đang{" "}
+            {getStationStatusLabel(selectedStation.status).toLowerCase()}, sinh
+            viên tạm thời chưa tạo được mã QR mới tại đây.
+          </Text>
+        ) : null}
         <Text style={styles.summaryLabel}>Giao dịch đang chờ xử lý</Text>
         <Text style={styles.summaryValue}>{activeSubmissions.length}</Text>
       </Card>
@@ -298,6 +312,12 @@ const styles = StyleSheet.create({
     fontSize: 20,
     fontWeight: "900",
     marginTop: 4,
+    marginBottom: 12,
+  },
+  summaryHint: {
+    color: colors.white,
+    fontWeight: "700",
+    marginTop: -6,
     marginBottom: 12,
   },
   summaryValue: {

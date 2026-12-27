@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   AvatarPreset,
   DutyShift,
@@ -24,7 +25,7 @@ import {
   UserProfile,
   WasteType
 } from '../types';
-import { createBackendMobileStore } from '../services/backendMobileStore';
+import { createBackendMobileStore, isSessionExpiredError } from '../services/backendMobileStore';
 import { resolveWalletPoints } from '../services/walletPoints';
 import { resolveRemoteHydrationState } from './remoteHydration';
 import { deviceOutbox } from '../services/deviceOutbox';
@@ -74,6 +75,7 @@ type AppContextValue = {
   requestRewardBatch: (items: Array<{ rewardId: string; quantity: number }>) => Promise<boolean>;
   cancelRewardRedemption: (batchId: string) => Promise<boolean>;
   createSubmission: (input: CreateSubmissionInput) => Promise<RecyclingSubmission>;
+  uploadSubmissionPhoto: (input: { imageUri: string; imageName?: string; mimeType?: string }) => Promise<string>;
   saveAiPrediction: (input: SavePredictionInput) => Promise<PredictionRecord | undefined>;
   submitFeedback: (input: CreateFeedbackInput) => Promise<Feedback | undefined>;
   setDutyStation: (stationId: string) => void;
@@ -133,8 +135,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [dutyStationId, setDutyStationId] = useState('');
   const [dutyShifts, setDutyShifts] = useState<DutyShift[]>([]);
   const [collectionTasks, setCollectionTasks] = useState<CollectionTask[]>([]);
-  const expireSession = useCallback(() => {
+  // Mỗi lần hydrate có số thứ tự; dữ liệu trả về muộn (đã có lần tải mới hơn,
+  // vừa có thao tác ghi, hoặc đã đăng xuất) sẽ bị bỏ qua để không ghi đè state mới.
+  const hydrationSequenceRef = useRef(0);
+  const hydrationInFlightRef = useRef(0);
+  const mutationVersionRef = useRef(0);
+  const clearSessionState = useCallback((message = '') => {
     activeOwner.current = '';
+    hydrationSequenceRef.current += 1;
+    mutationVersionRef.current += 1;
     setOutbox([]);
     setDutyShifts([]);
     setCollectionTasks([]);
@@ -144,12 +153,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setAiPredictions([]);
     setSubmissions([]);
     setPointTransactions([]);
+    setRewards([]);
     setRewardRedemptions([]);
     setQrScanLogs([]);
+    setMissions([]);
     setFeedbacks([]);
+    setAvatarOptions([]);
+    setStations([]);
+    setWasteTypes([]);
     setDutyStationId('');
-    setSyncError('Hãy đăng nhập lại để tiếp tục.');
+    setSyncSource('backend');
+    setSyncError(message);
   }, []);
+  const expireSession = useCallback(() => clearSessionState('Hãy đăng nhập lại để tiếp tục.'), [clearSessionState]);
   const remoteStore = useMemo(() => createBackendMobileStore({ onSessionExpired: expireSession }), [expireSession]);
   const syncDrafts = useCallback(async () => {
     const owner = activeOwner.current;
@@ -186,17 +202,28 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     };
   }, [remoteStore]);
 
+  const markLocalMutation = () => {
+    mutationVersionRef.current += 1;
+  };
+
   const failRemoteMutation = (error: unknown): never => {
     const message = messageOf(error);
-    setSyncError(message);
+    if (isSessionExpiredError(error)) clearSessionState(message);
+    else setSyncError(message);
     throw error instanceof Error ? error : new Error(message);
   };
 
   const hydrateRemoteData = useCallback(
-    async (profile: UserProfile) => {
+    async (profile: UserProfile, options: { background?: boolean } = {}) => {
+      // Polling nền không chồng thêm request khi lần tải trước chưa xong (mạng chậm).
+      if (options.background && hydrationInFlightRef.current > 0) return;
+      const sequence = ++hydrationSequenceRef.current;
+      const mutationVersion = mutationVersionRef.current;
+      const isStale = () => sequence !== hydrationSequenceRef.current || mutationVersion !== mutationVersionRef.current;
+      hydrationInFlightRef.current += 1;
       try {
         const data = await remoteStore.loadInitialData(profile);
-        if (activeOwner.current !== profile.id) return;
+        if (activeOwner.current !== profile.id || isStale()) return;
         const state = resolveRemoteHydrationState(data, remoteStore.getOperatingReadiness(data));
         setUsers(state.users);
         const refreshedProfile = data.currentUser ?? state.users.find(item => item.id === profile.id);
@@ -219,10 +246,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setSyncError(data.offlineCached ? 'Đang xem dữ liệu đã lưu. Bản nháp sẽ được gửi khi kết nối trở lại.' : state.syncError);
         void syncDrafts().catch(error=>setSyncError(messageOf(error)));
       } catch (error) {
-        if (activeOwner.current === profile.id) setSyncError(messageOf(error));
+        if (activeOwner.current !== profile.id || isStale()) return;
+        if (isSessionExpiredError(error)) {
+          clearSessionState(messageOf(error));
+          return;
+        }
+        // Giữ nguyên dữ liệu đã tải gần nhất: mất mạng tạm thời không được làm trống ví điểm, QR đang chờ hay danh sách trạm.
+        setSyncSource('backend');
+        setSyncError(messageOf(error));
+      } finally {
+        hydrationInFlightRef.current = Math.max(0, hydrationInFlightRef.current - 1);
       }
     },
-    [remoteStore, syncDrafts]
+    [clearSessionState, remoteStore, syncDrafts]
   );
 
   useEffect(() => {
@@ -257,7 +293,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!isAuthenticated || !currentUser.id || currentUser.requiresProfileCompletion) return undefined;
     const timer = setInterval(() => {
-      void hydrateRemoteData(currentUser);
+      void hydrateRemoteData(currentUser, { background: true });
     }, POLL_INTERVAL_MS);
     return () => clearInterval(timer);
   }, [currentUser.id, currentUser.role, currentUser.requiresProfileCompletion, hydrateRemoteData, isAuthenticated]);
@@ -265,7 +301,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!isAuthenticated || !currentUser.id || currentUser.requiresProfileCompletion) return undefined;
     const subscription = AppState.addEventListener('change', nextState => {
-      if (nextState === 'active') void hydrateRemoteData(currentUser);
+      if (nextState === 'active') void hydrateRemoteData(currentUser, { background: true });
     });
     return () => {
       subscription.remove();
@@ -313,32 +349,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   };
 
   const signOut = async () => {
-    activeOwner.current='';
-    setOutbox([]);
+    activeOwner.current = '';
     setIsLoading(true);
     try {
       await remoteStore.signOut();
-      setIsAuthenticated(false);
-      setCurrentUser(EMPTY_USER);
-      setUsers([]);
-      setAiPredictions([]);
-      setSubmissions([]);
-      setPointTransactions([]);
-      setRewards([]);
-      setRewardRedemptions([]);
-      setQrScanLogs([]);
-      setMissions([]);
-      setFeedbacks([]);
-      setAvatarOptions([]);
-      setStations([]);
-      setWasteTypes([]);
-      setDutyStationId('');
-      setSyncSource('backend');
-      setSyncError('');
-    } catch (error) {
-      setSyncError(messageOf(error));
+    } catch {
+      // Token cục bộ đã được xóa trong store; lỗi mạng khi báo đăng xuất không được giữ người dùng ở lại phiên cũ.
     } finally {
-      expireSession();
+      clearSessionState('');
       setIsLoading(false);
     }
   };
@@ -347,6 +365,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     try {
       if (!isAuthenticated) throw new Error('Cần đăng nhập backend để đổi avatar.');
       const nextUser = await remoteStore.updateAvatar(currentUser.id, avatarKey);
+      markLocalMutation();
       setCurrentUser(nextUser);
       setUsers(items => items.map(item => (item.id === nextUser.id ? nextUser : item)));
     } catch (error) {
@@ -369,6 +388,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     try {
       if (!isAuthenticated) return false;
       const redemption = await remoteStore.requestReward(currentUser.id, reward);
+      markLocalMutation();
       setRewardRedemptions(items => [redemption, ...items.filter(item => item.id !== redemption.id)]);
       return true;
     } catch (error) {
@@ -380,6 +400,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     try {
       if (!isAuthenticated) return undefined;
       const prediction = await remoteStore.saveAiPrediction(currentUser.id, input);
+      markLocalMutation();
       setAiPredictions(items => [prediction, ...items.filter(item => item.id !== prediction.id)]);
       return prediction;
     } catch (error) {
@@ -391,8 +412,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     try {
       if (!isAuthenticated) throw new Error('Cần đăng nhập backend để tạo QR giao dịch.');
       const submission = await remoteStore.createSubmission(currentUser.id, input, wasteTypes);
+      markLocalMutation();
       setSubmissions(items => [submission, ...items.filter(item => item.id !== submission.id)]);
       return submission;
+    } catch (error) {
+      return failRemoteMutation(error);
+    }
+  };
+
+  const uploadSubmissionPhoto = async (input: { imageUri: string; imageName?: string; mimeType?: string }) => {
+    try {
+      if (!isAuthenticated) throw new Error('Cần đăng nhập backend để lưu ảnh rác.');
+      return await remoteStore.uploadSubmissionPhoto(input);
     } catch (error) {
       return failRemoteMutation(error);
     }
@@ -404,6 +435,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     try {
       if (!isAuthenticated) throw new Error('Cần đăng nhập backend để gửi phản hồi.');
       const feedback = await remoteStore.submitFeedback(currentUser, input);
+      markLocalMutation();
       setFeedbacks(items => [feedback, ...items.filter(item => item.id !== feedback.id)]);
       await hydrateRemoteData(currentUser);
       return feedback;
@@ -440,6 +472,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     try {
       if (!isAuthenticated) throw new Error('Cần đăng nhập backend để quét QR giao dịch.');
       const outcome = await remoteStore.markSubmissionScanned(qrToken, currentUser.id, dutyStationId);
+      markLocalMutation();
       if (outcome.submission) setSubmissions(items => [outcome.submission!, ...items.filter(item => item.id !== outcome.submission!.id)]);
       return outcome;
     } catch (error) {
@@ -449,12 +482,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const confirmSubmission = async (submissionId: string, actualQuantity: number, volunteerNote?: string) => {
     try {
-      const submission = submissions.find(item => item.id === submissionId);
-      const wasteType = wasteTypes.find(item => item.id === submission?.wasteTypeId);
-      if (!submission || !wasteType) return;
-
       if (!isAuthenticated) throw new Error('Cần đăng nhập backend để xác nhận QR.');
       const result = await remoteStore.confirmSubmission(submissionId, actualQuantity, currentUser.id, volunteerNote, wasteTypes);
+      markLocalMutation();
       setSubmissions(items => [result.submission, ...items.filter(item => item.id !== result.submission.id)]);
       setPointTransactions(items => [result.point, ...items.filter(item => item.id !== result.point.id)]);
     } catch (error) {
@@ -466,6 +496,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     try {
       if (!isAuthenticated) throw new Error('Cần đăng nhập backend để từ chối QR.');
       const submission = await remoteStore.rejectSubmission(submissionId, currentUser.id, volunteerNote);
+      markLocalMutation();
       setSubmissions(items => [submission, ...items.filter(item => item.id !== submission.id)]);
     } catch (error) {
       failRemoteMutation(error);
@@ -476,6 +507,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     try {
       if (!isAuthenticated) throw new Error('Cần đăng nhập backend để yêu cầu kiểm tra lại.');
       const submission = await remoteStore.requestReview(submissionId, currentUser.id, volunteerNote);
+      markLocalMutation();
       setSubmissions(items => [submission, ...items.filter(item => item.id !== submission.id)]);
     } catch (error) {
       failRemoteMutation(error);
@@ -486,13 +518,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     try {
       if (!isAuthenticated) throw new Error('Cần đăng nhập backend để lưu ảnh minh chứng.');
       const proofImage = await remoteStore.attachProofImage(submissionId, input);
-      let updatedSubmission: RecyclingSubmission | undefined;
-      setSubmissions(items => {
-        const next = applyProofImage(items, proofImage);
-        updatedSubmission = next.find(item => item.id === submissionId);
-        return next;
-      });
-      return updatedSubmission;
+      markLocalMutation();
+      setSubmissions(items => applyProofImage(items, proofImage));
+      // Tính trực tiếp từ dữ liệu hiện có: React có thể hoãn hàm cập nhật state nên không đọc kết quả từ bên trong nó.
+      return applyProofImage(submissions, proofImage).find(item => item.id === submissionId);
     } catch (error) {
       failRemoteMutation(error);
     }
@@ -514,6 +543,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     try {
       if (!isAuthenticated || !items.length) return false;
       const redemption = await remoteStore.requestRewardBatch(currentUser.id, items, rewards);
+      markLocalMutation();
       setRewardRedemptions(current => [redemption, ...current.filter(item => item.id !== redemption.id)]);
       return true;
     } catch (error) {
@@ -525,6 +555,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     try {
       if (!isAuthenticated) throw new Error('Cần đăng nhập backend để hủy mã đổi thưởng.');
       const redemption = await remoteStore.cancelRewardRedemption(batchId);
+      markLocalMutation();
       setRewardRedemptions(current => [redemption, ...current.filter(item => item.id !== redemption.id)]);
       await hydrateRemoteData(currentUser);
       return true;
@@ -537,6 +568,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     try {
       if (!isAuthenticated) throw new Error('Cần đăng nhập backend để quét mã đổi thưởng.');
       await remoteStore.scanRewardRedemption(qrToken);
+      markLocalMutation();
       await hydrateRemoteData(currentUser);
       return true;
     } catch (error) {
@@ -587,6 +619,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       requestRewardBatch,
       cancelRewardRedemption,
       createSubmission,
+      uploadSubmissionPhoto,
       saveAiPrediction,
       submitFeedback,
       setDutyStation,
@@ -595,8 +628,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       confirmSubmission,
       rejectSubmission,
       requestReview,
-       attachProofImage,
-       scanRewardRedemption
+      attachProofImage,
+      scanRewardRedemption
     }),
     [
       outbox,
