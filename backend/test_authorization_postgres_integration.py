@@ -154,6 +154,29 @@ def test_token_is_rejected_immediately_after_account_is_locked(
     assert "không hoạt động" in initial_data_response.json()["detail"].lower()
 
 
+def test_admin_cannot_lock_demote_or_delete_the_account_in_use(
+    postgres_test_url, seed_operating_catalog, api_client
+):
+    admin_id = SEED_IDS["admin"]
+    headers = token_headers(admin_id, "admin")
+
+    responses = [
+        api_client.patch(f"/api/users/{admin_id}/status", headers=headers, json={"status": "locked"}),
+        api_client.post("/api/admin/users", headers=headers, json={"id": admin_id, "role": "student"}),
+        api_client.delete(f"/api/admin/users/{admin_id}", headers=headers),
+    ]
+
+    assert [response.status_code for response in responses] == [409, 409, 409]
+    with psycopg.connect(postgres_test_url) as connection:
+        row = connection.execute("select role, status from users where id = %s", (admin_id,)).fetchone()
+    assert row == ("admin", "active")
+
+    other = api_client.patch(
+        f"/api/users/{SEED_IDS['student_a']}/status", headers=headers, json={"status": "locked"}
+    )
+    assert other.status_code == 200
+
+
 def test_student_initial_data_contains_only_owned_private_rows(
     postgres_test_url, seed_operating_catalog, api_client
 ):

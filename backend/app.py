@@ -841,6 +841,15 @@ def require_admin_user(authorization):
         raise HTTPException(status_code=403, detail="Chỉ admin được thực hiện thao tác này")
     return user
 
+def guard_own_admin_account(admin, target_id, *, status=None, role=None, deleting=False):
+    """Quản trị viên không thể tự khóa, tự hạ quyền hoặc tự xóa phiên đang dùng."""
+    if not target_id or str(target_id) != str(admin["id"]):
+        return
+    status = str(status or "active").strip().lower()
+    role = str(role or "admin").strip().lower()
+    if deleting or status != "active" or role != "admin":
+        raise HTTPException(409, "Bạn không thể tự khóa hoặc hạ quyền tài khoản đang đăng nhập")
+
 def require_role_user(authorization, allowed_roles):
     user = current_user_from_authorization(authorization)
     if user.get("role") not in allowed_roles:
@@ -942,7 +951,7 @@ def auth_reset_password(request: ResetPasswordRequest):
 
 @app.patch("/api/users/{user_id}/status")
 def users_update_status(user_id: str, request: UserStatusRequest, authorization: str | None = Header(default=None)):
-    require_admin_user(authorization)
+    guard_own_admin_account(require_admin_user(authorization), user_id, status=request.status)
     try:
         return {"user": update_user_account_status(user_id, request.status)}
     except AuthError as error:
@@ -1722,6 +1731,8 @@ def admin_adjust_points(payload: dict, authorization: str | None = Header(defaul
 def admin_save_resource(resource: str, payload: dict, authorization: str | None = Header(default=None)):
     user = require_admin_user(authorization)
     validate_admin_resource_write(resource, payload)
+    if resource == "users":
+        guard_own_admin_account(user, payload.get("id"), status=payload_value(payload, "status"), role=payload_value(payload, "role"))
     if resource == "reward-redemptions" and str(payload_value(payload, "status") or "").strip().lower() in {"rejected", "fulfilled", "expired", "cancelled"}:
         payload = {**payload, "reviewed_by": user["id"], "reviewed_at": payload_value(payload, "reviewed_at") or datetime.now(timezone.utc)}
     if resource == "predictions" and str(payload_value(payload, "status") or "").strip().lower() in {"approved", "rejected"}:
@@ -1735,7 +1746,9 @@ def admin_save_resource(resource: str, payload: dict, authorization: str | None 
 
 @app.delete("/api/admin/{resource}/{item_id}")
 def admin_delete_resource(resource: str, item_id: str, authorization: str | None = Header(default=None)):
-    require_admin_user(authorization)
+    user = require_admin_user(authorization)
+    if resource == "users":
+        guard_own_admin_account(user, item_id, deleting=True)
     try:
         return delete_admin_resource(resource, item_id)
     except psycopg.Error as error:
