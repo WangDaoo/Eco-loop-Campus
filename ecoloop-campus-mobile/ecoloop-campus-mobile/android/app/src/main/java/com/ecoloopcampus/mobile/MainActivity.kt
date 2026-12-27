@@ -1,5 +1,6 @@
 package com.ecoloopcampus.mobile
 
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 
@@ -7,6 +8,7 @@ import com.facebook.react.ReactActivity
 import com.facebook.react.ReactActivityDelegate
 import com.facebook.react.defaults.DefaultNewArchitectureEntryPoint.fabricEnabled
 import com.facebook.react.defaults.DefaultReactActivityDelegate
+import com.facebook.react.modules.core.PermissionListener
 
 import expo.modules.ReactActivityDelegateWrapper
 
@@ -38,6 +40,32 @@ class MainActivity : ReactActivity() {
               mainComponentName,
               fabricEnabled
           ){})
+  }
+
+  /**
+   * Answers at once when every permission is already granted.
+   *
+   * React Native delivers the answer in onResume, so it relies on Android pausing the activity
+   * to show the permission dialog. Recent Android versions skip that step for permissions that
+   * are already granted: the answer never arrives and the camera button stays dead, because
+   * expo-image-picker asks again every time it opens the camera.
+   */
+  override fun requestPermissions(
+      permissions: Array<String>,
+      requestCode: Int,
+      listener: PermissionListener?
+  ) {
+    val allGranted = permissions.isNotEmpty() &&
+        permissions.all { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
+    if (allGranted && listener != null) {
+      listener.onRequestPermissionsResult(
+          requestCode,
+          permissions,
+          IntArray(permissions.size) { PackageManager.PERMISSION_GRANTED }
+      )
+      return
+    }
+    super.requestPermissions(permissions, requestCode, listener)
   }
 
   /**
