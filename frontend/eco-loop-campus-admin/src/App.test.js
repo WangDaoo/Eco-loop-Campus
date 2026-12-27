@@ -1698,7 +1698,9 @@ test("dashboard shows today's priority work from real operations data", async ()
   expect(await screen.findByText(/1 phản hồi chưa xử lý/i)).toBeInTheDocument();
   expect(screen.getByText(/1 lượt quét độ tin cậy thấp/i)).toBeInTheDocument();
   expect(screen.getByText(/1 lượt quét chờ duyệt/i)).toBeInTheDocument();
-  expect(screen.getAllByText(/scan-low/i).length).toBeGreaterThan(0);
+  const lowConfidence = screen.getByRole("link", { name: /1 lượt quét độ tin cậy thấp/i });
+  expect(lowConfidence).toHaveTextContent(/\d+% · \d{2}:\d{2} \d{2}\/\d{2}/);
+  expect(lowConfidence).not.toHaveTextContent("scan-low");
 });
 
 test("dashboard uses model threshold settings for low-confidence priority work", async () => {
@@ -1735,7 +1737,7 @@ test("dashboard handles malformed confidence and timestamps safely", async () =>
   render(<App />);
 
   expect(await screen.findByRole("heading", { name: /tổng quan quản trị/i })).toBeInTheDocument();
-  expect(await screen.findByText("scan-bad-data")).toBeInTheDocument();
+  expect(await screen.findByRole("link", { name: /1 lượt quét chờ duyệt/i })).toHaveTextContent("Nhựa · Không rõ");
   expect(screen.getAllByText("0%").length).toBeGreaterThan(0);
   expect(screen.getAllByText("Không rõ").length).toBeGreaterThan(0);
   expect(screen.queryByText(/nan%/i)).not.toBeInTheDocument();

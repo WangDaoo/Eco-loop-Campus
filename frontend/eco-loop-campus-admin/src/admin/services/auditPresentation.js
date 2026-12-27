@@ -308,7 +308,8 @@ function isBlank(value) {
   return value === null || value === undefined || value === "" || (Array.isArray(value) && value.length === 0);
 }
 
-const UUID = /^([0-9a-f]{8})-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+// Mã lượt quét do máy chủ cấp có thêm tiền tố "pred-".
+const UUID = /^(?:pred-)?([0-9a-f]{8})-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function formatAuditValue(value, field = "") {
   if (isBlank(value)) return "—";

@@ -48,6 +48,7 @@ test("records without a name are described by data people recognise", () => {
 
 test("long ids are shortened, readable codes are kept", () => {
   expect(shortId("119d04c9-1338-41c6-850e-6081e4747927")).toBe("119d04c9");
+  expect(shortId("pred-c26b1f9a-3fec-48fa-9f52-1ebc169fb609")).toBe("c26b1f9a");
   expect(shortId("UTEHY_BIN_A1")).toBe("UTEHY_BIN_A1");
   expect(shortId(null)).toBe("");
 });

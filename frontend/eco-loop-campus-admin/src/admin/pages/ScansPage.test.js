@@ -43,7 +43,7 @@ test("ScansPage lets admins preview the scan image before approval", async () =>
 
   fireEvent.click(screen.getByRole("button", { name: "Xem ảnh scan-img" }));
 
-  expect(screen.getByRole("dialog", { name: "Xem ảnh lượt quét scan-img" })).toBeInTheDocument();
+  expect(screen.getByRole("dialog", { name: "Ảnh lượt quét scan-img" })).toBeInTheDocument();
   expect(screen.getByRole("img", { name: "Ảnh đầy đủ scan-img" })).toHaveAttribute("src", scanWithImage.imageUrl);
   expect(screen.getByRole("button", { name: "Duyệt scan-img từ ảnh xem trước" })).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Từ chối scan-img từ ảnh xem trước" })).toBeInTheDocument();

@@ -6,6 +6,7 @@ import StatusBadge from "../components/StatusBadge";
 import Toast from "../components/Toast";
 import { getPredictionGroup, getWasteLabel } from "../data/wasteConfig";
 import useQueryText from "../hooks/useQueryText";
+import { shortId } from "../services/auditPresentation";
 import { correctPrediction, getModelSettings, listPredictions, setPredictionStatus } from "../services/supabaseStore";
 import "../styles/scans.css";
 import { matchesQuery } from "../utils/text";
@@ -117,7 +118,7 @@ export default function ScansPage() {
         );
       },
     },
-    { key: "id", label: "Mã", render: row => <strong>{row.id}</strong> },
+    { key: "id", label: "Mã", render: row => <span className="eg-code" title={row.id}>{shortId(row.id)}</span> },
     { key: "class", label: "Loại AI", render: row => getWasteLabel(row.class) },
     { key: "binGroup", label: "Nhóm thùng", render: row => <StatusBadge group={getPredictionGroup(row)}>{getPredictionGroup(row)}</StatusBadge> },
     {
@@ -193,7 +194,7 @@ export default function ScansPage() {
         <DataTable columns={columns} rows={visibleRows} emptyText="Chưa có lượt quét phù hợp bộ lọc." />
       </section>
 
-      <Modal open={Boolean(previewRecord)} title={previewRecord ? `Xem ảnh lượt quét ${previewRecord.id}` : "Xem ảnh lượt quét"} onClose={() => setPreviewRecord(null)}>
+      <Modal open={Boolean(previewRecord)} title={previewRecord ? `Ảnh lượt quét ${shortId(previewRecord.id)}` : "Ảnh lượt quét"} onClose={() => setPreviewRecord(null)}>
         {previewRecord && (
           <div className="eg-scan-preview-modal">
             {fullImageSourceFor(previewRecord) ? (

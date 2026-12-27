@@ -1,5 +1,6 @@
 import { STATUS_LABELS, getWasteLabel } from "../data/wasteConfig";
 import { matchesQuery } from "../utils/text";
+import { shortId } from "./auditPresentation";
 import { loadDashboardData } from "./supabaseStore";
 
 const RESULTS_PER_GROUP = 4;
@@ -59,7 +60,7 @@ export function buildSearchGroups(query, pages, data) {
       options: firstMatches(data?.predictions, query, scan => [scan.id, getWasteLabel(scan.class), scan.binGroup, STATUS_LABELS[scan.status]])
         .map(scan => ({
           id: `scan-${scan.id}`,
-          title: `${getWasteLabel(scan.class)} · ${scan.id}`,
+          title: `${getWasteLabel(scan.class)} · ${shortId(scan.id)}`,
           detail: STATUS_LABELS[scan.status] || scan.status,
           href: `/scans?q=${encodeURIComponent(scan.id)}`,
         })),

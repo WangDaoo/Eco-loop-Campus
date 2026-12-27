@@ -32,7 +32,8 @@ const safePercent = value => Math.min(100, Math.max(0, safeNumber(value)));
 
 const formatDate = value => {
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? "Không rõ" : dateFormatter.format(date);
+  // Không có năm thì vi-VN viết "27-12"; các trang khác đều viết "27/12".
+  return Number.isNaN(date.getTime()) ? "Không rõ" : dateFormatter.format(date).replace("-", "/");
 };
 const formatPercent = value => `${Math.round(safeNumber(value) * 100)}%`;
 const statusCode = value => String(value || "").trim().toLowerCase();
@@ -85,18 +86,19 @@ function makePriorityItems(predictions, bins, feedback, confidenceThreshold = LO
       tone: "orange",
       title: `${lowConfidenceScans.length} lượt quét độ tin cậy thấp`,
       detail: "Cần admin kiểm tra trước khi cộng điểm",
-      meta: `${first.id} · ${getWasteLabel(first.class)} · ${formatPercent(first.confidence)}`,
+      meta: `${getWasteLabel(first.class)} · ${formatPercent(first.confidence)} · ${formatDate(first.timestamp)}`,
     });
   }
 
   if (pendingScans.length) {
+    const first = pendingScans[0];
     items.push({
       id: "pending-scans",
       href: "/scans?status=pending",
       tone: "blue",
       title: `${pendingScans.length} lượt quét chờ duyệt`,
       detail: "Đi tới Lượt quét để duyệt hoặc từ chối",
-      meta: pendingScans[0].id,
+      meta: `${getWasteLabel(first.class)} · ${formatDate(first.timestamp)}`,
     });
   }
 
