@@ -330,3 +330,23 @@ def test_api_recovery_and_risk_settings(db, api_client, mail):
     assert api_client.post("/api/auth/forgot-password", json={"email": email}).status_code == 202
     assert api_client.post("/api/auth/reset-password", json={"email": email, "code": mail[0][1], "newPassword": "NewPass-2026!"}).status_code == 200
     assert api_client.post("/api/auth/reset-password", json={"email": email, "code": mail[0][1], "newPassword": "OtherPass"}).status_code == 400
+
+
+def test_reports_count_days_on_the_campus_calendar(db, api_client, monkeypatch):
+    # 03:50 ngày 27/12 ở Việt Nam vẫn là 20:50 ngày 26/12 theo giờ UTC của máy chủ.
+    monkeypatch.setenv("PGTZ", "UTC")
+    execute(
+        db,
+        "insert into point_history(user_id, class, bin_group, action, points, timestamp) "
+        "values (%s, 'plastic', 'Tái chế', 'Quét rác', 12, '2026-12-27T03:50:00+07:00')",
+        (SEED_IDS["student_a"],),
+    )
+    headers = api_login(api_client)
+
+    def daily(query):
+        response = api_client.get(f"/api/admin/reports/student-contributions?{query}", headers=headers)
+        assert response.status_code == 200
+        return [(row["date"], row["points"]) for row in response.json()["data"]["dailyRows"]]
+
+    assert daily("dateFrom=2026-12-27&dateTo=2026-12-27") == [("2026-12-27", 12)]
+    assert daily("dateFrom=2026-12-26&dateTo=2026-12-26") == []

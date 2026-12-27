@@ -1412,6 +1412,8 @@ def finalize_daily_rows(day_map):
         })
     return rows
 
+CAMPUS_TIME_ZONE = "Asia/Ho_Chi_Minh"
+
 def build_student_contribution_report(date_from=None, date_to=None):
     start = parse_report_date(date_from)
     end = parse_report_date(date_to)
@@ -1421,6 +1423,10 @@ def build_student_contribution_report(date_from=None, date_to=None):
         and (%s::date is null or {field} < (%s::date + interval '1 day'))
     """
     with business_connection(database_url) as connection:
+        # ``::date`` follows the session time zone, which is UTC in the Docker image.
+        # Reports count days on the campus calendar instead.
+        with connection.cursor() as cursor:
+            cursor.execute("select set_config('TimeZone', %s, true)", (CAMPUS_TIME_ZONE,))
         with connection.cursor() as cursor:
             cursor.execute(
                 """
@@ -1527,12 +1533,18 @@ def build_student_contribution_report(date_from=None, date_to=None):
         "studentRows": student_rows,
     }
 
+def csv_safe_cell(value):
+    """Chặn ô bắt đầu bằng ký tự công thức để bảng tính không tự chạy nội dung người dùng nhập."""
+    if isinstance(value, str) and value.lstrip().startswith(("=", "+", "-", "@")):
+        return "'" + value
+    return value
+
 def csv_bytes_from_rows(headers, rows):
     stream = io.StringIO()
     writer = csv.writer(stream)
     writer.writerow([label for _key, label in headers])
     for row in rows:
-        writer.writerow([row.get(key, "") for key, _label in headers])
+        writer.writerow([csv_safe_cell(row.get(key, "")) for key, _label in headers])
     return ("\ufeff" + stream.getvalue()).encode("utf-8")
 
 def xlsx_bytes_from_rows(headers, rows):
