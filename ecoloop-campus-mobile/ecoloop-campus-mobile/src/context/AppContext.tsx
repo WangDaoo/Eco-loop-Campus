@@ -349,15 +349,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   };
 
   const signOut = async () => {
-    activeOwner.current = '';
-    setIsLoading(true);
+    // Store xóa token trên máy trước rồi mới báo máy chủ, nên màn hình về Đăng nhập ngay cả khi mạng chậm.
+    const serverNotified = remoteStore.signOut();
+    clearSessionState('');
     try {
-      await remoteStore.signOut();
+      await serverNotified;
     } catch {
       // Token cục bộ đã được xóa trong store; lỗi mạng khi báo đăng xuất không được giữ người dùng ở lại phiên cũ.
-    } finally {
-      clearSessionState('');
-      setIsLoading(false);
     }
   };
 

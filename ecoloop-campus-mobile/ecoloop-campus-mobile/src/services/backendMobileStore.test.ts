@@ -82,6 +82,57 @@ test('expired backend session clears storage and notifies the app', async () => 
   assert.equal(await storage.getItem('ecoloop_backend_token'), null);
 });
 
+test('signing out forgets the session on the phone before the server answers', async () => {
+  const storage = memoryStorage();
+  await storage.setItem('ecoloop_backend_token', 'old-session');
+  let answer: () => void = () => undefined;
+  let expired = 0;
+  const calls: Array<{ url: string; authorization?: string; storedToken: string | null }> = [];
+  const store = createBackendMobileStore({
+    storage,
+    onSessionExpired: () => { expired += 1; },
+    fetcher: async (url, init: any) => {
+      calls.push({ url, authorization: init.headers.Authorization, storedToken: await storage.getItem('ecoloop_backend_token') });
+      await new Promise<void>((resolve) => { answer = resolve; });
+      return response({ detail: 'SESSION_EXPIRED' }, false, 401);
+    },
+  });
+  const signingOut = store.signOut();
+  while (calls.length === 0) await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.ok(calls[0].url.endsWith('/api/auth/logout'));
+  assert.equal(calls[0].authorization, 'Bearer old-session');
+  assert.equal(calls[0].storedToken, null);
+  assert.equal(await store.loadSessionProfile(), undefined);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  answer();
+  await signingOut;
+  assert.equal(expired, 0);
+});
+
+test('a late 401 for the previous session does not end the new one', async () => {
+  const storage = memoryStorage();
+  let answerOld: () => void = () => undefined;
+  let expired = 0;
+  const store = createBackendMobileStore({
+    storage, initialToken: 'old-session',
+    onSessionExpired: () => { expired += 1; },
+    fetcher: async (url) => {
+      if (url.endsWith('/api/auth/login')) return response({ token: 'new-session', user: { id: 'b', role: 'student', status: 'active' } });
+      if (url.endsWith('/api/auth/logout')) return response({ ok: true });
+      await new Promise<void>((resolve) => { answerOld = resolve; });
+      return response({ detail: 'SESSION_EXPIRED' }, false, 401);
+    },
+  });
+  const late = assert.rejects(() => store.loadSessionProfile(), /đăng nhập lại/);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  await store.signOut();
+  await store.signIn('student', 'b@utehy.edu.vn', 'password');
+  answerOld();
+  await late;
+  assert.equal(expired, 0);
+  assert.equal(await storage.getItem('ecoloop_backend_token'), 'new-session');
+});
+
 test('changing password clears the current session after server revocation', async () => {
   let expired = false;
   const store = createBackendMobileStore({

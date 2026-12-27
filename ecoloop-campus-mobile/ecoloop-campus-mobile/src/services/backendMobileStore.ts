@@ -134,10 +134,6 @@ function normalizedBaseUrl(baseUrl: string) {
   return baseUrl.replace(/\/+$/, '');
 }
 
-function messageOf(error: unknown) {
-  return error instanceof Error ? error.message : String(error);
-}
-
 function normalizeAvatar(row: Row, baseUrl: string) {
   const mapped = mapAvatarPresetRow(row);
   return { ...mapped, imageUrl: buildBackendAssetUrl(mapped.imageUrl, baseUrl) };
@@ -321,15 +317,22 @@ export function createBackendMobileStore({
 } = {}): BackendMobileStore {
   const endpointBaseUrl = normalizedBaseUrl(baseUrl);
   let token = initialToken;
+  // Storage is read once: while a sign-out is still being written, it would hand back the old session.
+  let tokenLoaded = Boolean(initialToken);
 
   async function getToken() {
-    if (token) return token;
-    token = (await storage.getItem(TOKEN_KEY)) ?? '';
+    if (tokenLoaded) return token;
+    const stored = (await storage.getItem(TOKEN_KEY)) ?? '';
+    if (!tokenLoaded) {
+      token = stored;
+      tokenLoaded = true;
+    }
     return token;
   }
 
   async function setToken(nextToken: string) {
     token = nextToken;
+    tokenLoaded = true;
     if (nextToken) await storage.setItem(TOKEN_KEY, nextToken);
     else { await storage.removeItem(TOKEN_KEY); await storage.removeItem(LAST_USER_KEY); }
   }
@@ -372,8 +375,11 @@ export function createBackendMobileStore({
 
     if (!response.ok) {
       if (response.status === 401 && currentToken && !AUTH_ENTRY_PATHS.includes(path)) {
-        await setToken('');
-        onSessionExpired?.();
+        // A late answer for a session that has already been replaced must not end the new one.
+        if (currentToken === token) {
+          await setToken('');
+          onSessionExpired?.();
+        }
         throw new SessionExpiredError();
       }
       throw await readError(response);
@@ -489,12 +495,14 @@ export function createBackendMobileStore({
     },
 
     async signOut() {
+      const endedToken = await getToken();
+      // Forget the session on the phone first, so a slow network or a closed app cannot bring it back.
+      await setToken('');
+      if (!endedToken) return;
       try {
-        await request('/api/auth/logout', { method: 'POST' });
+        await request('/api/auth/logout', { method: 'POST', headers: { Authorization: `Bearer ${endedToken}` } });
       } catch (error) {
-        if (!isSessionExpiredError(error) && !messageOf(error).includes('401')) throw error;
-      } finally {
-        await setToken('');
+        if ((error as { status?: number }).status !== 401) throw error;
       }
     },
 
