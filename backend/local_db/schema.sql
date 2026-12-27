@@ -104,6 +104,25 @@ create table if not exists settings (
   updated_at timestamptz not null default now()
 );
 
+-- Activating a model used to add a second row that hid the threshold the admin had saved.
+-- The admin site reads the first row by id, so keep that one and recover a saved threshold from the others.
+do $$
+declare
+  v_keep text;
+  v_threshold double precision;
+begin
+  if (select count(*) from settings) > 1 then
+    select id into v_keep from settings order by id limit 1;
+    select threshold into v_threshold from settings
+    where threshold <> 0.65
+    order by (id = v_keep) desc, updated_at desc
+    limit 1;
+    update settings set threshold = coalesce(v_threshold, threshold) where id = v_keep;
+    delete from settings where id <> v_keep;
+  end if;
+end;
+$$;
+
 create table if not exists reward_categories (
   id text primary key,
   name text not null,
@@ -240,7 +259,7 @@ create table if not exists mission_events (
   mission_id text not null references missions(id) on delete cascade,
   event_type text not null,
   event_id text not null,
-  increment integer not null default 1 check (increment > 0),
+  increment integer not null default 1 check (increment >= 0),
   created_at timestamptz not null default now(),
   unique (user_id, mission_id, event_type, event_id)
 );

@@ -234,3 +234,31 @@ def test_activation_keeps_the_threshold_the_admin_saved(
     assert [
         (r["id"], r["threshold"], r["modelName"], r["classCount"]) for r in rows
     ] == [("main", 0.72, "Bản mới", len(app.classes))]
+
+
+def test_upgrade_folds_the_extra_settings_row_into_the_one_the_web_reads(db):
+    """Bản cũ thêm dòng 'default' khi kích hoạt model; nâng cấp phải giữ ngưỡng admin đã lưu."""
+    from pathlib import Path
+
+    schema = (Path(__file__).parent / "local_db" / "schema.sql").read_text(
+        encoding="utf-8"
+    )
+
+    def upgrade(rows):
+        sql(db, "delete from settings")
+        for row in rows:
+            sql(
+                db,
+                "insert into settings(id,threshold,model_name,class_count) values(%s,%s,%s,10)",
+                row,
+            )
+        with psycopg.connect(db) as connection:
+            connection.execute(schema, prepare=False)
+        return sql(db, "select id,threshold,model_name from settings order by id")
+
+    hidden = [("default", 0.65, "Model đang chạy"), ("main", 0.8, "Tên cũ")]
+    assert upgrade(hidden) == [("default", 0.8, "Model đang chạy")]
+    saved_later = [("default", 0.55, "Model đang chạy"), ("main", 0.8, "Tên cũ")]
+    assert upgrade(saved_later) == [("default", 0.55, "Model đang chạy")]
+    assert upgrade([("main", 0.72, "Một dòng")]) == [("main", 0.72, "Một dòng")]
+    assert upgrade([]) == []

@@ -617,7 +617,8 @@ def seed_database(database_url=None, dry_run=False):
             """, dataset["user_missions"])
             cursor.execute("""
                 insert into settings (id, threshold, model_name, class_count, updated_at)
-                values (%(id)s, %(threshold)s, %(model_name)s, %(class_count)s, now())
+                select %(id)s, %(threshold)s, %(model_name)s, %(class_count)s, now()
+                where not exists (select 1 from settings where id <> %(id)s)
                 on conflict (id) do update set threshold = excluded.threshold, model_name = excluded.model_name, class_count = excluded.class_count, updated_at = now()
             """, dataset["settings"])
         connection.commit()
