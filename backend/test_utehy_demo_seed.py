@@ -1,3 +1,6 @@
+import psycopg
+import pytest
+
 import app
 
 
@@ -125,3 +128,32 @@ def test_utehy_demo_seed_upserts_instead_of_creating_duplicates():
     for table in ["users", "bins", "waste_types", "avatar_presets", "reward_categories", "rewards", "missions", "settings"]:
         assert table in UPSERT_SQL
     assert UPSERT_SQL.count("on conflict") >= 7
+
+
+@pytest.mark.postgres
+def test_utehy_demo_seed_loads_into_the_current_schema_twice(
+    postgres_test_url, reset_test_database, tmp_path, monkeypatch
+):
+    from local_db import seed_utehy_demo_data
+    from test_support.postgres import apply_schema
+
+    # The reset empties faculties; the schema puts them back, as on a fresh install.
+    apply_schema(postgres_test_url)
+    monkeypatch.setattr(seed_utehy_demo_data, "UPLOADS_DIR", tmp_path)
+
+    first = seed_utehy_demo_data.seed_database(database_url=postgres_test_url)
+    second = seed_utehy_demo_data.seed_database(database_url=postgres_test_url)
+
+    assert first == second
+    with psycopg.connect(postgres_test_url) as connection:
+        statuses = connection.execute(
+            "select id, status from reward_redemptions where id like 'UTEHY%%' order by id"
+        ).fetchall()
+        users = connection.execute("select count(*) from users where id like 'UTEHY%%'").fetchone()[0]
+    assert statuses == [
+        ("UTEHY_REDEEM_001", "fulfilled"),
+        ("UTEHY_REDEEM_002", "pending"),
+        ("UTEHY_REDEEM_003", "rejected"),
+        ("UTEHY_REDEEM_004", "fulfilled"),
+    ]
+    assert users == first["users"]

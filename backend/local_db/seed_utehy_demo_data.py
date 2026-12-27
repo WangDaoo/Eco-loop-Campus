@@ -385,10 +385,10 @@ def build_demo_dataset():
     ]
 
     reward_redemptions = [
-        {"id": "UTEHY_REDEEM_001", "user_id": "UTEHY_STU_10123001", "reward_id": "UTEHY_REWARD_NOTEBOOK", "reward_label": "Sổ tay Eco-loop", "cost_points": 90, "status": "approved", "requested_at": _ts(hours_ago=32), "reviewed_at": _ts(hours_ago=31), "admin_note": "Đã phát tại văn phòng Đoàn."},
+        {"id": "UTEHY_REDEEM_001", "user_id": "UTEHY_STU_10123001", "reward_id": "UTEHY_REWARD_NOTEBOOK", "reward_label": "Sổ tay Eco-loop", "cost_points": 90, "status": "fulfilled", "requested_at": _ts(hours_ago=32), "reviewed_at": _ts(hours_ago=31), "admin_note": "Đã phát tại văn phòng Đoàn."},
         {"id": "UTEHY_REDEEM_002", "user_id": "UTEHY_STU_10123024", "reward_id": "UTEHY_REWARD_CANTEEN_20K", "reward_label": "Voucher căng tin 20.000đ", "cost_points": 160, "status": "pending", "requested_at": _ts(hours_ago=9), "reviewed_at": None, "admin_note": ""},
         {"id": "UTEHY_REDEEM_003", "user_id": "UTEHY_STU_12523003", "reward_id": "UTEHY_REWARD_BADGE", "reward_label": "Huy hiệu Sinh viên xanh", "cost_points": 60, "status": "rejected", "requested_at": _ts(hours_ago=15), "reviewed_at": _ts(hours_ago=14), "admin_note": "Tài khoản đang chờ đối soát lượt quét."},
-        {"id": "UTEHY_REDEEM_004", "user_id": "UTEHY_STU_10122509", "reward_id": "UTEHY_REWARD_PARKING", "reward_label": "Vé gửi xe 1 tuần", "cost_points": 220, "status": "approved", "requested_at": _ts(hours_ago=50), "reviewed_at": _ts(hours_ago=48), "admin_note": "Đã gửi mã đổi thưởng."},
+        {"id": "UTEHY_REDEEM_004", "user_id": "UTEHY_STU_10122509", "reward_id": "UTEHY_REWARD_PARKING", "reward_label": "Vé gửi xe 1 tuần", "cost_points": 220, "status": "fulfilled", "requested_at": _ts(hours_ago=50), "reviewed_at": _ts(hours_ago=48), "admin_note": "Đã gửi mã đổi thưởng."},
     ]
 
     feedback = [
