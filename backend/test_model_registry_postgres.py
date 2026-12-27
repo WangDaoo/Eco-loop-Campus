@@ -192,3 +192,45 @@ def test_wrong_shapes_and_invalid_metrics_never_register(
         == 400
     )
     assert sql(db, "select count(*) from model_versions")[0][0] == 0
+
+
+def test_activation_keeps_the_threshold_the_admin_saved(
+    db, api_client, tmp_path, monkeypatch
+):
+    """Web đọc một dòng settings duy nhất; kích hoạt model không được tạo thêm dòng che mất nó."""
+    import app
+
+    registry = app.registered_models
+    monkeypatch.setattr(registry, "directory", tmp_path)
+    monkeypatch.setattr(registry, "loader", lambda _: Candidate())
+    (tmp_path / "a.h5").write_bytes(b"artifact-a")
+    admin = login(api_client)
+    sql(db, "delete from settings")
+    sql(
+        db,
+        "insert into settings(id,threshold,model_name,class_count) values('main',0.72,'Bản cũ',7)",
+    )
+    version = api_client.post(
+        "/api/admin/models/register",
+        headers=admin,
+        json={
+            "name": "Bản mới",
+            "classKeys": app.classes,
+            "artifactName": "a.h5",
+            "evaluationNote": "Đánh giá test có kiểm soát",
+        },
+    ).json()["data"]["id"]
+
+    assert (
+        api_client.post(
+            f"/api/admin/models/{version}/activate",
+            headers=admin,
+            json={"note": "Thử phiên bản"},
+        ).status_code
+        == 200
+    )
+
+    rows = api_client.get("/api/admin/settings", headers=admin).json()["data"]
+    assert [
+        (r["id"], r["threshold"], r["modelName"], r["classCount"]) for r in rows
+    ] == [("main", 0.72, "Bản mới", len(app.classes))]

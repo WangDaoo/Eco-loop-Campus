@@ -239,10 +239,18 @@ class Registry:
                     "insert into model_runtime_state(id,deployment_id) values('default',%s) on conflict(id) do update set deployment_id=excluded.deployment_id",
                     (deployment["id"],),
                 )
+                # The admin site reads a single settings row (the first by id), so update that
+                # one: adding another would hide the confidence threshold the admin saved.
+                described = (version["name"], len(self.class_keys))
                 query(
                     connection,
-                    "insert into settings(id,model_name,class_count) values('default',%s,%s) on conflict(id) do update set model_name=excluded.model_name,class_count=excluded.class_count,updated_at=now()",
-                    (version["name"], len(self.class_keys)),
+                    "update settings set model_name=%s,class_count=%s,updated_at=now() where id=(select id from settings order by id limit 1)",
+                    described,
+                )
+                query(
+                    connection,
+                    "insert into settings(id,model_name,class_count) select 'default',%s,%s where not exists (select 1 from settings)",
+                    described,
                 )
             return {"data": camelize(deployment)}
 
