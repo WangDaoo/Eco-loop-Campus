@@ -37,10 +37,24 @@ test('tapping a waiting submission on the duty screen opens that submission, not
   const scanner = readFileSync(join(__dirname, 'ScannerScreen.tsx'), 'utf8');
   assert.match(scanner, /item\.id === requestedSubmissionId/);
   assert.match(scanner, /setParams\(\{ submissionId: undefined \}/);
+  // Chỉ bỏ yêu cầu khi đã tìm thấy phiếu hoặc dữ liệu đã tải xong mà không có.
+  assert.match(scanner, /if \(!requested && !hasLoadedData\) return;\s*navigation\.setParams/);
+  assert.match(scanner, /\[isFocused, requestedSubmissionId, submissions, hasLoadedData\]/);
 });
 
 test('the duty screen and the scanner do not claim there is no shift while data is still loading', () => {
   assert.match(source, /hasLoadedData \? 'Chưa được phân công ca trực\.'/);
   const scanner = readFileSync(join(__dirname, 'ScannerScreen.tsx'), 'utf8');
   assert.match(scanner, /!dutyStationId && !hasLoadedData \?/);
+});
+
+test('a double tap changes a shift or task once, so success is not followed by an error', () => {
+  assert.match(source, /if \(busyRef\.current\) return;\s*busyRef\.current = true;/);
+  assert.match(source, /finally \{\s*busyRef\.current = false;/);
+});
+
+test('password recovery asks for one code per tap', () => {
+  const form = readFileSync(join(__dirname, '..', 'components', 'PasswordRecoveryForm.tsx'), 'utf8');
+  assert.match(form, /if \(busyRef\.current\) return;\s*busyRef\.current = true;/);
+  assert.match(form, /finally \{\s*busyRef\.current = false;/);
 });

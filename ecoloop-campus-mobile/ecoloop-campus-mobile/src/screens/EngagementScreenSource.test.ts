@@ -185,3 +185,9 @@ test('EngagementScreen: error handling for CAMPAIGN_CLOSED and similar codes', (
   assert.match(src, /JOIN_COMMUNITY_FIRST/);
   assert.match(src, /INVALID_COMMUNITY_PARENT/);
 });
+
+test('EngagementScreen: two quick taps send a community post once', () => {
+  const src = source();
+  assert.match(src, /if \(busyRef\.current \|\| !group \|\| !content\.trim\(\)\) return;\s*busyRef\.current = true;/);
+  assert.match(src, /finally \{\s*busyRef\.current = false;/);
+});

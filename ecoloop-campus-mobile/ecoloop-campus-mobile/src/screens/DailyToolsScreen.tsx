@@ -115,6 +115,7 @@ function ThreadSheet({
 }) {
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
   const [error, setError] = useState('');
   const { showToast } = useToast();
   const statusLabel =
@@ -126,7 +127,8 @@ function ThreadSheet({
     messages[messages.length - 1].authorRole === 'admin';
 
   const handleSend = async () => {
-    if (!text.trim()) return;
+    if (busyRef.current || !text.trim()) return;
+    busyRef.current = true;
     setBusy(true);
     setError('');
     try {
@@ -136,6 +138,7 @@ function ThreadSheet({
     } catch (e) {
       setError((e as Error).message);
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   };
@@ -218,6 +221,7 @@ function AppealSheet({
 }) {
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
   const [error, setError] = useState('');
   const { showToast } = useToast();
 
@@ -226,7 +230,8 @@ function AppealSheet({
   }, [visible]);
 
   const handleSend = async () => {
-    if (!submission || !text.trim()) return;
+    if (busyRef.current || !submission || !text.trim()) return;
+    busyRef.current = true;
     setBusy(true);
     setError('');
     try {
@@ -236,6 +241,7 @@ function AppealSheet({
     } catch (e) {
       setError((e as Error).message);
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   };

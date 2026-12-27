@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { BackHandler, StyleSheet, View } from 'react-native';
 import { MIN_PASSWORD_LENGTH } from '../services/accountForm';
 import { createBackendMobileStore } from '../services/backendMobileStore';
@@ -20,6 +20,8 @@ export function PasswordRecoveryForm({ initialEmail = '', onClose }: { initialEm
   const [code, setCode] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
+  // A second code cancels the first one, so a fast double tap must not ask for two.
+  const busyRef = useRef(false);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
 
@@ -40,7 +42,8 @@ export function PasswordRecoveryForm({ initialEmail = '', onClose }: { initialEm
   }, [busy, onClose, step]);
 
   const run = async (action: () => Promise<void>) => {
-    if (busy) return;
+    if (busyRef.current) return;
+    busyRef.current = true;
     setBusy(true);
     setError('');
     try {
@@ -48,6 +51,7 @@ export function PasswordRecoveryForm({ initialEmail = '', onClose }: { initialEm
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : String(failure));
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   };

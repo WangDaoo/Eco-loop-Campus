@@ -199,3 +199,10 @@ test('DailyToolsScreen: an exchange opens with what the student wrote', () => {
   assert.ok(sent > -1);
   assert.ok(sent < src.indexOf('{feedback.adminNote}'));
 });
+
+test('DailyToolsScreen: a double tap sends one message and one appeal', () => {
+  const src = source();
+  assert.match(src, /if \(busyRef\.current \|\| !text\.trim\(\)\) return;\s*busyRef\.current = true;/);
+  assert.match(src, /if \(busyRef\.current \|\| !submission \|\| !text\.trim\(\)\) return;\s*busyRef\.current = true;/);
+  assert.equal(src.match(/finally \{\s*busyRef\.current = false;/g)?.length, 2);
+});

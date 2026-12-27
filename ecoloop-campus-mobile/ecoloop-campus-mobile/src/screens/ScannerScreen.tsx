@@ -193,12 +193,15 @@ export default function ScannerScreen() {
   };
 
   // Màn Ca trực chuyển sang đây kèm lượt gửi vừa chọn: mở thẳng phiếu đó, rồi xóa tham số để lần sau vào tab không mở lại.
+  // Chưa thấy phiếu mà dữ liệu còn đang tải thì giữ tham số để thử lại khi tải xong.
   useEffect(() => {
     if (!isFocused || !requestedSubmissionId) return;
-    navigation.setParams({ submissionId: undefined } as never);
     const requested = submissions.find(item => item.id === requestedSubmissionId);
+    if (!requested && !hasLoadedData) return;
+    navigation.setParams({ submissionId: undefined } as never);
     if (requested) void openPendingSubmission(requested);
-  }, [isFocused, requestedSubmissionId]);
+    else Alert.alert('Không tìm thấy lượt gửi', 'Lượt gửi này không còn trong danh sách của trạm. Kéo xuống ở tab Ca trực để tải lại.');
+  }, [isFocused, requestedSubmissionId, submissions, hasLoadedData]);
 
   /** Serialises QR loads so a camera that fires several barcode events only scans once. */
   const runQrLoad = async (rawValue: string) => {
@@ -237,7 +240,10 @@ export default function ScannerScreen() {
     if (/^[A-Z0-9]{6}$/.test(token)) {
       const match = findPendingByShortCode(submissions, dutyStationId, token);
       if (!match) {
-        Alert.alert('Không có mã này', `Trạm không có lượt gửi nào đang chờ với mã ${token}. So lại 6 số dưới mã QR trên máy sinh viên.`);
+        Alert.alert(
+          'Không có lượt chờ với mã này',
+          `So lại mã ${token} với 6 ký tự dưới mã QR trên máy sinh viên. Nếu đã đúng, lượt gửi có thể đã hết hạn, thuộc trạm khác hoặc đang được tình nguyện viên khác xử lý.`
+        );
         return;
       }
       token = match.qrToken.trim().toUpperCase();

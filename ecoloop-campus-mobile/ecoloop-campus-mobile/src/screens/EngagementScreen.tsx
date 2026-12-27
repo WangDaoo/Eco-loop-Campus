@@ -105,6 +105,8 @@ function ComposeSheet({
 }) {
   const [content, setContent] = useState('');
   const [busy, setBusy] = useState(false);
+  // State chỉ khóa nút sau lần vẽ lại, nên hai lần chạm liền nhau cần thêm khóa tức thời này.
+  const busyRef = useRef(false);
   const [error, setError] = useState('');
   const { showToast } = useToast();
 
@@ -113,7 +115,8 @@ function ComposeSheet({
   }, [visible]);
 
   const handleSend = async () => {
-    if (!group || !content.trim()) return;
+    if (busyRef.current || !group || !content.trim()) return;
+    busyRef.current = true;
     setBusy(true);
     setError('');
     try {
@@ -124,6 +127,7 @@ function ComposeSheet({
       const key = (e as Error).message;
       setError(ERROR_MESSAGES[key] ?? key);
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   };

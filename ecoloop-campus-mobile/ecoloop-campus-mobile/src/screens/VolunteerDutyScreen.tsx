@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Alert, Pressable, StyleSheet, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -97,10 +97,13 @@ export default function VolunteerDutyScreen() {
     wasteTypes,
   } = useAppContext();
   const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
   const [taskNotes, setTaskNotes] = useState<Record<string, string>>({});
   const [handoverNote, setHandoverNote] = useState('');
 
   const perform = async (action: () => Promise<void>) => {
+    if (busyRef.current) return;
+    busyRef.current = true;
     setBusy(true);
     try {
       await action();
@@ -110,6 +113,7 @@ export default function VolunteerDutyScreen() {
         error instanceof Error ? error.message : String(error),
       );
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   };
