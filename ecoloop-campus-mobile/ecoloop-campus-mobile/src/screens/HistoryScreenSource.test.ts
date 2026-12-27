@@ -38,3 +38,15 @@ test('HistoryScreen shows proof images visually instead of raw URLs', () => {
   assert.match(source, /Image source=\{\{ uri: item\.proofImage\.imageUrl \}\}/);
   assert.doesNotMatch(source, /Ảnh chứng minh: \{item\.proofImage\.imageUrl\}/);
 });
+
+test('HistoryScreen shows unscanned codes past their deadline as expired', () => {
+  assert.match(source, /displaySubmissionStatus\(item\)/);
+  assert.doesNotMatch(source, /getSubmissionStatusLabel\(item\.status\)/);
+});
+
+test('HistoryScreen gives volunteers tabs for their own work instead of the student ones', () => {
+  assert.match(source, /VOLUNTEER_SEGMENTS/);
+  assert.match(source, /label: 'Đã xử lý'/);
+  assert.match(source, /label: 'Đang chờ'/);
+  assert.match(source, /isWaitingForVolunteer\(item\)/);
+});

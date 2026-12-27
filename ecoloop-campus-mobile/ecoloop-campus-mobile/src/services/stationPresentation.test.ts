@@ -76,5 +76,5 @@ test('station map uses only bins with real coordinates and computes campus regio
 });
 
 test('station subtitle keeps location, building, floor, bin group and capacity readable', () => {
-  assert.equal(getStationSubtitle(stations[1]), 'Khu canteen - Tòa CAF, tầng 1 - Tái chế - 91% sức chứa');
+  assert.equal(getStationSubtitle(stations[1]), 'Khu canteen - Tòa CAF, tầng 1 - Tái chế - 91% mức đầy');
 });

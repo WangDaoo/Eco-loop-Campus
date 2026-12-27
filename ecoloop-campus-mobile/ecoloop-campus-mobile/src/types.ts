@@ -1,6 +1,6 @@
 export type RootStackParamList = {
   Engagement: undefined;
-  DailyTools: { submissionId?: string } | undefined;
+  DailyTools: { submissionId?: string; segment?: 'notifications' | 'exchange' | 'drafts' } | undefined;
   Splash: undefined;
   Login: undefined;
   Register: undefined;
@@ -15,14 +15,14 @@ export type RootStackParamList = {
 export type StudentTabParamList = {
   Home: undefined;
   Rewards: undefined;
-  Submit: { focusFeedback?: boolean } | undefined;
+  Submit: { focusFeedback?: boolean; stationId?: string } | undefined;
   Map: undefined;
   Profile: undefined;
 };
 
 export type VolunteerTabParamList = {
   Duty: undefined;
-  Scanner: undefined;
+  Scanner: { submissionId?: string } | undefined;
   History: undefined;
   Profile: undefined;
 };

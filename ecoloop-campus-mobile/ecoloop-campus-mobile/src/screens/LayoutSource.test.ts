@@ -13,20 +13,24 @@ function styleBlock(source: string, styleName: string) {
   return match[0];
 }
 
-test('RewardsScreen keeps the pastel mobile template and vector icons', () => {
+test('RewardsScreen balance is visible at top and uses vector icons', () => {
   const source = sourceOf('RewardsScreen.tsx');
   assert.match(source, /Ionicons/);
-  assert.match(source, /colors\.bgPink/);
+  // Số dư phải hiển thị bằng toLocaleString
+  assert.match(source, /points\.toLocaleString\('vi-VN'\)/);
+  // Không dùng màu cũ đã bỏ
+  assert.doesNotMatch(source, /colors\.bgPink/);
   assert.doesNotMatch(source, /#f4f7f9/);
   assert.doesNotMatch(source, /🎁|🎉|💸|🎮|🥤|💊|🔍|ℹ️/);
 });
 
-test('RewardsScreen wallet card avoids offset bottom borders on rounded corners', () => {
+test('RewardsScreen balance block uses a clean surface without shadows', () => {
   const source = sourceOf('RewardsScreen.tsx');
-  const headerCard = styleBlock(source, 'headerCard');
-  assert.doesNotMatch(headerCard, /borderBottomWidth|borderBottomColor/);
-  assert.match(headerCard, /shadowColor/);
-  assert.match(headerCard, /elevation/);
+  const balanceRow = styleBlock(source, 'balanceRow');
+  // Thiết kế mới không dùng bóng
+  assert.doesNotMatch(balanceRow, /shadowColor/);
+  assert.doesNotMatch(balanceRow, /elevation/);
+  assert.doesNotMatch(balanceRow, /borderBottomWidth/);
 });
 
 test('VolunteerDutyScreen uses scroll layout and localized station status labels', () => {
@@ -46,7 +50,7 @@ test('HistoryScreen uses scroll layout and localized submission status labels', 
 test('ScannerScreen keeps pending QR review visible and modal usable on LD4', () => {
   const source = sourceOf('ScannerScreen.tsx');
   assert.match(source, /ScrollView/);
-  assert.match(source, /getSubmissionStatusLabel/);
+  assert.match(source, /getVolunteerSubmissionStatusLabel/);
   assert.match(source, /maxHeight:\s*'94%'/);
   assert.match(source, /styles\.modalScrollContent/);
   assert.match(source, /useWindowDimensions/);
@@ -82,7 +86,7 @@ test('ProfileScreen uses live rank and avatar editor instead of hard-coded profi
   assert.match(source, /getUserLeaderboardRank/);
   assert.match(source, /avatarOptions/);
   assert.match(source, /updateAvatar/);
-  assert.match(source, /Modal/);
+  assert.match(source, /Sheet/);
   assert.doesNotMatch(source, /Avatar là preset nhẹ, không upload ảnh nên không làm nặng dữ liệu\./);
   assert.doesNotMatch(source, /Thứ hạng hiện tại của bạn: 12|Thá»© háº¡ng hiá»‡n táº¡i cá»§a báº¡n: 12/);
   assert.doesNotMatch(source, /left:\s*'50%'/);
@@ -104,6 +108,51 @@ test('ProfileScreen pill actions avoid offset bottom borders that look misaligne
   const source = sourceOf('ProfileScreen.tsx');
   assert.doesNotMatch(source, /borderBottomWidth/);
   assert.doesNotMatch(source, /borderBottomColor/);
-  assert.match(source, /actionButtonPressed:\s*\{[\s\S]*opacity:\s*0\.86/);
+  assert.match(source, /ListGroup/);
   assert.match(source, /logoutButtonPressed:\s*\{[\s\S]*opacity:\s*0\.86/);
+});
+
+test('DailyToolsScreen uses SegmentedControl, Screen title prop, and no legacy colors', () => {
+  const source = sourceOf('DailyToolsScreen.tsx');
+  assert.match(source, /SegmentedControl/);
+  assert.match(source, /title="Hộp thư"/);
+  assert.doesNotMatch(source, /colors\.muted\b/);
+  assert.doesNotMatch(source, /colors\.mint\b/);
+  assert.doesNotMatch(source, /colors\.bgPink\b/);
+  assert.doesNotMatch(source, /colors\.white\b/);
+});
+
+test('DailyToolsScreen active guard prevents setState after unmount or account change', () => {
+  const source = sourceOf('DailyToolsScreen.tsx');
+  assert.match(source, /isMountedRef/);
+  assert.match(source, /userIdRef\.current === currentUser\.id/);
+});
+
+test('DailyToolsScreen poll runs only while focused', () => {
+  const source = sourceOf('DailyToolsScreen.tsx');
+  assert.match(source, /useIsFocused/);
+  assert.match(source, /isFocused/);
+});
+
+test('EngagementScreen uses SegmentedControl, Screen title prop, and no legacy colors', () => {
+  const source = sourceOf('EngagementScreen.tsx');
+  assert.match(source, /SegmentedControl/);
+  assert.match(source, /title="Chiến dịch và cộng đồng"/);
+  assert.doesNotMatch(source, /colors\.muted\b/);
+  assert.doesNotMatch(source, /colors\.mint\b/);
+  assert.doesNotMatch(source, /colors\.bgPink\b/);
+  assert.doesNotMatch(source, /colors\.white\b/);
+});
+
+test('EngagementScreen failed first load shows error Notice, not endless loading text', () => {
+  const source = sourceOf('EngagementScreen.tsx');
+  assert.match(source, /loadError/);
+  assert.match(source, /Thử lại/);
+  assert.match(source, /loading && !data/);
+});
+
+test('EngagementScreen active guard prevents setState after unmount or account change', () => {
+  const source = sourceOf('EngagementScreen.tsx');
+  assert.match(source, /isMountedRef/);
+  assert.match(source, /userIdRef\.current === currentUser\.id/);
 });

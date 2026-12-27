@@ -30,21 +30,29 @@ test('LeaderboardScreen highlights the top three ranks as gold, silver, and bron
 });
 
 test('LeaderboardScreen keeps long names and scores from overlapping', () => {
-  assert.match(source, /styles\.avatarSlot/);
   assert.match(source, /numberOfLines=\{1\}/);
   assert.match(source, /ellipsizeMode="tail"/);
-  assert.match(source, /point:\s*\{[\s\S]*minWidth:\s*66/);
+  assert.match(source, /point:\s*\{[^}]*flexShrink:\s*0/);
   assert.match(source, /rowBody:\s*\{[\s\S]*minWidth:\s*0/);
 });
 
-test('LeaderboardScreen uses a narrower but balanced white ranking card', () => {
-  assert.match(source, /<UserAvatar[^>]*size=\{50\}/);
-  assert.match(source, /row:\s*\{[\s\S]*width:\s*'92%'[\s\S]*alignSelf:\s*'center'/);
-  assert.match(source, /row:\s*\{[\s\S]*minHeight:\s*76/);
-  assert.match(source, /row:\s*\{[\s\S]*paddingVertical:\s*12/);
-  assert.match(source, /row:\s*\{[\s\S]*gap:\s*10/);
-  assert.match(source, /avatarSlot:\s*\{\s*width:\s*56,\s*height:\s*56/);
-  assert.match(source, /rank:\s*\{\s*width:\s*38,\s*height:\s*38/);
-  assert.doesNotMatch(source, /paddingVertical:\s*8/);
-  assert.doesNotMatch(source, /<UserAvatar[^>]*size=\{54\}/);
+test('LeaderboardScreen lists ranks in one group at the page width instead of separate indented cards', () => {
+  assert.match(source, /<ListGroup>\s*\{rows\.map/);
+  assert.match(source, /<UserAvatar[^>]*size=\{40\}/);
+  assert.doesNotMatch(source, /width:\s*'92%'/);
+  // Vị trí của bạn là một thẻ tóm tắt, không lặp lại nguyên một hàng trong danh sách.
+  assert.match(source, /Hạng \{ownRank\.rank\}/);
+});
+
+test('LeaderboardScreen shows the signed-in student own position and points to next rank', () => {
+  assert.match(source, /ownRank/);
+  assert.match(source, /pointsToNextRank/);
+  // Không còn dùng mascot ảnh trong trạng thái trống
+  assert.doesNotMatch(source, /mascot_1\.png/);
+  assert.doesNotMatch(source, /require\(.*mascot/);
+});
+
+test('LeaderboardScreen uses Screen title bar instead of a custom back button', () => {
+  assert.match(source, /title="Bảng xếp hạng"/);
+  assert.doesNotMatch(source, /navigation\.goBack\(\)/);
 });

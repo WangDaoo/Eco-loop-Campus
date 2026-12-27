@@ -5,12 +5,15 @@ import test from 'node:test';
 
 const source = readFileSync(join(__dirname, 'SplashScreen.tsx'), 'utf8');
 
-test('SplashScreen shows mascot logo with Vietnamese tagline', () => {
-  assert.match(source, /Image/);
-  assert.match(source, /mascot_2\.png/);
+test('SplashScreen shows the brand mark with a Vietnamese tagline', () => {
+  assert.match(source, /<BrandMark/);
   assert.match(source, /Tái chế thông minh\. Sống xanh hơn\./);
   assert.doesNotMatch(source, /Recycle smarter\. Earn greener\./);
-  assert.doesNotMatch(source, /logoText/);
+});
+
+test('SplashScreen waits for a saved session before showing the login form', () => {
+  assert.match(source, /isLoading \? RESTORE_LIMIT_MS : MIN_VISIBLE_MS/);
+  assert.match(source, /navigation\.replace\('Login'\)/);
 });
 
 test('SplashScreen keeps Vietnamese text clean', () => {

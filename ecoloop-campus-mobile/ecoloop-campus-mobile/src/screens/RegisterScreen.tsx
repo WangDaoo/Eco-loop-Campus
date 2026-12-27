@@ -1,48 +1,117 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
+import { TextInput as NativeTextInput, View } from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { Alert, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { AppButton } from '../components/AppButton';
+import { Text } from '../components/AppText';
+import { Notice } from '../components/Notice';
 import { Screen } from '../components/Screen';
+import { SegmentedControl } from '../components/SegmentedControl';
+import { SelectField } from '../components/SelectField';
+import { TextField } from '../components/TextField';
 import { RootStackParamList, UserRole } from '../types';
 import { useAppContext } from '../context/AppContext';
-import { colors, radius } from '../theme/colors';
+import { useToast } from '../components/Toast';
+import { accountFieldError, accountServerError, MIN_PASSWORD_LENGTH, type AccountField, type AccountFieldErrors } from '../services/accountForm';
 import { resolveFacultyDisplayName } from '../services/facultyPresentation';
+import { colors } from '../theme/colors';
+import { typeScale } from '../theme/typography';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Register'>;
 
-function messageOf(error: unknown) {
-  const message = error instanceof Error ? error.message : String(error);
-  if (message === 'INVALID_SCHOOL_EMAIL') {
-    return 'Email không hợp lệ, vui lòng thử lại';
-  }
-  return message;
-}
+const roleOptions: ReadonlyArray<{ id: UserRole; label: string }> = [
+  { id: 'student', label: 'Sinh viên' },
+  { id: 'volunteer', label: 'Tình nguyện viên' },
+];
+
+type SuccessKind = 'emailConfirmation' | 'volunteerPending';
 
 export default function RegisterScreen({ navigation }: Props) {
   const { signUp, isLoading, faculties } = useAppContext();
+  const { showToast } = useToast();
+
+  const [role, setRole] = useState<UserRole>('student');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
   const [studentCode, setStudentCode] = useState('');
   const [facultyCode, setFacultyCode] = useState('');
   const [phoneNumber, setPhoneNumber] = useState('');
-  const [facultyOpen, setFacultyOpen] = useState(false);
-  const [role, setRole] = useState<UserRole>('student');
-  const selectedFaculty = faculties.find(item => item.code === facultyCode);
-  const facultyLabel = (faculty?: typeof selectedFaculty) => faculty
-    ? resolveFacultyDisplayName({
-        role: 'student',
-        facultyCode: faculty.code,
-        facultyName: faculty.name,
-        group: '',
-      }, faculties)
-    : '';
-  const formComplete = Boolean(
-    name.trim() && email.trim() && password.trim() && studentCode.trim() && facultyCode && phoneNumber.trim()
-  );
+  const [password, setPassword] = useState('');
+
+  // Lỗi theo ô — chỉ hiện sau khi đã thử gửi hoặc ô đó đã được nhập rồi xóa.
+  const [errors, setErrors] = useState<AccountFieldErrors>({});
+  const [liveValidate, setLiveValidate] = useState<Partial<Record<AccountField, true>>>({});
+  const [generalError, setGeneralError] = useState('');
+  const [submitted, setSubmitted] = useState(false);
+  const [success, setSuccess] = useState<SuccessKind | null>(null);
+
+  const nameRef = useRef<NativeTextInput>(null);
+  const emailRef = useRef<NativeTextInput>(null);
+  const studentCodeRef = useRef<NativeTextInput>(null);
+  const phoneRef = useRef<NativeTextInput>(null);
+  const passwordRef = useRef<NativeTextInput>(null);
+
+  const facultyOptions = faculties.map(faculty => ({
+    id: faculty.code,
+    label: resolveFacultyDisplayName(
+      { role: 'student', facultyCode: faculty.code, facultyName: faculty.name, group: '' },
+      faculties,
+    ),
+  }));
+
+  const values: Record<AccountField, string> = { name, email, studentCode, facultyCode, phoneNumber, password };
+
+  function validate(): AccountFieldErrors {
+    const found: AccountFieldErrors = {};
+    for (const field of Object.keys(values) as AccountField[]) {
+      const message = accountFieldError(field, values[field]);
+      if (message) found[field] = message;
+    }
+    return found;
+  }
+
+  /** Ô đã báo lỗi một lần thì kiểm lại ngay khi gõ, để lỗi biến mất đúng lúc giá trị hợp lệ. */
+  function recheck(field: AccountField, value: string) {
+    if (liveValidate[field] || submitted) setErrors(prev => ({ ...prev, [field]: accountFieldError(field, value) }));
+  }
+
+  function handleBlur(field: AccountField) {
+    markLive(field);
+    setErrors(prev => ({ ...prev, [field]: accountFieldError(field, values[field]) }));
+  }
+
+  /** Đưa con trỏ tới ô đầu tiên có lỗi. Khoa là danh sách chọn nên không nhận con trỏ. */
+  function focusFirstError(found: AccountFieldErrors) {
+    if (found.name) nameRef.current?.focus();
+    else if (found.email) emailRef.current?.focus();
+    else if (found.studentCode) studentCodeRef.current?.focus();
+    else if (found.facultyCode) return;
+    else if (found.phoneNumber) phoneRef.current?.focus();
+    else if (found.password) passwordRef.current?.focus();
+  }
+
+  function markLive(field: AccountField) {
+    setLiveValidate(prev => ({ ...prev, [field]: true }));
+  }
+
+  function fieldError(field: AccountField): string | undefined {
+    if (!submitted && !liveValidate[field]) return undefined;
+    return errors[field];
+  }
+
+  const handleRoleChange = (newRole: UserRole) => {
+    setRole(newRole);
+    setGeneralError('');
+  };
 
   const handleSubmit = async () => {
-    if (!formComplete) return;
+    setSubmitted(true);
+    const e = validate();
+    setErrors(e);
+    if (Object.keys(e).length > 0) {
+      focusFirstError(e);
+      return;
+    }
+    setGeneralError('');
     try {
       const created = await signUp(name.trim(), email.trim(), password, role, {
         studentCode: studentCode.trim().toUpperCase(),
@@ -50,98 +119,184 @@ export default function RegisterScreen({ navigation }: Props) {
         phoneNumber: phoneNumber.trim(),
       });
       if ((created as any)?.requiresEmailConfirmation) {
-        Alert.alert('Đã tạo tài khoản', 'Vui lòng xác nhận email hoặc đăng nhập lại khi tài khoản sẵn sàng.', [
-          { text: 'Đăng nhập', onPress: () => navigation.navigate('Login') }
-        ]);
+        setSuccess('emailConfirmation');
         return;
       }
       if (role === 'volunteer') {
-        Alert.alert('Đã gửi yêu cầu', 'Tài khoản tình nguyện viên sẽ dùng được sau khi admin phê duyệt.', [
-          { text: 'Đăng nhập', onPress: () => navigation.navigate('Login') }
-        ]);
+        setSuccess('volunteerPending');
+        return;
       }
+      // Tài khoản sinh viên hoạt động ngay: phiên đã mở nên App.tsx tự chuyển vào trang chủ.
+      showToast('Đã tạo tài khoản. Chào mừng bạn đến với Eco-loop Campus!', 'success');
     } catch (error) {
-      Alert.alert('Không tạo được tài khoản', messageOf(error));
+      const message = error instanceof Error ? error.message : String(error);
+      const mapped = accountServerError(message);
+      if (mapped.field === 'general') {
+        setGeneralError(mapped.text);
+      } else {
+        const found = { [mapped.field]: mapped.text };
+        setErrors(prev => ({ ...prev, ...found }));
+        focusFirstError(found);
+      }
     }
   };
 
+  if (success) {
+    return (
+      <Screen title="Tạo tài khoản" tone="canvas" scroll>
+        <Notice
+          tone="success"
+          title={success === 'emailConfirmation' ? 'Kiểm tra hộp thư' : 'Yêu cầu đã được gửi'}
+          message={
+            success === 'emailConfirmation'
+              ? 'Tài khoản đã tạo. Vui lòng xác nhận email trước khi đăng nhập.'
+              : 'Tài khoản tình nguyện viên sẽ dùng được sau khi admin phê duyệt.'
+          }
+        />
+        <AppButton title="Về đăng nhập" onPress={() => navigation.navigate('Login')} />
+      </Screen>
+    );
+  }
+
   return (
-    <Screen scroll bottomClearance={24} style={{ flex: 1 }}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.wrap}>
-        <View style={styles.panel}>
-          <Text style={styles.kicker}>Eco-loop Campus</Text>
-          <Text style={styles.title}>Tạo tài khoản</Text>
-          <View style={styles.roleRow}>
-            <RoleButton label="Sinh viên" selected={role === 'student'} onPress={() => setRole('student')} />
-            <RoleButton label="Tình nguyện viên" selected={role === 'volunteer'} onPress={() => setRole('volunteer')} />
-          </View>
-          <Text style={styles.subtitle}>{role === 'student' ? 'Dùng email liên hệ và mã sinh viên của bạn.' : 'Gửi yêu cầu cấp quyền trực trạm. Admin sẽ phê duyệt trước khi sử dụng.'}</Text>
-          <TextInput value={name} onChangeText={setName} placeholder="Họ và tên" style={styles.input} placeholderTextColor={colors.muted} />
-          <TextInput value={email} onChangeText={setEmail} placeholder="Email" style={styles.input} placeholderTextColor={colors.muted} keyboardType="email-address" autoCapitalize="none" />
-          <TextInput value={studentCode} onChangeText={setStudentCode} placeholder="Mã sinh viên" style={styles.input} placeholderTextColor={colors.muted} autoCapitalize="characters" />
-          <View>
-            <Pressable
-              style={styles.input}
-              onPress={() => setFacultyOpen(open => !open)}
-              accessibilityRole="button"
-              accessibilityLabel="Chọn khoa HYUTE"
-            >
-              <Text style={selectedFaculty ? styles.inputText : styles.placeholder}>
-                {facultyLabel(selectedFaculty) || 'Chọn khoa HYUTE'}
-              </Text>
-            </Pressable>
-            {facultyOpen ? (
-              <View style={styles.facultyList}>
-                {faculties.map(faculty => (
-                  <Pressable
-                    key={faculty.code}
-                    style={[styles.facultyOption, faculty.code === facultyCode && styles.facultySelected]}
-                    onPress={() => {
-                      setFacultyCode(faculty.code);
-                      setFacultyOpen(false);
-                    }}
-                  >
-                    <Text style={styles.facultyText}>{facultyLabel(faculty)}</Text>
-                  </Pressable>
-                ))}
-              </View>
-            ) : null}
-          </View>
-          <TextInput value={phoneNumber} onChangeText={setPhoneNumber} placeholder="Số điện thoại" style={styles.input} placeholderTextColor={colors.muted} keyboardType="phone-pad" />
-          <TextInput value={password} onChangeText={setPassword} placeholder="Mật khẩu" secureTextEntry style={styles.input} placeholderTextColor={colors.muted} />
-          <AppButton title={isLoading ? 'Đang đăng ký...' : 'Đăng ký'} disabled={isLoading || !formComplete} onPress={handleSubmit} />
-          <Text style={styles.link} onPress={() => navigation.navigate('Login')}>Đã có tài khoản? Đăng nhập</Text>
+    <Screen
+      title="Tạo tài khoản"
+      tone="canvas"
+      scroll
+      footer={
+        <View>
+          <AppButton
+            title={isLoading ? 'Đang đăng ký…' : 'Đăng ký'}
+            loading={isLoading}
+            onPress={() => void handleSubmit()}
+          />
+          <AppButton
+            title="Đã có tài khoản? Đăng nhập"
+            variant="ghost"
+            onPress={() => navigation.navigate('Login')}
+          />
         </View>
-      </KeyboardAvoidingView>
+      }
+    >
+      <SegmentedControl
+        label="Vai trò"
+        options={roleOptions}
+        value={role}
+        onChange={handleRoleChange}
+      />
+      {role === 'volunteer' ? (
+        <Text style={[typeScale.caption, { color: colors.ink2 }]}>
+          Tài khoản tình nguyện viên cần được admin phê duyệt trước khi sử dụng.
+        </Text>
+      ) : null}
+
+      {generalError ? (
+        <Notice tone="danger" title="Không tạo được tài khoản" message={generalError} />
+      ) : null}
+
+      <TextField
+        ref={nameRef}
+        label="Họ và tên"
+        placeholder="Nguyễn Văn A"
+        autoComplete="name"
+        textContentType="name"
+        returnKeyType="next"
+        blurOnSubmit={false}
+        onSubmitEditing={() => emailRef.current?.focus()}
+        value={name}
+        onChangeText={value => {
+          setName(value);
+          recheck('name', value);
+        }}
+        onBlur={() => handleBlur('name')}
+        error={fieldError('name')}
+      />
+      <TextField
+        ref={emailRef}
+        label="Email trường"
+        placeholder="ten@utehy.edu.vn"
+        keyboardType="email-address"
+        autoCapitalize="none"
+        autoCorrect={false}
+        autoComplete="email"
+        textContentType="emailAddress"
+        returnKeyType="next"
+        blurOnSubmit={false}
+        onSubmitEditing={() => studentCodeRef.current?.focus()}
+        value={email}
+        onChangeText={value => {
+          setEmail(value);
+          recheck('email', value);
+        }}
+        onBlur={() => handleBlur('email')}
+        error={fieldError('email')}
+      />
+      <TextField
+        ref={studentCodeRef}
+        label="Mã sinh viên"
+        placeholder="2021600001"
+        autoCapitalize="characters"
+        autoCorrect={false}
+        autoComplete="off"
+        textContentType="none"
+        returnKeyType="next"
+        blurOnSubmit={false}
+        onSubmitEditing={() => phoneRef.current?.focus()}
+        value={studentCode}
+        onChangeText={value => {
+          setStudentCode(value);
+          recheck('studentCode', value);
+        }}
+        onBlur={() => handleBlur('studentCode')}
+        error={fieldError('studentCode')}
+      />
+      <SelectField
+        label="Khoa"
+        options={facultyOptions}
+        value={facultyCode}
+        onChange={code => {
+          setFacultyCode(code);
+          setErrors(prev => ({ ...prev, facultyCode: undefined }));
+        }}
+        placeholder="Chọn khoa"
+        error={fieldError('facultyCode')}
+        sheetTitle="Chọn khoa"
+      />
+      <TextField
+        ref={phoneRef}
+        label="Số điện thoại"
+        placeholder="0901234567"
+        keyboardType="phone-pad"
+        autoComplete="tel"
+        textContentType="telephoneNumber"
+        returnKeyType="next"
+        blurOnSubmit={false}
+        onSubmitEditing={() => passwordRef.current?.focus()}
+        value={phoneNumber}
+        onChangeText={value => {
+          setPhoneNumber(value);
+          recheck('phoneNumber', value);
+        }}
+        onBlur={() => handleBlur('phoneNumber')}
+        error={fieldError('phoneNumber')}
+      />
+      <TextField
+        ref={passwordRef}
+        label="Mật khẩu"
+        password
+        helper={`Ít nhất ${MIN_PASSWORD_LENGTH} ký tự.`}
+        autoComplete="new-password"
+        textContentType="newPassword"
+        returnKeyType="go"
+        onSubmitEditing={() => void handleSubmit()}
+        value={password}
+        onChangeText={value => {
+          setPassword(value);
+          recheck('password', value);
+        }}
+        onBlur={() => handleBlur('password')}
+        error={fieldError('password')}
+      />
     </Screen>
   );
 }
-
-function RoleButton({ label, selected, onPress }: { label: string; selected: boolean; onPress: () => void }) {
-  return (
-    <Pressable style={[styles.roleButton, selected && styles.roleSelected]} onPress={onPress}>
-      <Text style={[styles.roleText, selected && styles.roleTextSelected]}>{label}</Text>
-    </Pressable>
-  );
-}
-
-const styles = StyleSheet.create({
-  wrap: { flex: 1, justifyContent: 'center', paddingVertical: 22 },
-  panel: { backgroundColor: colors.cream, borderRadius: radius.xl, padding: 24, gap: 14 },
-  kicker: { color: colors.green, fontWeight: '900', textTransform: 'uppercase' },
-  title: { color: colors.ink, fontSize: 30, fontWeight: '900', marginBottom: 10 },
-  subtitle: { color: colors.muted, fontWeight: '700', marginBottom: 12 },
-  roleRow: { flexDirection: 'row', gap: 10 },
-  roleButton: { flex: 1, backgroundColor: colors.white, borderRadius: radius.md, paddingVertical: 12, alignItems: 'center' },
-  roleSelected: { backgroundColor: colors.green },
-  roleText: { color: colors.muted, fontWeight: '900' },
-  roleTextSelected: { color: colors.white },
-  input: { backgroundColor: colors.white, borderRadius: radius.md, padding: 15, fontSize: 16, color: colors.ink },
-  inputText: { color: colors.ink, fontSize: 16 },
-  placeholder: { color: colors.muted, fontSize: 16 },
-  facultyList: { marginTop: 6, backgroundColor: colors.white, borderRadius: radius.md, overflow: 'hidden' },
-  facultyOption: { paddingHorizontal: 15, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.muted },
-  facultySelected: { backgroundColor: colors.cream },
-  facultyText: { color: colors.ink, fontWeight: '700' },
-  link: { color: colors.coralDark, fontWeight: '800', textAlign: 'center', marginTop: 8 }
-});

@@ -1,83 +1,147 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { Alert, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Keyboard, StyleSheet, TextInput, View } from 'react-native';
 import { AppButton } from '../components/AppButton';
-import { Screen } from '../components/Screen';
-import { SyncStatusBadge } from '../components/SyncStatusBadge';
-import { RootStackParamList, UserRole } from '../types';
-import { useAppContext } from '../context/AppContext';
-import { colors, radius } from '../theme/colors';
+import { Text } from '../components/AppText';
+import { BrandMark } from '../components/BrandMark';
+import { Notice } from '../components/Notice';
 import { PasswordRecoveryForm } from '../components/PasswordRecoveryForm';
+import { Screen } from '../components/Screen';
+import { SegmentedControl } from '../components/SegmentedControl';
+import { TextField } from '../components/TextField';
+import { RootStackParamList } from '../types';
+import { useAppContext } from '../context/AppContext';
+import { colors } from '../theme/colors';
+import { typeScale } from '../theme/typography';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Login'>;
+type LoginRole = 'student' | 'volunteer';
+
 const LOGIN_FAILURE_MESSAGE = 'Sai tài khoản hoặc mật khẩu';
+
+const roleOptions: ReadonlyArray<{ id: LoginRole; label: string }> = [
+  { id: 'student', label: 'Sinh viên' },
+  { id: 'volunteer', label: 'Tình nguyện viên' },
+];
 
 function messageOf(error: unknown) {
   return error instanceof Error ? error.message : String(error);
 }
 
 export default function LoginScreen({ navigation }: Props) {
-  const { signIn, isLoading, syncError, syncSource } = useAppContext();
-  const [role, setRole] = useState<UserRole>('student');
+  const { signIn, isLoading, syncError } = useAppContext();
+  const passwordRef = useRef<TextInput>(null);
+  const [role, setRole] = useState<LoginRole>('student');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [submitted, setSubmitted] = useState(false);
+  const [failure, setFailure] = useState('');
   const [recovering, setRecovering] = useState(false);
 
-  if (recovering) return <Screen scroll><View style={styles.wrap}><View style={styles.panel}><PasswordRecoveryForm onClose={() => setRecovering(false)} /></View></View></Screen>;
-
   const handleSubmit = async () => {
-    if (!email.trim() || !password.trim()) return;
+    setSubmitted(true);
+    if (isLoading || !email.trim() || !password.trim()) return;
+    setFailure('');
     try {
       await signIn(role, email, password);
     } catch (error) {
       const message = messageOf(error);
-      Alert.alert('Không đăng nhập được', message.includes('vai trò') ? LOGIN_FAILURE_MESSAGE : message);
+      setFailure(message.includes('vai trò') ? LOGIN_FAILURE_MESSAGE : message);
     }
   };
 
   return (
-    <Screen scroll={false} style={{ flex: 1 }}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.wrap}>
-        <View style={styles.panel}>
-          <Text style={styles.kicker}>Eco-loop Campus</Text>
-          <Text style={styles.title}>Đăng nhập</Text>
-          <View style={styles.roleRow}>
-            <RoleButton label="Sinh viên" selected={role === 'student'} onPress={() => setRole('student')} />
-            <RoleButton label="Tình nguyện viên" selected={role === 'volunteer'} onPress={() => setRole('volunteer')} />
-          </View>
-          <Text style={styles.subtitle}>{role === 'student' ? 'Đăng nhập bằng tài khoản Eco-loop Campus của bạn.' : 'Đăng nhập bằng tài khoản đã được phân quyền trực trạm.'}</Text>
-          <TextInput value={email} onChangeText={setEmail} placeholder="Email" style={styles.input} placeholderTextColor={colors.muted} keyboardType="email-address" autoCapitalize="none" />
-          <TextInput value={password} onChangeText={setPassword} placeholder="Mật khẩu" secureTextEntry style={styles.input} placeholderTextColor={colors.muted} />
-          <SyncStatusBadge syncSource={syncSource} syncError={syncError} />
-          <AppButton title={isLoading ? 'Đang đăng nhập...' : 'Đăng nhập'} disabled={isLoading || !email.trim() || !password.trim()} onPress={handleSubmit} />
-          <Pressable accessibilityRole="button" onPress={() => setRecovering(true)}><Text style={styles.link}>Quên mật khẩu</Text></Pressable>
+    <Screen scroll tone="forest" hero={<BrandHero />}>
+      {recovering ? (
+        <PasswordRecoveryForm initialEmail={email.trim()} onClose={() => setRecovering(false)} />
+      ) : (
+        <>
+          <Text accessibilityRole="header" style={typeScale.title}>Đăng nhập</Text>
 
-          <Text style={styles.link} onPress={() => navigation.navigate('Register')}>Chưa có tài khoản? Đăng ký</Text>
-        </View>
-      </KeyboardAvoidingView>
+          <View style={styles.role}>
+            <SegmentedControl label="Bạn đăng nhập với vai trò" options={roleOptions} value={role} onChange={setRole} />
+            <Text style={styles.roleHint}>
+              {role === 'student' ? 'Gửi rác, tích điểm và đổi quà.' : 'Trực trạm và xác nhận lượt gửi. Tài khoản cần được duyệt trước.'}
+            </Text>
+          </View>
+
+          {failure ? (
+            <Notice tone="danger" title="Không đăng nhập được" message={failure} />
+          ) : syncError ? (
+            <Notice tone="warning" title="Cần chú ý" message={syncError} />
+          ) : null}
+
+          <TextField
+            label="Email"
+            icon="mail-outline"
+            placeholder="ten@utehy.edu.vn"
+            keyboardType="email-address"
+            autoCapitalize="none"
+            autoCorrect={false}
+            autoComplete="email"
+            textContentType="username"
+            returnKeyType="next"
+            blurOnSubmit={false}
+            onSubmitEditing={() => passwordRef.current?.focus()}
+            error={submitted && !email.trim() ? 'Nhập email để đăng nhập.' : undefined}
+            value={email}
+            onChangeText={setEmail}
+          />
+          <TextField
+            ref={passwordRef}
+            label="Mật khẩu"
+            icon="lock-closed-outline"
+            password
+            autoComplete="password"
+            textContentType="password"
+            returnKeyType="go"
+            onSubmitEditing={() => void handleSubmit()}
+            error={submitted && !password.trim() ? 'Nhập mật khẩu.' : undefined}
+            value={password}
+            onChangeText={setPassword}
+          />
+
+          <AppButton title={isLoading ? 'Đang đăng nhập…' : 'Đăng nhập'} loading={isLoading} onPress={() => void handleSubmit()} />
+          <View style={styles.links}>
+            <AppButton title="Quên mật khẩu" variant="ghost" size="sm" onPress={() => setRecovering(true)} />
+            <AppButton title="Tạo tài khoản" variant="ghost" size="sm" onPress={() => navigation.navigate('Register')} />
+          </View>
+        </>
+      )}
     </Screen>
   );
 }
 
-function RoleButton({ label, selected, onPress }: { label: string; selected: boolean; onPress: () => void }) {
+function BrandHero() {
+  const [typing, setTyping] = useState(false);
+  useEffect(() => {
+    const shown = Keyboard.addListener('keyboardDidShow', () => setTyping(true));
+    const hidden = Keyboard.addListener('keyboardDidHide', () => setTyping(false));
+    return () => {
+      shown.remove();
+      hidden.remove();
+    };
+  }, []);
+
   return (
-    <Pressable style={[styles.roleButton, selected && styles.roleSelected]} onPress={onPress}>
-      <Text style={[styles.roleText, selected && styles.roleTextSelected]}>{label}</Text>
-    </Pressable>
+    <View style={styles.hero}>
+      <View style={styles.brandRow}>
+        <BrandMark size={40} />
+        <Text style={styles.brandName}>Eco-loop Campus</Text>
+      </View>
+      {/* Nhường chỗ cho ô mật khẩu khi bàn phím đang mở. */}
+      {typing ? null : <Text style={styles.tagline}>Rác đúng thùng,{'\n'}điểm đúng người.</Text>}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  wrap: { flex: 1, justifyContent: 'center', padding: 22 },
-  panel: { backgroundColor: colors.cream, borderRadius: radius.xl, padding: 24, gap: 14 },
-  kicker: { color: colors.green, fontWeight: '900', textTransform: 'uppercase' },
-  title: { color: colors.ink, fontSize: 30, fontWeight: '900', marginBottom: 10 },
-  subtitle: { color: colors.muted, fontWeight: '700', marginBottom: 12 },
-  roleRow: { flexDirection: 'row', gap: 10 },
-  roleButton: { flex: 1, backgroundColor: colors.white, borderRadius: radius.md, paddingVertical: 12, alignItems: 'center' },
-  roleSelected: { backgroundColor: colors.green },
-  roleText: { color: colors.muted, fontWeight: '900' },
-  roleTextSelected: { color: colors.white },
-  input: { backgroundColor: colors.white, borderRadius: radius.md, padding: 15, fontSize: 16, color: colors.ink },
-  link: { color: colors.coralDark, fontWeight: '800', textAlign: 'center', marginTop: 8 }
+  hero: { gap: 24, paddingTop: 16, paddingBottom: 8 },
+  brandRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  brandName: { ...typeScale.heading, color: colors.onForest },
+  tagline: { ...typeScale.display, fontSize: 28, lineHeight: 38, color: colors.onForest },
+  role: { gap: 8 },
+  roleHint: { ...typeScale.caption, color: colors.ink2 },
+  // Chữ của hai nút nằm thẳng mép với ô nhập phía trên.
+  links: { flexDirection: 'row', justifyContent: 'space-between', marginHorizontal: -12 },
 });

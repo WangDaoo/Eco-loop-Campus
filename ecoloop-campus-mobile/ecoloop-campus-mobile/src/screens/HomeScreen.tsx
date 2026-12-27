@@ -1,240 +1,280 @@
 import React, { useState } from 'react';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { AppButton, IconName } from '../components/AppButton';
+import { Strong, Text } from '../components/AppText';
+import { Badge } from '../components/Badge';
+import { Card, SectionHeader } from '../components/Card';
+import { DataEmptyState } from '../components/DataEmptyState';
+import { InboxButton } from '../components/InboxButton';
+import { ListGroup } from '../components/List';
 import { Screen } from '../components/Screen';
-import { SyncStatusBadge } from '../components/SyncStatusBadge';
+import { ProgressBar } from '../components/SegmentedControl';
+import { UserAvatar } from '../components/UserAvatar';
 import { useAppContext } from '../context/AppContext';
-import { MainTabParamList, RootStackParamList } from '../types';
-import { colors } from '../theme/colors';
-import { getSubmissionStatusLabel } from '../services/submissionPresentation';
+import { MainTabParamList, Mission, RecyclingSubmission, Reward, RootStackParamList } from '../types';
+import { colors, radius } from '../theme/colors';
+import { typeScale } from '../theme/typography';
+import { getRedeemableRewards, isRewardOutOfStock } from '../services/rewardFlow';
+import { getSubmissionExpiryInfo } from '../services/submissionExpiry';
+import {
+  getSubmissionStatusLabel,
+  getSubmissionStatusTone,
+  getWasteTypeDisplayName,
+  getWasteUnitDisplayLabel,
+  isSubmissionQrActive,
+} from '../services/submissionPresentation';
 
 type Props = NativeStackScreenProps<RootStackParamList & MainTabParamList, 'Home'>;
 
+const OPEN_STATUSES = ['CREATED', 'QR_SCANNED', 'PENDING_REVIEW', 'POINT_PENDING'];
+const MISSION_PREVIEW = 4;
+
+const formatPoints = (value: number) => value.toLocaleString('vi-VN');
+
+/** Lượt còn đang chờ xử lý. Mã QR quá hạn mà chưa ai quét thì không còn dùng được nên bỏ qua. */
+function isStillOpen(item: RecyclingSubmission) {
+  if (!OPEN_STATUSES.includes(item.status)) return false;
+  return !isSubmissionQrActive(item.status) || !getSubmissionExpiryInfo(item.expiredAt).expired;
+}
+
+/** Phần quà gần nhất với số điểm hiện có, để người dùng biết mình đang tích điểm cho cái gì. */
+function describeNextReward(rewards: Reward[], points: number) {
+  const available = getRedeemableRewards(rewards).filter(reward => !isRewardOutOfStock(reward));
+  const affordable = available.filter(reward => reward.costPoints <= points);
+  if (affordable.length) return { text: `Bạn đủ điểm đổi ${affordable.length} phần quà.`, percent: 100 };
+  const next = [...available].sort((a, b) => a.costPoints - b.costPoints)[0];
+  if (!next) return undefined;
+  return {
+    text: `Còn ${formatPoints(next.costPoints - points)} điểm để đổi ${next.title}.`,
+    percent: (points / next.costPoints) * 100,
+  };
+}
+
 export default function HomeScreen({ navigation }: Props) {
-  const { currentUser, points, missions, submissions, syncSource, syncError } = useAppContext();
-  const [clickedTaskId, setClickedTaskId] = useState<string | null>(null);
+  const { avatarOptions, currentUser, points, missions, rewards, stations, submissions, wasteTypes } = useAppContext();
+  const [showAllMissions, setShowAllMissions] = useState(false);
 
-  const openSubmission = submissions.find(
-    item =>
-      item.userId === currentUser.id &&
-      ['CREATED', 'QR_SCANNED', 'PENDING_REVIEW', 'POINT_PENDING'].includes(item.status)
-  );
+  const openSubmissions = submissions.filter(item => item.userId === currentUser.id && isStillOpen(item));
+  const nextReward = describeNextReward(rewards, points);
+  const orderedMissions = [...missions].sort((a, b) => Number(a.completed) - Number(b.completed));
+  const visibleMissions = showAllMissions ? orderedMissions : orderedMissions.slice(0, MISSION_PREVIEW);
 
-  const onTaskAction = (id: string, actionLabel: string) => {
-    setClickedTaskId(id);
-    setTimeout(() => setClickedTaskId(null), 200);
-
-    const taskKey = `${id} ${actionLabel}`.toLowerCase();
-    if (taskKey.includes('phản hồi') || taskKey.includes('feedback')) {
+  const openMission = ({ id, title, actionLabel }: Mission) => {
+    const key = `${id} ${title} ${actionLabel}`.toLowerCase();
+    if (key.includes('phản hồi') || key.includes('feedback')) {
       navigation.navigate('Submit', { focusFeedback: true });
-    } else if (taskKey.includes('gửi rác') || taskKey.includes('quét') || taskKey.includes('scan') || id === 'scan') {
-      navigation.navigate('Submit');
-    } else if (taskKey.includes('đổi') || taskKey.includes('quà') || id === 'redeem') {
+    } else if (key.includes('đổi quà') || key.includes('đổi thưởng') || key.includes('redeem')) {
       navigation.navigate('Rewards');
     } else {
       navigation.navigate('Submit');
     }
   };
 
-  return (
-    <Screen scroll>
-      <View style={styles.header}>
-        <View>
-          <Text style={styles.hello}>Xin chào, {currentUser.name}</Text>
-          <Text style={styles.title}>Hôm nay bạn tái chế gì?</Text>
-        </View>
-        <Pressable style={styles.icon} onPress={() => navigation.navigate('Profile')}>
-          <Ionicons name="person" size={24} color={colors.ecoDarkBlue} />
+  const hero = (
+    <View style={styles.hero}>
+      <View style={styles.greeting}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Mở trang cá nhân"
+          onPress={() => navigation.navigate('Profile')}
+          style={({ pressed }) => pressed && styles.pressed}
+        >
+          <UserAvatar avatarKey={currentUser.avatarKey} avatarUrl={currentUser.avatarUrl} avatarOptions={avatarOptions} size={42} />
         </Pressable>
+        <View style={styles.greetingText}>
+          <Text style={styles.hello}>Xin chào,</Text>
+          <Text style={styles.name} numberOfLines={1}>{currentUser.name}</Text>
+        </View>
+        <InboxButton onForest onPress={() => navigation.navigate('DailyTools')} />
       </View>
 
-      <View style={styles.syncWrap}>
-        <SyncStatusBadge syncSource={syncSource} syncError={syncError} />
-      </View>
-
-      <View style={styles.pointsCard}>
+      <View>
         <Text style={styles.pointsLabel}>Ví Ecopoint</Text>
-        <Text style={styles.points}>{points.toLocaleString('en-US')}</Text>
-        <Text style={styles.pointsHint}>Đổi quà, voucher và ghi danh bảng xếp hạng.</Text>
-      </View>
-
-      {openSubmission && (
-        <View style={styles.openQr}>
-          <Text style={styles.openLabel}>QR đang mở</Text>
-          <Text style={styles.openToken} numberOfLines={1} ellipsizeMode="middle">{openSubmission.qrToken}</Text>
-          <Text style={styles.openMeta}>Trạng thái: {getSubmissionStatusLabel(openSubmission.status)}</Text>
+        <View style={styles.pointsRow} accessible accessibilityLabel={`${formatPoints(points)} điểm`}>
+          <Text style={styles.points}>{formatPoints(points)}</Text>
+          <Text style={styles.pointsUnit}>điểm</Text>
         </View>
-      )}
-
-      {/* Web-like Glass Card for Missions */}
-      <View style={styles.glassCardWrapper}>
-        <View style={styles.glassCard}>
-          <View style={styles.pillBadge}>
-            <Text style={styles.pillText}>Nhiệm vụ tuần</Text>
-          </View>
-
-          <Text style={styles.autoProgress}>Tự động cập nhật sau khi tạo QR, gửi phản hồi hoặc đổi thưởng.</Text>
-
-          <View style={styles.tasksContainer}>
-            {missions.map(task => (
-              <View key={task.id} style={styles.taskCard}>
-                <View style={styles.taskInfo}>
-                  <Text style={[styles.taskTitle, task.completed && styles.taskTitleDone]}>
-                    {task.title}
-                  </Text>
-                  {task.target > 1 && (
-                    <Text style={styles.taskProgress}>{task.current}/{task.target}</Text>
-                  )}
-                  {task.target === 1 && !task.completed && (
-                    <Text style={styles.taskProgress}>Chưa hoàn thành</Text>
-                  )}
-                  {task.completed && (
-                    <Text style={styles.taskProgressDone}>Hoàn thành</Text>
-                  )}
-                </View>
-
-                <Pressable
-                  disabled={task.completed}
-                  onPress={() => onTaskAction(task.id, task.actionLabel)}
-                  style={[
-                    styles.taskButton,
-                    task.completed && styles.taskButtonDone,
-                    clickedTaskId === task.id && styles.taskButtonPressed
-                  ]}
-                >
-                  <Text style={[
-                    styles.taskButtonText,
-                    task.completed && styles.taskButtonTextDone
-                  ]}>
-                    {task.actionLabel}
-                  </Text>
-                </Pressable>
+        {nextReward ? (
+          <>
+            {nextReward.percent < 100 ? (
+              <View style={styles.goalTrack}>
+                <View style={[styles.goalFill, { width: `${Math.max(2, nextReward.percent)}%` }]} />
               </View>
-            ))}
-          </View>
-        </View>
+            ) : null}
+            <Text style={styles.goalText}>{nextReward.text}</Text>
+          </>
+        ) : null}
       </View>
-      <View style={{ height: 8 }} />
+
+      <View style={styles.heroActions}>
+        <AppButton title="Gửi rác" icon="camera-outline" variant="lime" style={styles.grow} onPress={() => navigation.navigate('Submit')} />
+        <AppButton title="Đổi quà" icon="gift-outline" variant="onForest" style={styles.grow} onPress={() => navigation.navigate('Rewards')} />
+      </View>
+    </View>
+  );
+
+  return (
+    <Screen scroll tone="forest" hero={hero}>
+      {openSubmissions[0] ? (
+        <OpenSubmissionCard
+          submission={openSubmissions[0]}
+          wasteName={getWasteTypeDisplayName(wasteTypes, openSubmissions[0].wasteTypeId)}
+          stationName={stations.find(station => station.id === openSubmissions[0].binId)?.name ?? openSubmissions[0].binId}
+          otherCount={openSubmissions.length - 1}
+          onOpenQr={() => navigation.navigate('Submit')}
+          onOpenHistory={() => navigation.navigate('History')}
+        />
+      ) : null}
+
+      <View style={styles.shortcuts}>
+        <Shortcut icon="time-outline" label="Lịch sử" onPress={() => navigation.navigate('History')} />
+        <Shortcut icon="people-outline" label="Chiến dịch" onPress={() => navigation.navigate('Engagement')} />
+        <Shortcut icon="podium-outline" label="Xếp hạng" onPress={() => navigation.navigate('Leaderboard')} />
+        <Shortcut icon="chatbox-ellipses-outline" label="Phản hồi" onPress={() => navigation.navigate('Submit', { focusFeedback: true })} />
+      </View>
+
+      <View style={styles.section}>
+        <SectionHeader
+          title="Nhiệm vụ"
+          hint="Tự cộng khi lượt gửi được xác nhận hoặc bạn gửi phản hồi."
+          actionLabel={
+            orderedMissions.length > MISSION_PREVIEW ? (showAllMissions ? 'Thu gọn' : `Tất cả (${orderedMissions.length})`) : undefined
+          }
+          onAction={() => setShowAllMissions(value => !value)}
+        />
+        <ListGroup>
+          {visibleMissions.length ? (
+            visibleMissions.map(mission => <MissionRow key={mission.id} mission={mission} onPress={() => openMission(mission)} />)
+          ) : (
+            <DataEmptyState icon="flag-outline" title="Chưa có nhiệm vụ" message="Nhiệm vụ mới sẽ hiện ở đây khi nhà trường mở." />
+          )}
+        </ListGroup>
+      </View>
     </Screen>
   );
 }
 
+function OpenSubmissionCard({
+  submission,
+  wasteName,
+  stationName,
+  otherCount,
+  onOpenQr,
+  onOpenHistory,
+}: {
+  submission: RecyclingSubmission;
+  wasteName: string;
+  stationName: string;
+  otherCount: number;
+  onOpenQr: () => void;
+  onOpenHistory: () => void;
+}) {
+  const qrActive = isSubmissionQrActive(submission.status);
+  return (
+    <Card>
+      <View style={styles.openHead}>
+        <Text style={[typeScale.label, styles.openTitle]}>Lượt gửi đang chờ</Text>
+        <Badge label={getSubmissionStatusLabel(submission.status)} tone={getSubmissionStatusTone(submission.status)} />
+      </View>
+      <View>
+        <Text style={typeScale.bodyStrong}>
+          {wasteName} · {submission.quantity} {getWasteUnitDisplayLabel(submission.unit)}
+        </Text>
+        <Text style={styles.secondary}>{stationName}</Text>
+        {qrActive ? <Text style={styles.secondary}>Mã QR: <Strong>{getSubmissionExpiryInfo(submission.expiredAt).label.toLowerCase()}</Strong></Text> : null}
+      </View>
+      <View style={styles.openActions}>
+        {qrActive ? <AppButton title="Mở mã QR" icon="qr-code-outline" size="sm" onPress={onOpenQr} /> : null}
+        <AppButton
+          title={otherCount > 0 ? `Xem cả ${otherCount + 1} lượt` : 'Xem lịch sử'}
+          variant="light"
+          size="sm"
+          onPress={onOpenHistory}
+        />
+      </View>
+    </Card>
+  );
+}
+
+function Shortcut({ icon, label, onPress }: { icon: IconName; label: string; onPress: () => void }) {
+  return (
+    <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [styles.shortcut, pressed && styles.shortcutPressed]}>
+      <Ionicons name={icon} size={22} color={colors.forest600} />
+      <Text style={styles.shortcutLabel} numberOfLines={1}>{label}</Text>
+    </Pressable>
+  );
+}
+
+function MissionRow({ mission, onPress }: { mission: Mission; onPress: () => void }) {
+  const { completed, current, description, progressUnit, rewardPoints, target, title, actionLabel } = mission;
+  const unit = progressUnit ? ` ${progressUnit}` : '';
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${title}, thưởng ${rewardPoints} điểm, ${completed ? 'đã hoàn thành' : `đạt ${current} trên ${target}${unit}`}`}
+      accessibilityHint={completed ? undefined : actionLabel}
+      accessibilityState={{ disabled: completed }}
+      disabled={completed}
+      onPress={onPress}
+      style={({ pressed }) => [styles.mission, pressed && styles.missionPressed]}
+    >
+      <View style={styles.missionHead}>
+        <Text style={[typeScale.label, styles.missionTitle, completed && styles.missionDone]}>{title}</Text>
+        {completed ? <Badge label="Hoàn thành" tone="success" /> : <Text style={styles.missionReward}>+{rewardPoints} điểm</Text>}
+      </View>
+      {completed ? null : <Text style={styles.secondary}>{description}</Text>}
+      {!completed && target > 1 ? (
+        <View style={styles.missionProgress}>
+          <View style={styles.grow}>
+            <ProgressBar value={(current / target) * 100} label={`Tiến độ ${title}`} />
+          </View>
+          <Text style={styles.missionCount}>{current}/{target}{unit}</Text>
+        </View>
+      ) : null}
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 18 },
-  syncWrap: { marginBottom: 14 },
-  hello: { color: colors.ecoDarkBlue, fontWeight: '900' },
-  title: { color: colors.ecoDarkBlue, fontSize: 24, fontWeight: '900', maxWidth: 280, marginTop: 4 },
-  icon: { width: 48, height: 48, borderRadius: 24, backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center', shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.1, shadowRadius: 4, elevation: 2 },
-
-  pointsCard: { backgroundColor: colors.ecoDarkBlue, borderRadius: 20, padding: 16, marginBottom: 16 },
-  pointsLabel: { color: colors.ecoPill, fontWeight: '800' },
-  points: { color: colors.white, fontSize: 42, fontWeight: '900', marginTop: 4 },
-  pointsHint: { color: colors.ecoBlue, fontWeight: '700', marginTop: 4 },
-
-  openQr: { backgroundColor: colors.coral, borderRadius: 20, padding: 16, marginBottom: 16 },
-  openLabel: { color: colors.white, fontWeight: '900' },
-  openToken: { color: colors.white, fontSize: 18, fontWeight: '900', marginTop: 4, maxWidth: '100%' },
-  openMeta: { color: colors.ecoPill, fontWeight: '800', marginTop: 4 },
-
-  glassCardWrapper: {
-    marginTop: 32,
-    paddingHorizontal: 4,
-    marginBottom: 8,
-  },
-  glassCard: {
-    backgroundColor: colors.ecoBlue,
-    borderRadius: 20,
-    borderBottomWidth: 4,
-    borderBottomColor: colors.ecoCardShadow,
-    paddingTop: 32,
-    paddingHorizontal: 16,
-    paddingBottom: 16,
-    position: 'relative',
-  },
-  pillBadge: {
-    position: 'absolute',
-    top: -24,
-    alignSelf: 'center',
-    backgroundColor: colors.ecoPill,
-    borderRadius: 30,
-    paddingVertical: 10,
-    paddingHorizontal: 24,
-    borderWidth: 3,
-    borderColor: colors.white,
-    borderBottomWidth: 5,
-    borderBottomColor: '#d9eaf4',
-    zIndex: 10,
-  },
-  pillText: {
-    color: '#659bad',
-    fontWeight: '900',
-    fontSize: 16,
-    textAlign: 'center',
-    lineHeight: 18,
-  },
-  autoProgress: { color: '#659bad', fontWeight: '700', fontSize: 12, textAlign: 'center', marginTop: 4, marginBottom: 8 },
-  tasksContainer: {
-    marginTop: 12,
-    gap: 12,
-  },
-  taskCard: {
-    backgroundColor: '#dcf3f9',
-    borderRadius: 16,
-    padding: 16,
+  grow: { flex: 1 },
+  pressed: { opacity: 0.7 },
+  hero: { gap: 20, paddingTop: 4 },
+  greeting: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  greetingText: { flex: 1, minWidth: 0 },
+  hello: { ...typeScale.caption, color: colors.onForest2 },
+  name: { ...typeScale.heading, color: colors.onForest },
+  pointsLabel: { ...typeScale.label, color: colors.onForest2 },
+  points: { fontSize: 42, lineHeight: 54, fontWeight: '700', color: colors.onForest, fontVariant: ['tabular-nums'] },
+  pointsRow: { flexDirection: 'row', alignItems: 'baseline', gap: 8 },
+  pointsUnit: { ...typeScale.heading, fontWeight: '500', color: colors.onForest2 },
+  goalTrack: { height: 6, borderRadius: 3, backgroundColor: colors.forest700, overflow: 'hidden', marginTop: 6 },
+  goalFill: { height: '100%', borderRadius: 3, backgroundColor: colors.lime },
+  goalText: { ...typeScale.caption, color: colors.onForest2, marginTop: 6 },
+  heroActions: { flexDirection: 'row', gap: 10 },
+  section: { gap: 10 },
+  secondary: { ...typeScale.caption, color: colors.ink2 },
+  openHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  openTitle: { color: colors.ink2, flexShrink: 1 },
+  openActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  shortcuts: {
     flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+    backgroundColor: colors.surface,
+    borderRadius: radius.md,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.5)',
-    borderBottomWidth: 4,
-    borderBottomColor: '#aee0eb',
+    borderColor: colors.line,
+    padding: 6,
   },
-  taskInfo: {
-    flex: 1,
-    paddingRight: 12,
-  },
-  taskTitle: {
-    color: '#5194a8',
-    fontWeight: 'bold',
-    fontSize: 16,
-  },
-  taskTitleDone: {
-    color: '#a0aec0',
-    textDecorationLine: 'line-through',
-  },
-  taskProgress: {
-    color: '#659bad',
-    fontWeight: '600',
-    marginTop: 4,
-  },
-  taskProgressDone: {
-    color: '#48bb78',
-    fontWeight: '600',
-    marginTop: 4,
-  },
-  taskButton: {
-    backgroundColor: colors.white,
-    paddingVertical: 10,
-    paddingHorizontal: 16,
-    borderRadius: 16,
-    borderBottomWidth: 4,
-    borderBottomColor: '#d9eaf4',
-  },
-  taskButtonDone: {
-    backgroundColor: '#e2e8f0',
-    borderBottomWidth: 0,
-    marginTop: 4, // compensate for border loss
-  },
-  taskButtonPressed: {
-    borderBottomWidth: 0,
-    transform: [{ translateY: 4 }],
-  },
-  taskButtonText: {
-    color: '#659bad',
-    fontWeight: 'bold',
-  },
-  taskButtonTextDone: {
-    color: '#a0aec0',
-  }
+  shortcut: { flex: 1, minHeight: 68, alignItems: 'center', justifyContent: 'center', gap: 6, borderRadius: radius.sm },
+  shortcutPressed: { backgroundColor: colors.forest100 },
+  shortcutLabel: { ...typeScale.tiny, color: colors.ink },
+  mission: { gap: 4, paddingHorizontal: 14, paddingVertical: 12 },
+  missionPressed: { backgroundColor: colors.surfaceSunken },
+  missionHead: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 },
+  missionTitle: { flex: 1, fontWeight: '600' },
+  missionDone: { color: colors.ink3 },
+  missionReward: { ...typeScale.caption, fontWeight: '600', color: colors.forest600 },
+  missionProgress: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 6 },
+  missionCount: { ...typeScale.tiny, color: colors.ink2, fontVariant: ['tabular-nums'] },
 });

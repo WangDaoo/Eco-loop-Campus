@@ -5,15 +5,16 @@ import test from 'node:test';
 
 const source = readFileSync(join(__dirname, 'UserAvatar.tsx'), 'utf8');
 
-test('UserAvatar scales its white frame with avatar size so small leaderboard avatars do not overlap rank badges', () => {
-  assert.match(source, /avatarFrameBleed\s*=\s*Math\.max\(4,\s*Math\.round\(size \* 0\.07\)\)/);
-  assert.match(source, /avatarInnerPadding\s*=\s*Math\.max\(4,\s*Math\.round\(size \* 0\.055\)\)/);
-  assert.match(source, /top:\s*-avatarFrameBleed/);
-  assert.match(source, /left:\s*-avatarFrameBleed/);
-  assert.match(source, /right:\s*-avatarFrameBleed/);
-  assert.match(source, /bottom:\s*-avatarFrameBleed/);
-  assert.match(source, /padding:\s*avatarInnerPadding/);
-  assert.doesNotMatch(source, /top:\s*-16/);
-  assert.doesNotMatch(source, /left:\s*-16/);
-  assert.doesNotMatch(source, /padding:\s*12/);
+test('UserAvatar scales its frame and stays inside its box so small avatars do not overlap neighbours', () => {
+  assert.match(source, /frameRadius\s*=\s*Math\.round\(size \* 0\.26\)/);
+  assert.match(source, /width:\s*size,\s*height:\s*size,\s*borderRadius:\s*frameRadius/);
+  assert.match(source, /overflow:\s*'hidden'/);
+  assert.doesNotMatch(source, /(?:top|left|right|bottom):\s*-/);
+  assert.doesNotMatch(source, /elevation|shadow/);
+});
+
+test('UserAvatar keeps downloaded SVG presets so avatars do not blink on every screen', () => {
+  assert.match(source, /const svgCache = new Map<string, string>\(\)/);
+  assert.match(source, /<CachedSvg uri=\{imageUri\} onError=\{\(\) => setFailed\(true\)\} \/>/);
+  assert.doesNotMatch(source, /SvgUri/);
 });

@@ -1,160 +1,375 @@
-import React, { useState } from 'react';
-import { Modal, Pressable, StyleSheet, Text, View, Image } from 'react-native';
+import React, { useMemo, useState } from 'react';
+import { Image, Modal, Pressable, StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { Card } from '../components/Card';
-import { Screen } from '../components/Screen';
 import { AppButton } from '../components/AppButton';
+import { Text } from '../components/AppText';
+import { Badge } from '../components/Badge';
+import { DataEmptyState } from '../components/DataEmptyState';
+import { KeyValue } from '../components/List';
+import { Screen } from '../components/Screen';
+import { SegmentedControl } from '../components/SegmentedControl';
+import { Sheet } from '../components/Sheet';
 import { useAppContext } from '../context/AppContext';
 import { aiClassDisplayName } from '../services/predictionService';
 import { getPredictionStatusText, getPredictionStatusTone, getPredictionSubtitle } from '../services/predictionPresentation';
-import { getSubmissionStatusLabel, getSubmissionStatusTone, getWasteTypeDisplayName } from '../services/submissionPresentation';
-import type { ProofImage, RewardRedemption } from '../types';
-import { colors } from '../theme/colors';
+import { formatDate, formatDateTime } from '../services/dateLabels';
+import { getSubmissionStatusLabel, getSubmissionStatusTone, getVolunteerSubmissionStatusLabel, getWasteTypeDisplayName, getWasteUnitDisplayLabel } from '../services/submissionPresentation';
+import { displaySubmissionStatus, isWaitingForVolunteer } from '../services/scannerFlow';
+import type { EcoPointTransaction, ProofImage, RecyclingSubmission, RewardRedemption } from '../types';
+import { colors, radius } from '../theme/colors';
+import { typeScale } from '../theme/typography';
 
-function pointStatusText(status: 'pending' | 'confirmed' | 'rejected') {
-  switch (status) {
-    case 'confirmed':
-      return 'Đã cộng';
-    case 'rejected':
-      return 'Bị từ chối';
-    case 'pending':
-    default:
-      return 'Chờ xử lý';
+function groupByDay(submissions: RecyclingSubmission[]) {
+  const groups: { day: string; items: RecyclingSubmission[] }[] = [];
+  const seen = new Map<string, number>();
+  for (const item of submissions) {
+    const key = formatDate(item.createdAt);
+    if (seen.has(key)) {
+      groups[seen.get(key)!].items.push(item);
+    } else {
+      seen.set(key, groups.length);
+      groups.push({ day: key, items: [item] });
+    }
   }
+  return groups;
 }
 
-function redemptionStatusText(status: RewardRedemption['status']) {
-  switch (status) {
-    case 'pending':
-      return 'Chờ quét mã';
-    case 'fulfilled':
-      return 'Đã nhận quà';
-    case 'cancelled':
-      return 'Đã hoàn tác';
-    case 'expired':
-      return 'Mã đã hết hạn';
-    case 'rejected':
-      return 'Bị từ chối';
-    case 'requested':
-    default:
-      return 'Chờ duyệt';
-  }
+function redemptionStatusLabel(status: RewardRedemption['status']) {
+  const labels: Record<RewardRedemption['status'], string> = {
+    requested: 'Chờ duyệt',
+    pending: 'Chờ quét mã',
+    fulfilled: 'Đã hoàn tất',
+    expired: 'Mã đã hết hạn',
+    cancelled: 'Đã hủy',
+    rejected: 'Từ chối',
+  };
+  return labels[status];
 }
+
+type Segment = 'recycle' | 'rewards' | 'ai';
+type VolunteerSegment = 'done' | 'waiting';
+
+const STUDENT_SEGMENTS = [
+  { id: 'recycle', label: 'Tái chế' },
+  { id: 'rewards', label: 'Đổi quà' },
+  { id: 'ai', label: 'AI' },
+] as const;
+
+// Tình nguyện viên không đổi quà hay gửi rác, nên hai tab kia của sinh viên luôn trống với họ.
+const VOLUNTEER_SEGMENTS = [
+  { id: 'done', label: 'Đã xử lý' },
+  { id: 'waiting', label: 'Đang chờ' },
+] as const;
 
 export default function HistoryScreen({ navigation }: any) {
-  const { aiPredictions, currentUser, pointTransactions, rewardRedemptions, submissions, stations, wasteTypes } = useAppContext();
+  const {
+    aiPredictions,
+    currentUser,
+    pointTransactions,
+    rewardRedemptions,
+    submissions,
+    stations,
+    users,
+    wasteTypes,
+  } = useAppContext();
+
+  const [segment, setSegment] = useState<Segment>('recycle');
+  const [volunteerSegment, setVolunteerSegment] = useState<VolunteerSegment>('done');
+  const [selectedSubmission, setSelectedSubmission] = useState<RecyclingSubmission | null>(null);
   const [proofPreviewRecord, setProofPreviewRecord] = useState<ProofImage | null>(null);
-  const userSubmissions =
-    currentUser.role === 'student'
+
+  const isStudent = currentUser.role === 'student';
+  const submissionStatusLabel = isStudent ? getSubmissionStatusLabel : getVolunteerSubmissionStatusLabel;
+
+  const userSubmissions = useMemo(() =>
+    isStudent
       ? submissions.filter(item => item.userId === currentUser.id)
-      : submissions.filter(
-          item =>
-            item.verifiedBy === currentUser.id ||
-            ['QR_SCANNED', 'CREATED', 'PENDING_REVIEW', 'POINT_PENDING'].includes(item.status)
-        );
-  const userTransactions =
-    currentUser.role === 'student'
-      ? pointTransactions.filter(item => item.userId === currentUser.id)
-      : pointTransactions.filter(item => userSubmissions.some(submission => submission.id === item.submissionId));
-  const userRewardRedemptions = rewardRedemptions.filter(item => item.userId === currentUser.id);
-  const userAiPredictions =
-    currentUser.role === 'student' ? aiPredictions.filter(item => item.userId === currentUser.id) : aiPredictions;
+      : submissions.filter(item =>
+          volunteerSegment === 'waiting'
+            ? isWaitingForVolunteer(item)
+            // Mã hết hạn mà chưa ai quét thì không phải việc xác minh của tình nguyện viên.
+            : item.verifiedBy === currentUser.id && !isWaitingForVolunteer(item)
+        ),
+    [submissions, currentUser.id, isStudent, volunteerSegment]
+  );
+
+  const userRewardRedemptions = useMemo(
+    () => rewardRedemptions.filter(item => item.userId === currentUser.id),
+    [rewardRedemptions, currentUser.id]
+  );
+
+  const userAiPredictions = useMemo(
+    () =>
+      isStudent
+        ? aiPredictions.filter(item => item.userId === currentUser.id)
+        : aiPredictions,
+    [aiPredictions, currentUser.id, isStudent]
+  );
+
+  const sortedRedemptions = useMemo(() => {
+    const active = userRewardRedemptions.filter(
+      item => item.status === 'pending' || item.status === 'requested'
+    );
+    const other = userRewardRedemptions.filter(
+      item => item.status !== 'pending' && item.status !== 'requested'
+    );
+    return [...active, ...other];
+  }, [userRewardRedemptions]);
+
+  const submissionGroups = useMemo(
+    () => groupByDay([...userSubmissions].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())),
+    [userSubmissions]
+  );
+
+  const getPointsForSubmission = (submissionId: string): EcoPointTransaction | undefined =>
+    pointTransactions.find(tx => tx.submissionId === submissionId && tx.type === 'earn');
 
   return (
-    <Screen scroll>
-      <Text style={styles.title}>{currentUser.role === 'student' ? 'Lịch sử của bạn' : 'Lịch sử xác minh'}</Text>
-      <Text style={styles.section}>Giao dịch tái chế</Text>
-      {userSubmissions.map(item => {
-        const station = stations.find(stationItem => stationItem.id === item.binId);
-        const wasteName = getWasteTypeDisplayName(wasteTypes, item.wasteTypeId);
-        const tone = getSubmissionStatusTone(item.status);
-        return (
-          <Card key={item.id} style={styles.item}>
-            <View style={styles.row}>
-              <Text style={styles.action}>{wasteName}</Text>
-              <Text style={[styles.statusBadge, styles[tone]]}>{getSubmissionStatusLabel(item.status)}</Text>
-            </View>
-            <Text style={styles.time}>{item.quantity} {item.unit} tại {station?.name ?? item.binId}</Text>
-            <Text style={styles.time}>QR: {item.qrToken}</Text>
-            {item.actualQuantity ? <Text style={styles.time}>Thực tế: {item.actualQuantity} {item.unit}</Text> : null}
-            {item.volunteerNote ? <Text style={styles.time}>Ghi chú: {item.volunteerNote}</Text> : null}
-            {item.pointsPerUnitSnapshot != null ? <Text style={styles.time}>Mức điểm áp dụng: {item.pointsPerUnitSnapshot} điểm/{item.unit}</Text> : null}
-            {item.riskReasons?.length ? <Text style={styles.time}>Giao dịch đã được chuyển kiểm tra bổ sung.</Text> : null}
-            {item.proofImage ? (
-              <Pressable style={styles.proofPreviewCard} onPress={() => setProofPreviewRecord(item.proofImage ?? null)}>
-                <Image source={{ uri: item.proofImage.imageUrl }} style={styles.proofThumbnail} />
-                <View style={styles.proofCopy}>
-                  <Text style={styles.proofTitle}>Ảnh minh chứng</Text>
-                  <Text style={styles.proofText}>Chạm để xem ảnh xác minh</Text>
+    <Screen
+      scroll
+      title={isStudent ? 'Lịch sử của bạn' : 'Lịch sử xác minh'}
+    >
+      {isStudent ? (
+        <SegmentedControl options={STUDENT_SEGMENTS} value={segment} onChange={setSegment} label="Chọn mục lịch sử" />
+      ) : (
+        <SegmentedControl options={VOLUNTEER_SEGMENTS} value={volunteerSegment} onChange={setVolunteerSegment} label="Chọn mục lịch sử" />
+      )}
+
+      {/* Tab Giao dịch tái chế */}
+      {segment === 'recycle' ? (
+        userSubmissions.length === 0 ? (
+          <DataEmptyState
+            icon="leaf-outline"
+            title={isStudent ? 'Chưa có giao dịch tái chế' : volunteerSegment === 'waiting' ? 'Không có lượt nào đang chờ' : 'Chưa xử lý lượt nào'}
+            message={isStudent ? 'Mỗi lần nộp rác tái chế sẽ xuất hiện tại đây.' : 'Lượt gửi rác tại trạm bạn trực sẽ hiện ở đây.'}
+          />
+        ) : (
+          <>
+            {submissionGroups.map(group => (
+              <View key={group.day}>
+                <Text style={styles.dayLabel}>{group.day}</Text>
+                <View style={styles.listGroup}>
+                  {group.items.map((item, idx) => {
+                    const station = stations.find(s => s.id === item.binId);
+                    const wasteName = getWasteTypeDisplayName(wasteTypes, item.wasteTypeId);
+                    const unit = getWasteUnitDisplayLabel(item.unit);
+                    const status = displaySubmissionStatus(item);
+                    const pointTx = getPointsForSubmission(item.id);
+                    return (
+                      <Pressable
+                        key={item.id}
+                        style={({ pressed }) => [
+                          styles.listRow,
+                          idx > 0 && styles.listRowDivided,
+                          pressed && styles.pressed,
+                        ]}
+                        onPress={() => setSelectedSubmission(item)}
+                        accessibilityRole="button"
+                        accessibilityLabel={`${wasteName}, ${submissionStatusLabel(status)}`}
+                      >
+                        <View style={styles.listRowBody}>
+                          <Text style={typeScale.bodyStrong} numberOfLines={1}>{wasteName}</Text>
+                          <Text style={[typeScale.caption, { color: colors.ink3 }]}>
+                            {item.quantity} {unit} · {station?.name ?? item.binId}
+                          </Text>
+                        </View>
+                        <View style={styles.listRowTrailing}>
+                          {pointTx ? (
+                            <Text style={styles.pointsEarned}>+{pointTx.points} điểm</Text>
+                          ) : null}
+                          <Badge label={submissionStatusLabel(status)} tone={getSubmissionStatusTone(status)} />
+                        </View>
+                      </Pressable>
+                    );
+                  })}
                 </View>
-              </Pressable>
-            ) : null}
-            {item.userId===currentUser.id && ['REJECTED','POINT_CONFIRMED'].includes(item.status) && <AppButton title="Gửi khiếu nại" variant="light" onPress={()=>navigation.navigate('DailyTools',{submissionId:item.id})}/>}
-          </Card>
-        );
-      })}
-
-      <Text style={styles.section}>Lịch sử AI</Text>
-      {userAiPredictions.length ? (
-        userAiPredictions.map(item => {
-          const station = stations.find(stationItem => stationItem.id === item.binId);
-          const tone = getPredictionStatusTone(item.status);
-          return (
-            <Card key={item.id} style={styles.item}>
-              <View style={styles.row}>
-                <Text style={styles.action}>Nhận diện: {aiClassDisplayName(item.className)}</Text>
-                <Text style={[styles.statusBadge, styles[tone]]}>{getPredictionStatusText(item.status)}</Text>
               </View>
-              <Text style={styles.time}>{getPredictionSubtitle(item, station?.name)}</Text>
-              <Text style={styles.time}>{item.timestamp.toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' })}</Text>
-              {item.imageName ? <Text style={styles.time}>Ảnh: {item.imageName}</Text> : null}
-            </Card>
-          );
-        })
-      ) : (
-        <View style={styles.emptyContainer}>
-          <Image source={require('../assets/mascot_2.png')} style={styles.mascot} />
-          <Text style={styles.empty}>Chưa có lượt AI nào được lưu.</Text>
-        </View>
-      )}
+            ))}
+          </>
+        )
+      ) : null}
 
-      <Text style={styles.section}>Lịch sử Ecopoint</Text>
-      {userTransactions.map(item => (
-        <Card key={item.id} style={styles.item}>
-          <Text style={styles.action}>{item.description}</Text>
-          <Text style={[styles.amount, item.type === 'earn' ? styles.earn : styles.spend]}>{item.type === 'earn' ? '+' : '-'}{item.points} Ecopoint</Text>
-          <Text style={styles.time}>{item.createdAt.toLocaleDateString('vi-VN')} - {pointStatusText(item.status)}</Text>
-        </Card>
-      ))}
-
-      <Text style={styles.section}>Yêu cầu đổi thưởng</Text>
-      {userRewardRedemptions.length ? (
-        userRewardRedemptions.map(item => (
-          <Card key={item.id} style={styles.item}>
-            <View style={styles.row}>
-              <Text style={styles.action}>{item.rewardLabel}</Text>
-              <Text style={styles.status}>{redemptionStatusText(item.status)}</Text>
+      {/* Tab Yêu cầu đổi thưởng */}
+      {segment === 'rewards' ? (
+        userRewardRedemptions.length === 0 ? (
+          <View style={styles.rewardEmptyCard}>
+            <View style={styles.rewardEmptyIconWrap}>
+              <Ionicons name="gift-outline" size={24} color={colors.forest600} />
             </View>
-            <Text style={styles.amount}>-{item.costPoints} Ecopoint</Text>
-            <Text style={styles.time}>{item.requestedAt.toLocaleDateString('vi-VN')}</Text>
-            {item.adminNote ? <Text style={styles.time}>Ghi chú admin: {item.adminNote}</Text> : null}
-          </Card>
-        ))
-      ) : (
-        <Card style={styles.rewardEmptyCard}>
-          <View style={styles.rewardEmptyIconWrap}>
-            <Ionicons name="gift-outline" size={32} color={colors.ecoDarkBlue} />
+            <Text style={[typeScale.bodyStrong, { textAlign: 'center' }]}>Chưa có yêu cầu đổi thưởng</Text>
+            <Text style={[typeScale.caption, styles.rewardEmptyText]}>
+              Khi bạn đổi quà, yêu cầu sẽ xuất hiện tại đây để theo dõi trạng thái.
+            </Text>
           </View>
-          <Text style={styles.rewardEmptyTitle}>Chưa có yêu cầu đổi thưởng</Text>
-          <Text style={styles.rewardEmptyText}>Khi bạn đổi quà, yêu cầu sẽ xuất hiện tại đây để theo dõi trạng thái.</Text>
-        </Card>
-      )}
-      <Modal visible={Boolean(proofPreviewRecord)} transparent animationType="fade" onRequestClose={() => setProofPreviewRecord(null)}>
+        ) : (
+          <View style={styles.listGroup}>
+            {sortedRedemptions.map((item, idx) => (
+              <View
+                key={item.id}
+                style={[styles.listRow, idx > 0 && styles.listRowDivided]}
+              >
+                <View style={styles.listRowBody}>
+                  <Text style={typeScale.bodyStrong} numberOfLines={1}>{item.rewardLabel}</Text>
+                  <Text style={[typeScale.caption, { color: colors.ink3 }]}>
+                    {item.costPoints.toLocaleString('vi-VN')} điểm · {formatDate(item.requestedAt)}
+                  </Text>
+                  {item.adminNote ? (
+                    <Text style={[typeScale.caption, { color: colors.ink2 }]}>{item.adminNote}</Text>
+                  ) : null}
+                </View>
+                <Badge label={redemptionStatusLabel(item.status)} tone={
+                  item.status === 'fulfilled' ? 'success'
+                    : item.status === 'pending' || item.status === 'requested' ? 'info'
+                      : 'muted'
+                } />
+              </View>
+            ))}
+          </View>
+        )
+      ) : null}
+
+      {/* Tab Lịch sử AI */}
+      {segment === 'ai' ? (
+        userAiPredictions.length === 0 ? (
+          <DataEmptyState
+            icon="eye-outline"
+            title="Chưa có lượt AI nào được lưu"
+            message="Nhận diện phế liệu bằng AI sẽ xuất hiện tại đây."
+          />
+        ) : (
+          <>
+            <Text style={styles.sectionLabel}>Lịch sử AI</Text>
+            <View style={styles.listGroup}>
+              {userAiPredictions.map((item, idx) => {
+                const station = stations.find(s => s.id === item.binId);
+                const tone = getPredictionStatusTone(item.status);
+                return (
+                  <View key={item.id} style={[styles.listRow, idx > 0 && styles.listRowDivided]}>
+                    <View style={styles.listRowBody}>
+                      <Text style={typeScale.bodyStrong} numberOfLines={1}>
+                        {aiClassDisplayName(item.className)}
+                      </Text>
+                      <Text style={[typeScale.caption, { color: colors.ink3 }]}>
+                        {getPredictionSubtitle(item, station?.name)}
+                      </Text>
+                      <Text style={[typeScale.tiny, { color: colors.ink3 }]}>
+                        {formatDateTime(item.timestamp)}
+                      </Text>
+                    </View>
+                    <Badge label={getPredictionStatusText(item.status)} tone={tone} />
+                  </View>
+                );
+              })}
+            </View>
+          </>
+        )
+      ) : null}
+
+      {/* Sheet chi tiết lượt tái chế */}
+      <Sheet
+        visible={Boolean(selectedSubmission)}
+        onClose={() => setSelectedSubmission(null)}
+        title="Chi tiết lượt tái chế"
+        footer={
+          selectedSubmission &&
+          selectedSubmission.userId === currentUser.id &&
+          ['REJECTED', 'POINT_CONFIRMED'].includes(selectedSubmission.status) ? (
+            <AppButton
+              title="Gửi khiếu nại"
+              variant="light"
+              onPress={() => {
+                setSelectedSubmission(null);
+                navigation.navigate('DailyTools', { submissionId: selectedSubmission.id });
+              }}
+            />
+          ) : undefined
+        }
+      >
+        {selectedSubmission ? (() => {
+          // Dùng tên 'item' để khớp với quy ước chung trong màn hình
+          const item = selectedSubmission;
+          return (
+            <>
+              <Badge
+                label={submissionStatusLabel(displaySubmissionStatus(item))}
+                tone={getSubmissionStatusTone(displaySubmissionStatus(item))}
+              />
+              {!isStudent ? (
+                <KeyValue label="Sinh viên" value={users.find(user => user.id === item.userId)?.name ?? 'Không rõ'} />
+              ) : null}
+              <KeyValue label="Loại phế liệu" value={getWasteTypeDisplayName(wasteTypes, item.wasteTypeId)} />
+              <KeyValue
+                label="Số lượng"
+                value={`${item.quantity} ${getWasteUnitDisplayLabel(item.unit)}`}
+              />
+              <KeyValue
+                label="Trạm"
+                value={stations.find(s => s.id === item.binId)?.name ?? item.binId}
+              />
+              <KeyValue label="Thời gian" value={formatDateTime(item.createdAt)} />
+              {item.actualQuantity != null ? (
+                <KeyValue
+                  label="Thực tế"
+                  value={`${item.actualQuantity} ${getWasteUnitDisplayLabel(item.unit)}`}
+                />
+              ) : null}
+              {item.pointsPerUnitSnapshot != null ? (
+                <KeyValue
+                  label="Mức điểm áp dụng"
+                  value={`${item.pointsPerUnitSnapshot} điểm/${getWasteUnitDisplayLabel(item.unit)}`}
+                />
+              ) : null}
+              {item.volunteerNote ? (
+                <KeyValue label="Ghi chú" value={item.volunteerNote} />
+              ) : null}
+              {item.riskReasons?.length ? (
+                <Text style={[typeScale.caption, { color: colors.warn }]}>
+                  Giao dịch đã được chuyển kiểm tra bổ sung.
+                </Text>
+              ) : null}
+              {/* Ảnh minh chứng */}
+              {item.proofImage ? (
+                <Pressable
+                  style={styles.proofPreviewCard}
+                  onPress={() => setProofPreviewRecord(item.proofImage ?? null)}
+                  accessibilityRole="button"
+                  accessibilityLabel="Xem ảnh minh chứng"
+                >
+                  <Image source={{ uri: item.proofImage.imageUrl }}
+                    style={styles.proofThumbnail}
+                    onError={() => undefined}
+                  />
+                  <View style={styles.proofCopy}>
+                    <Text style={typeScale.bodyStrong}>Ảnh minh chứng</Text>
+                    <Text style={[typeScale.caption, { color: colors.ink3 }]}>Chạm để xem ảnh xác minh</Text>
+                  </View>
+                </Pressable>
+              ) : null}
+            </>
+          );
+        })() : null}
+      </Sheet>
+
+      {/* Xem ảnh minh chứng toàn màn hình */}
+      <Modal
+        visible={Boolean(proofPreviewRecord)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setProofPreviewRecord(null)}
+      >
         <Pressable style={styles.previewOverlay} onPress={() => setProofPreviewRecord(null)}>
           <View style={styles.previewPanel}>
-            <Text style={styles.previewTitle}>Ảnh minh chứng</Text>
-            {proofPreviewRecord ? <Image source={{ uri: proofPreviewRecord.imageUrl }} style={styles.previewImage} /> : null}
-            <Text style={styles.previewClose}>Chạm để đóng</Text>
+            <Text style={[typeScale.heading, { marginBottom: 10 }]}>Ảnh minh chứng</Text>
+            {proofPreviewRecord ? (
+              <Image
+                source={{ uri: proofPreviewRecord.imageUrl }}
+                style={styles.previewImage}
+                onError={() => undefined}
+              />
+            ) : null}
+            <Text style={[typeScale.caption, { color: colors.ink3, textAlign: 'center', marginTop: 10 }]}>
+              Chạm để đóng
+            </Text>
           </View>
         </Pressable>
       </Modal>
@@ -163,87 +378,116 @@ export default function HistoryScreen({ navigation }: any) {
 }
 
 const styles = StyleSheet.create({
-  title: { color: colors.ink, fontSize: 30, fontWeight: '900', marginBottom: 14 },
-  section: { color: colors.green, fontSize: 19, fontWeight: '900', marginTop: 8, marginBottom: 10 },
-  item: { marginBottom: 10 },
-  row: { flexDirection: 'row', justifyContent: 'space-between', gap: 10 },
-  action: { color: colors.ink, fontSize: 17, fontWeight: '900', flex: 1 },
-  status: { color: colors.coralDark, fontWeight: '900' },
-  statusBadge: { borderRadius: 12, overflow: 'hidden', paddingHorizontal: 10, paddingVertical: 6, fontSize: 12, fontWeight: '900' },
-  success: { backgroundColor: colors.mint, color: colors.green },
-  warning: { backgroundColor: colors.gold, color: colors.ink },
-  danger: { backgroundColor: colors.coral, color: colors.white },
-  info: { backgroundColor: colors.ecoPill, color: colors.ecoDarkBlue },
-  muted: { backgroundColor: colors.cream, color: colors.muted },
-  amount: { color: colors.coralDark, fontSize: 18, fontWeight: '900', marginTop: 5 },
-  earn: { color: colors.green },
-  spend: { color: colors.coralDark },
-  time: { color: colors.muted, marginTop: 4 },
-  proofPreviewCard: {
+  dayLabel: {
+    ...typeScale.tiny,
+    color: colors.ink3,
+    marginBottom: 4,
+    marginTop: 4,
+  },
+  listGroup: {
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.line,
+    borderRadius: radius.md,
+    overflow: 'hidden',
+  },
+  listRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    backgroundColor: colors.cream,
-    borderRadius: 16,
-    marginTop: 10,
-    padding: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    minHeight: 56,
   },
-  proofThumbnail: { width: 64, height: 64, borderRadius: 12, backgroundColor: colors.ecoPill },
-  proofCopy: { flex: 1 },
-  proofTitle: { color: colors.ink, fontWeight: '900' },
-  proofText: { color: colors.muted, fontWeight: '700', marginTop: 2 },
+  listRowDivided: {
+    borderTopWidth: 1,
+    borderTopColor: colors.line,
+  },
+  listRowBody: {
+    flex: 1,
+    minWidth: 0,
+    gap: 2,
+  },
+  listRowTrailing: {
+    alignItems: 'flex-end',
+    gap: 4,
+    maxWidth: '48%',
+  },
+  pointsEarned: {
+    ...typeScale.tiny,
+    color: colors.ok,
+    fontWeight: '600',
+  },
+  pressed: {
+    backgroundColor: colors.surfaceSunken,
+  },
+  sectionLabel: {
+    ...typeScale.label,
+    color: colors.ink2,
+  },
+  rewardEmptyCard: {
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 28,
+    paddingHorizontal: 16,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.line,
+    borderRadius: radius.md,
+  },
+  rewardEmptyIconWrap: {
+    width: 48,
+    height: 48,
+    borderRadius: radius.md,
+    backgroundColor: colors.forest100,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 4,
+  },
+  rewardEmptyText: {
+    color: colors.ink3,
+    textAlign: 'center',
+    maxWidth: 280,
+  },
+  proofPreviewCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: colors.surfaceSunken,
+    borderWidth: 1,
+    borderColor: colors.line,
+    borderRadius: radius.md,
+    padding: 10,
+  },
+  proofThumbnail: {
+    width: 64,
+    height: 64,
+    borderRadius: radius.sm,
+    backgroundColor: colors.forest100,
+  },
+  proofCopy: {
+    flex: 1,
+    gap: 2,
+  },
   previewOverlay: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(16, 29, 38, 0.72)',
+    backgroundColor: 'rgba(10, 26, 20, 0.72)',
     padding: 20,
   },
   previewPanel: {
     width: '100%',
     maxWidth: 360,
-    backgroundColor: colors.white,
-    borderRadius: 24,
-    padding: 14,
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    padding: 16,
   },
-  previewTitle: { color: colors.ink, fontSize: 18, fontWeight: '900', marginBottom: 10 },
-  previewImage: { width: '100%', height: 360, borderRadius: 18, backgroundColor: colors.ecoPill, resizeMode: 'contain' },
-  previewClose: { color: colors.muted, fontWeight: '800', marginTop: 10, textAlign: 'center' },
-  emptyContainer: { alignItems: 'center', marginVertical: 20 },
-  mascot: { width: 120, height: 120, resizeMode: 'contain', marginBottom: 12 },
-  empty: { color: colors.muted, fontWeight: '700', textAlign: 'center' },
-  rewardEmptyCard: {
-    backgroundColor: colors.white,
-    borderWidth: 2,
-    borderColor: colors.ecoPill,
-    alignItems: 'center',
-    marginBottom: 10,
-    paddingVertical: 24,
+  previewImage: {
+    width: '100%',
+    height: 360,
+    borderRadius: radius.md,
+    backgroundColor: colors.forest100,
+    resizeMode: 'contain',
   },
-  rewardEmptyIconWrap: {
-    width: 64,
-    height: 64,
-    borderRadius: 22,
-    backgroundColor: colors.ecoBlue,
-    borderBottomWidth: 4,
-    borderBottomColor: colors.ecoCardShadow,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 14,
-  },
-  rewardEmptyTitle: {
-    color: colors.ecoDarkBlue,
-    fontSize: 17,
-    fontWeight: '900',
-    textAlign: 'center',
-  },
-  rewardEmptyText: {
-    color: '#659bad',
-    fontSize: 13,
-    fontWeight: '700',
-    lineHeight: 20,
-    marginTop: 6,
-    maxWidth: 280,
-    textAlign: 'center',
-  }
 });

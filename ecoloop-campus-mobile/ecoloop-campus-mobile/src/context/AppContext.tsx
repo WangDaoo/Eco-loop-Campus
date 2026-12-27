@@ -48,8 +48,12 @@ type AppContextValue = {
   currentUser: UserProfile;
   isAuthenticated: boolean;
   isLoading: boolean;
+  /** Đã tải dữ liệu thành công ít nhất một lần trong phiên này. */
+  hasLoadedData: boolean;
   syncSource: SyncSource;
   syncError: string;
+  /** Tải lại dữ liệu ngay, dùng cho kéo xuống để làm mới và nút thử lại. */
+  refresh: () => Promise<void>;
   users: UserProfile[];
   points: number;
   pointTransactions: EcoPointTransaction[];
@@ -118,6 +122,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [users, setUsers] = useState<UserProfile[]>([]);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [hasLoadedData, setHasLoadedData] = useState(false);
   const [syncSource, setSyncSource] = useState<SyncSource>('backend');
   const [syncError, setSyncError] = useState('');
   const [aiPredictions, setAiPredictions] = useState<PredictionRecord[]>([]);
@@ -148,6 +153,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setDutyShifts([]);
     setCollectionTasks([]);
     setIsAuthenticated(false);
+    setHasLoadedData(false);
     setCurrentUser(EMPTY_USER);
     setUsers([]);
     setAiPredictions([]);
@@ -242,6 +248,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setDutyShifts(data.dutyShifts ?? []);
         setCollectionTasks(data.collectionTasks ?? []);
         setDutyStationId(state.dutyStationId);
+        setHasLoadedData(true);
         setSyncSource(state.syncSource);
         setSyncError(data.offlineCached ? 'Đang xem dữ liệu đã lưu. Bản nháp sẽ được gửi khi kết nối trở lại.' : state.syncError);
         void syncDrafts().catch(error=>setSyncError(messageOf(error)));
@@ -307,6 +314,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       subscription.remove();
     };
   }, [currentUser.id, currentUser.role, currentUser.requiresProfileCompletion, hydrateRemoteData, isAuthenticated]);
+
+  // Kéo để làm mới giữ nguyên một hàm khi điểm thay đổi, như vòng tự cập nhật ở trên.
+  const currentUserRef = useRef(currentUser);
+  currentUserRef.current = currentUser;
+  const refresh = useCallback(async () => {
+    if (!isAuthenticated || !currentUser.id || currentUser.requiresProfileCompletion) return;
+    await hydrateRemoteData(currentUserRef.current);
+  }, [hydrateRemoteData, isAuthenticated]);
 
   const points = useMemo(
     () => resolveWalletPoints({ profilePoints: currentUser.points, pointTransactions, syncSource }),
@@ -591,8 +606,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       users,
       isAuthenticated,
       isLoading,
+      hasLoadedData,
       syncSource,
       syncError,
+      refresh,
       points,
       pointTransactions,
       aiPredictions,
@@ -637,8 +654,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       users,
       isAuthenticated,
       isLoading,
+      hasLoadedData,
       syncSource,
       syncError,
+      refresh,
       points,
       pointTransactions,
       aiPredictions,

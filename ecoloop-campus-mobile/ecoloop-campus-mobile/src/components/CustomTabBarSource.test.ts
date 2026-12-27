@@ -11,33 +11,33 @@ test('CustomTabBar uses safe area insets and stable press targets', () => {
   assert.match(source, /const bottomPadding\s*=\s*insets\.bottom/);
   assert.match(source, /Pressable/);
   assert.match(source, /hitSlop/);
-  assert.match(source, /paddingHorizontal:\s*0/);
-  assert.match(source, /backgroundColor:\s*colors\.ecoNav/);
+  assert.match(source, /navItem:\s*\{[^}]*flex:\s*1,[^}]*height:\s*'100%'/s);
   assert.doesNotMatch(source, /maxWidth:\s*400/);
-  assert.doesNotMatch(source, /FLOATING_TAB_BAR_TOP_GAP/);
-  assert.doesNotMatch(source, /centerButton/);
-  assert.doesNotMatch(source, /centerItemWrapper/);
-  assert.doesNotMatch(source, /centerLabel/);
   assert.doesNotMatch(source, /Math\.max\(insets\.bottom,\s*10\)\s*\+\s*8/);
-  assert.doesNotMatch(source, /position:\s*'absolute'/);
-  assert.doesNotMatch(source, /top:\s*-[0-9]/);
   assert.doesNotMatch(source, /TouchableOpacity/);
 });
 
-test('CustomTabBar does not draw a shadow seam above the rounded bar', () => {
-  assert.doesNotMatch(source, /shadowOffset:\s*\{\s*width:\s*0,\s*height:\s*-/);
-  assert.doesNotMatch(source, /elevation:\s*(?:[1-9]|[1-9][0-9])/);
-  assert.match(source, /overflow:\s*'hidden'/);
+test('CustomTabBar stays docked: nothing floats above the bar or overlaps page content', () => {
+  assert.doesNotMatch(source, /FLOATING_TAB_BAR_TOP_GAP/);
+  assert.doesNotMatch(source, /centerButton|centerItemWrapper|centerLabel/);
+  assert.doesNotMatch(source, /position:\s*'absolute'/);
+  assert.doesNotMatch(source, /(?:top|marginTop):\s*-[0-9]/);
 });
 
-test('CustomTabBar keeps the outer wrapper transparent so rounded corners do not show a stray edge', () => {
-  assert.doesNotMatch(source, /container:\s*\{[^}]*backgroundColor:\s*colors\.ecoNav/s);
-  assert.match(source, /navBar:\s*\{[^}]*backgroundColor:\s*colors\.ecoNav/s);
+test('CustomTabBar separates from the page with a hairline, not a shadow or rounded corners', () => {
+  assert.match(source, /container:\s*\{[^}]*borderTopWidth:\s*1,[^}]*borderTopColor:\s*colors\.line/s);
+  assert.doesNotMatch(source, /shadow|elevation/);
+  assert.doesNotMatch(source, /borderTop(?:Left|Right)Radius/);
 });
 
-test('CustomTabBar uses a straight top edge without rounded menu corners', () => {
-  assert.match(source, /borderTopLeftRadius:\s*0/);
-  assert.match(source, /borderTopRightRadius:\s*0/);
-  assert.doesNotMatch(source, /borderTopLeftRadius:\s*32/);
-  assert.doesNotMatch(source, /borderTopRightRadius:\s*32/);
+test('CustomTabBar paints the safe area below the bar with the same surface as the bar', () => {
+  assert.match(source, /container:\s*\{[^}]*backgroundColor:\s*colors\.surface/s);
+  assert.match(source, /navBar:\s*\{[^}]*backgroundColor:\s*colors\.surface/s);
+});
+
+test('CustomTabBar marks the open tab for screen readers as well as by color', () => {
+  assert.match(source, /accessibilityRole="tab"/);
+  assert.match(source, /accessibilityState=\{\{ selected: isFocused \}\}/);
+  assert.match(source, /isFocused && styles\.iconWrapperActive/);
+  assert.match(source, /isFocused && styles\.navLabelActive/);
 });

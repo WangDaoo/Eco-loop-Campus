@@ -1,38 +1,86 @@
 import React from 'react';
+import { Linking, StyleSheet, View } from 'react-native';
+import Constants from 'expo-constants';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { StyleSheet, Text, View } from 'react-native';
-import { Card } from '../components/Card';
+import { BinGroupMark } from '../components/BinGroupMark';
+import { SectionHeader } from '../components/Card';
+import { ListGroup, ListRow } from '../components/List';
 import { Screen } from '../components/Screen';
-import { RootStackParamList } from '../types';
+import { Text } from '../components/AppText';
 import { colors } from '../theme/colors';
+import { typeScale } from '../theme/typography';
+import { BIN_GROUPS } from '../services/binGroupPresentation';
+import { RootStackParamList } from '../types';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'About'>;
 
-export default function AboutScreen({ navigation }: Props) {
+const appVersion = Constants.expoConfig?.version;
+
+export default function AboutScreen(_: Props) {
   return (
-    <Screen scroll>
-      <Text style={styles.back} onPress={() => navigation.pop()}>Quay lại</Text>
-      <Text style={styles.title}>Về Eco-loop Campus</Text>
-      <Card>
-        <Text style={styles.body}>Eco-loop Campus giúp sinh viên gửi rác đúng trạm, tạo QR giao dịch, tích Ecopoint sau khi được xác nhận và đổi phần thưởng xanh trong khuôn viên.</Text>
-        <Text style={styles.note}>AI chỉ đóng vai trò gợi ý phân loại. Điểm được cộng sau khi tình nguyện viên hoặc quản trị viên xác minh lượt gửi rác.</Text>
-      </Card>
-      <View style={styles.grid}>
-        <Card style={styles.card}><Text style={styles.stat}>3+</Text><Text style={styles.label}>trạm thu gom trong khuôn viên</Text></Card>
-        <Card style={styles.card}><Text style={styles.stat}>QR</Text><Text style={styles.label}>mỗi lượt gửi rác có mã xác nhận riêng</Text></Card>
-        <Card style={styles.card}><Text style={styles.stat}>Ecopoint</Text><Text style={styles.label}>điểm được cộng sau khi xác minh</Text></Card>
+    <Screen scroll title="Về Eco-loop Campus">
+      <Text style={typeScale.body}>
+        Eco-loop Campus giúp sinh viên gửi rác đúng trạm thu gom trong khuôn viên trường.
+        Lượt gửi được tình nguyện viên xác nhận, sau đó điểm Ecopoint được cộng vào tài khoản.
+      </Text>
+
+      <View style={styles.section}>
+        <SectionHeader title="Cách nhận điểm" />
+        <ListGroup>
+          <ListRow
+            title="1. Tạo lượt gửi rác"
+            subtitle="Chọn loại rác và trạm thu gom, nhận mã QR."
+            icon="qr-code-outline"
+          />
+          <ListRow
+            title="2. Xuất trình mã QR"
+            subtitle="Cho tình nguyện viên tại trạm quét mã để xác nhận."
+            icon="scan-outline"
+          />
+          <ListRow
+            title="3. Nhận điểm"
+            subtitle="Điểm Ecopoint được cộng sau khi tình nguyện viên xác nhận."
+            icon="checkmark-circle-outline"
+          />
+        </ListGroup>
+      </View>
+
+      <View style={styles.section}>
+        <SectionHeader title="Nhóm thùng rác" />
+        <ListGroup>
+          {BIN_GROUPS.map(group => (
+            <ListRow
+              key={group.id}
+              title={group.label}
+              subtitle={group.examples}
+              leading={<BinGroupMark group={group.id} size={36} />}
+            />
+          ))}
+        </ListGroup>
+      </View>
+
+      <View style={styles.section}>
+        <SectionHeader title="Hỗ trợ" />
+        <ListGroup>
+          <ListRow
+            title="Liên hệ nhà trường"
+            subtitle="ecoloopcampus@hyute.edu.vn"
+            icon="mail-outline"
+            onPress={() => { void Linking.openURL('mailto:ecoloopcampus@hyute.edu.vn'); }}
+          />
+          {appVersion ? (
+            <ListRow
+              title="Phiên bản ứng dụng"
+              trailing={<Text style={styles.version}>{appVersion}</Text>}
+            />
+          ) : null}
+        </ListGroup>
       </View>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  back: { color: colors.coralDark, fontWeight: '900', marginBottom: 10 },
-  title: { color: colors.ink, fontSize: 30, fontWeight: '900', marginBottom: 14 },
-  body: { color: colors.ink, fontSize: 17, lineHeight: 25, fontWeight: '700' },
-  note: { color: colors.muted, fontSize: 14, lineHeight: 21, fontWeight: '700', marginTop: 12 },
-  grid: { gap: 12, marginTop: 12 },
-  card: { minHeight: 112, justifyContent: 'center' },
-  stat: { color: colors.green, fontSize: 34, fontWeight: '900' },
-  label: { color: colors.muted, fontWeight: '800', marginTop: 4 }
+  section: { gap: 10 },
+  version: { ...typeScale.caption, color: colors.ink3 },
 });

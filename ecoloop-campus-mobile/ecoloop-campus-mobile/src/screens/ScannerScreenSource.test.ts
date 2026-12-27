@@ -26,7 +26,7 @@ test('ScannerScreen uses a square camera preview instead of a rectangle', () => 
 test('ScannerScreen disables accept action until the QR scan is valid', () => {
   assert.match(source, /canConfirmSubmission/);
   assert.match(source, /selectedSubmission\?\.status === 'QR_SCANNED'/);
-  assert.match(source, /title=\{canConfirmSubmission \? 'Xác nhận & Cộng điểm' : 'Chưa scan hợp lệ'\}/);
+  assert.match(source, /title=\{canConfirmSubmission \? 'Xác nhận và cộng điểm' : 'Chưa thể xác nhận'\}/);
   assert.match(source, /disabled=\{!canConfirmSubmission \|\| isBusy\}/);
 });
 
@@ -61,7 +61,7 @@ test('ScannerScreen clears stale confirmation state when QR lookup fails', () =>
 
 test('ScannerScreen keeps Vietnamese UI text readable', () => {
   assert.doesNotMatch(source, mojibakePattern);
-  assert.match(source, /Xác nhận QR Giao dịch/);
+  assert.match(source, /Quét mã/);
   assert.match(source, /Chụp ảnh minh chứng/);
 });
 
@@ -117,4 +117,22 @@ test('ScannerScreen closes the review after requesting a recheck and shows the s
   assert.match(source, /await requestReview\([\s\S]*?clearSubmissionReview\(\);/);
   assert.match(source, /users\.find\(item => item\.id === selectedSubmission\.userId\)/);
   assert.doesNotMatch(source, /Sinh viên: \{selectedSubmission\.userId\}/);
+});
+
+test('ScannerScreen accepts the short code printed under the student QR', () => {
+  assert.match(source, /findPendingByShortCode\(submissions, dutyStationId, token\)/);
+  assert.match(source, /label="Mã đối chiếu"/);
+  const submit = readFileSync(join(__dirname, 'SubmitScreen.tsx'), 'utf8');
+  assert.match(submit, /submissionShortCode\(displayedSubmission\.qrToken\)/);
+});
+
+test('ScannerScreen describes waiting submissions by their content, not by the raw token', () => {
+  assert.doesNotMatch(source, /title=\{item\.qrToken\}/);
+  assert.match(source, /getRiskReasonText\(selectedSubmission\.riskReasons\)/);
+  assert.doesNotMatch(source, /\{selectedSubmission\.unit\}/);
+});
+
+test('ScannerScreen stops the camera while a submission is being reviewed', () => {
+  assert.match(source, /const cameraActive = enabled && !selectedSubmissionId && !manualSheetVisible;/);
+  assert.match(source, /\{cameraActive \? \(\s*<View style=\{\[styles\.scannerBox/);
 });

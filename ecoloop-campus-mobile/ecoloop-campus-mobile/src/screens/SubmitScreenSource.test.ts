@@ -9,7 +9,9 @@ const mojibakePattern = /QuÃ|Tráº|ChÆ|Ä‘|Ã¡|Ã©|Ã´|Ãª|áº|á»/;
 test('SubmitScreen saves AI prediction results after FastAPI returns a class', () => {
   assert.match(source, /saveAiPrediction/);
   assert.match(source, /predictionId/);
-  assert.match(source, /Đã lưu AI/);
+  assert.match(source, /Đã lưu kết quả nhận diện/);
+  // Mã bản ghi là chi tiết nội bộ, không hiện cho sinh viên.
+  assert.doesNotMatch(source, /#\{aiSuggestion\.predictionId\}/);
 });
 
 test('SubmitScreen keeps a live square station QR camera ready for students', () => {
@@ -28,20 +30,21 @@ test('SubmitScreen keeps a live square station QR camera ready for students', ()
   assert.doesNotMatch(source, /stationScannerBox:\s*\{[\s\S]*height:\s*240/);
 });
 
-test('SubmitScreen uses a dropdown for manual station selection instead of a horizontal chip list', () => {
-  assert.match(source, /stationDropdownOpen/);
+test('SubmitScreen uses SelectField for manual station selection instead of a horizontal chip list', () => {
+  // Trước đây dùng dropdown nội tuyến; nay dùng SelectField (Sheet) để không chiếm vùng cuộn.
+  assert.match(source, /SelectField/);
   assert.match(source, /selectedStation/);
-  assert.match(source, /styles\.stationDropdownButton/);
-  assert.match(source, /styles\.stationDropdownMenu/);
-  assert.match(source, /setStationDropdownOpen\(!stationDropdownOpen\)/);
+  assert.match(source, /stationOptions/);
+  assert.match(source, /onChange.*setStationId|setStationId.*onChange/);
   assert.doesNotMatch(source, /<ScrollView horizontal[\s\S]*stations\.map/);
 });
 
-test('SubmitScreen station dropdown opens as an overlay without stretching the form', () => {
-  assert.match(source, /stationDropdownWrap:\s*\{[\s\S]*position:\s*'relative'[\s\S]*zIndex:\s*30/);
-  assert.match(source, /stationDropdownMenu:\s*\{[\s\S]*position:\s*'absolute'[\s\S]*top:\s*76[\s\S]*left:\s*0[\s\S]*right:\s*0/);
-  assert.match(source, /stationDropdownMenu:\s*\{[\s\S]*zIndex:\s*40[\s\S]*elevation:\s*12/);
-  assert.doesNotMatch(source, /stationDropdownMenu:\s*\{\s*marginTop:\s*8/);
+test('SubmitScreen station picker uses a Sheet overlay so the form does not stretch', () => {
+  // SelectField opens its options in a Sheet (Modal), not an inline absolute-positioned overlay.
+  assert.match(source, /SelectField/);
+  assert.match(source, /sheetTitle/);
+  // Không còn thuộc tính vị trí tuyệt đối nội tuyến làm bong bóng ra ngoài form.
+  assert.doesNotMatch(source, /stationDropdownMenu:\s*\{[\s\S]*position:\s*'absolute'/);
 });
 
 test('SubmitScreen retries image library with legacy picker when Android PhotoPicker cannot parse the result', () => {
@@ -59,7 +62,9 @@ test('SubmitScreen keeps station QR selection camera-only without an image QR bu
 
 test('SubmitScreen keeps QR submission flow and readable Vietnamese copy', () => {
   assert.doesNotMatch(source, mojibakePattern);
-  assert.match(source, /Tạo mã QR giao dịch dùng một lần/);
+  assert.match(source, /Mã dùng một lần/);
+  // Thẻ QR phải cho biết mã thuộc lượt gửi nào.
+  assert.match(source, /getWasteTypeDisplayName\(wasteTypes, displayedSubmission\.wasteTypeId\)/);
   assert.match(source, /Phân loại AI/);
   assert.match(source, /buildSubmitAiSuggestion/);
   assert.match(source, /AI đã nhận diện/);
@@ -82,9 +87,9 @@ test('SubmitScreen renders localized waste type names and units from presentatio
   assert.match(source, /getWasteTypeDisplayName/);
   assert.match(source, /getWasteUnitDisplayLabel/);
   assert.match(source, /getWasteTypeDisplayName\(activeWasteTypes,\s*waste\.id\)/);
-  assert.match(source, /Ecopoint\/\{getWasteUnitDisplayLabel\(waste\.unit\)\}/);
-  assert.doesNotMatch(source, /\{waste\.name\}<\/Text>/);
-  assert.doesNotMatch(source, /Ecopoint\/\{waste\.unit\}/);
+  assert.match(source, /Ecopoint\/\$\{getWasteUnitDisplayLabel\(waste\.unit\)\}/);
+  assert.doesNotMatch(source, /label: waste\.name/);
+  assert.doesNotMatch(source, /Ecopoint\/\$\{waste\.unit\}/);
 });
 
 test('SubmitScreen exposes active waste types for manual selection and hydrates the first choice', () => {
@@ -92,13 +97,16 @@ test('SubmitScreen exposes active waste types for manual selection and hydrates 
   assert.match(source, /item\.status\s*===\s*['"]active['"]/);
   assert.match(source, /setWasteTypeId\(activeWasteTypes\[0\]\.id\)/);
   assert.match(source, /Chọn loại rác thủ công/);
+  assert.match(source, /options=\{wasteTypeOptions\}/);
   assert.match(source, /Chưa có danh mục loại rác hoạt động/);
 });
 
 test('SubmitScreen can open directly on the real feedback form from a mission shortcut', () => {
   assert.match(source, /focusFeedback/);
-  assert.match(source, /scrollToEnd/);
-  assert.match(source, /feedbackCardRef/);
+  assert.match(source, /setSegment\('feedback'\)/);
+  // Tham số chỉ dùng một lần, nếu không tab Gửi rác sẽ luôn mở ra Phản hồi.
+  assert.match(source, /navigation\.setParams\(\{ focusFeedback: undefined, stationId: undefined \}\)/);
+  assert.match(source, /label="Trạm cần báo"/);
 });
 
 test('SubmitScreen requires a captured or uploaded waste image before creating a QR submission', () => {
@@ -133,4 +141,22 @@ test('SubmitScreen guards against double submits and mirrors backend point round
 test('SubmitScreen restores the active QR after the app is reopened', () => {
   assert.match(source, /findRestorableSubmission\(submissions, currentUser\.id\)/);
   assert.match(source, /if \(!latestSubmission && restorableSubmission\) setLatestSubmission\(restorableSubmission\)/);
+});
+
+test('SubmitScreen lets the student start another submission while a QR is still active', () => {
+  // Mã QR còn hiệu lực được tự khôi phục, nên phải có trạng thái riêng để hiện lại form.
+  assert.match(source, /const showsQr = [^\n]*&& !composingAnother/);
+  assert.match(source, /title="Gửi lượt khác"[\s\S]{0,80}onPress=\{startAnotherSubmission\}/);
+  assert.match(source, /title="Lượt trước vẫn còn mã QR chờ xác nhận"/);
+  assert.match(source, /startAnotherSubmission = \(\) => \{[\s\S]*?setPhoto\(null\)/);
+});
+
+test('SubmitScreen opens with the station chosen on the map', () => {
+  assert.match(source, /stationId: requestedStationId/);
+  const map = readFileSync(join(__dirname, 'MapScreen.tsx'), 'utf8');
+  assert.match(map, /navigate\('Submit', \{ stationId: selected\.id \}\)/);
+});
+
+test('SubmitScreen asks for the camera only when the student taps scan', () => {
+  assert.equal(source.match(/requestStationCameraPermission\(\)/g)?.length, 1);
 });

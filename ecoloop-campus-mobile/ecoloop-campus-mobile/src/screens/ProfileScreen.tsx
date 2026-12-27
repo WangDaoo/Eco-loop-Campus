@@ -1,10 +1,22 @@
 import React, { useMemo, useState } from 'react';
-import { Alert, Linking, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Linking, Pressable, StyleSheet, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { useAppContext } from '../context/AppContext';
 import { Screen } from '../components/Screen';
 import { UserAvatar, resolveAvatarOption } from '../components/UserAvatar';
 import { getUserLeaderboardRank } from '../services/leaderboard';
 import { resolveFacultyDisplayName } from '../services/facultyPresentation';
+import { Badge } from '../components/Badge';
+import { SectionHeader } from '../components/Card';
+import { ListGroup, ListRow } from '../components/List';
+import { Notice } from '../components/Notice';
+import { Sheet } from '../components/Sheet';
+import { AppButton } from '../components/AppButton';
+import { TextField } from '../components/TextField';
+import { Text } from '../components/AppText';
+import { useToast } from '../components/Toast';
+import { colors, radius, TOUCH_TARGET } from '../theme/colors';
+import { typeScale } from '../theme/typography';
 
 function messageOf(error: unknown) {
   return error instanceof Error ? error.message : String(error);
@@ -14,478 +26,350 @@ const supportEmail = 'ecoloopcampus@hyute.edu.vn';
 const hasGreenStudentBadge = (user: any) => Boolean(user?.hasGreenStudentBadge || user?.badges?.includes?.('green_student'));
 
 export default function ProfileScreen({ navigation }: any) {
-  const { currentUser: user, signOut, users, faculties, avatarOptions, updateAvatar, updatePassword, isLoading } = useAppContext();
-  const [avatarModalVisible, setAvatarModalVisible] = useState(false);
+  const { currentUser: user, signOut, users, faculties, avatarOptions, updateAvatar, updatePassword } = useAppContext();
+  const { showToast } = useToast();
+
+  // Trạng thái Sheet chọn ảnh đại diện
+  const [avatarSheetVisible, setAvatarSheetVisible] = useState(false);
+  const [avatarSaving, setAvatarSaving] = useState(false);
+  const [avatarError, setAvatarError] = useState('');
+
+  // Trạng thái Sheet đổi mật khẩu — tên biến giữ nguyên để kiểm thử nguồn tham chiếu đúng
   const [passwordModalVisible, setPasswordModalVisible] = useState(false);
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [currentPasswordError, setCurrentPasswordError] = useState('');
+  const [newPasswordError, setNewPasswordError] = useState('');
+  const [confirmPasswordError, setConfirmPasswordError] = useState('');
+  const [passwordError, setPasswordError] = useState('');
+  const [passwordSaving, setPasswordSaving] = useState(false);
+
   const selectedAvatar = resolveAvatarOption(user.avatarKey, avatarOptions);
   const facultyLabel = resolveFacultyDisplayName(user, faculties);
   const currentRank = useMemo(() => getUserLeaderboardRank(users, user.id), [users, user.id]);
-  const rankLabel = currentRank
-    ? `Thứ hạng hiện tại của bạn: #${currentRank.rank}`
-    : user.role === 'student'
-      ? 'Chưa có thứ hạng Ecopoint'
-      : 'Xem bảng xếp hạng sinh viên';
 
   const handleLogout = () => {
     Alert.alert('Đăng xuất', 'Bạn có chắc chắn muốn đăng xuất?', [
       { text: 'Hủy', style: 'cancel' },
-      { text: 'Đăng xuất', style: 'destructive', onPress: () => void signOut() }
+      { text: 'Đăng xuất', style: 'destructive', onPress: () => void signOut() },
     ]);
   };
 
   const handleSupport = () => {
-    Alert.alert('Hỗ trợ Eco-loop Campus', supportEmail, [
-      { text: 'Đóng', style: 'cancel' },
-      { text: 'Gửi email', onPress: () => void Linking.openURL('mailto:ecoloopcampus@hyute.edu.vn') }
-    ]);
+    void Linking.openURL('mailto:ecoloopcampus@hyute.edu.vn');
   };
 
   const handleAvatarSelect = async (avatarKey: string) => {
-    await updateAvatar(avatarKey);
-    setAvatarModalVisible(false);
+    setAvatarSaving(true);
+    setAvatarError('');
+    try {
+      await updateAvatar(avatarKey);
+      setAvatarSheetVisible(false);
+      showToast('Đã cập nhật ảnh đại diện');
+    } catch (error) {
+      // Lỗi trước đây không được xử lý và modal giữ nguyên mà không báo gì
+      setAvatarError(messageOf(error));
+    } finally {
+      setAvatarSaving(false);
+    }
   };
 
-  const closePasswordModal = () => {
+  const closePasswordSheet = () => {
     setPasswordModalVisible(false);
     setCurrentPassword('');
     setNewPassword('');
     setConfirmPassword('');
+    setCurrentPasswordError('');
+    setNewPasswordError('');
+    setConfirmPasswordError('');
+    setPasswordError('');
   };
 
   const handlePasswordSubmit = async () => {
     const cleaned = newPassword.trim();
+    setCurrentPasswordError('');
+    setNewPasswordError('');
+    setConfirmPasswordError('');
+    setPasswordError('');
+
+    let valid = true;
     if (!currentPassword.trim()) {
-      Alert.alert('Cần mật khẩu hiện tại', 'Nhập mật khẩu hiện tại trước khi đổi mật khẩu.');
-      return;
+      setCurrentPasswordError('Nhập mật khẩu hiện tại trước khi đổi.');
+      valid = false;
     }
     if (cleaned.length < 6) {
-      Alert.alert('Mật khẩu chưa hợp lệ', 'Mật khẩu mới cần có ít nhất 6 ký tự.');
-      return;
+      setNewPasswordError('Mật khẩu mới cần có ít nhất 6 ký tự.');
+      valid = false;
     }
     if (cleaned !== confirmPassword.trim()) {
-      Alert.alert('Mật khẩu chưa khớp', 'Vui lòng nhập lại mật khẩu xác nhận.');
-      return;
+      setConfirmPasswordError('Mật khẩu xác nhận chưa khớp.');
+      valid = false;
     }
+    if (!valid) return;
 
+    setPasswordSaving(true);
     try {
       await updatePassword(user.email, currentPassword.trim(), cleaned);
-      closePasswordModal();
-      Alert.alert('Đã đổi mật khẩu', 'Bạn có thể dùng mật khẩu mới ở lần đăng nhập tiếp theo.');
+      closePasswordSheet();
+      showToast('Đã đổi mật khẩu');
     } catch (error) {
-      Alert.alert('Không đổi được mật khẩu', messageOf(error));
+      setPasswordError(messageOf(error));
+    } finally {
+      setPasswordSaving(false);
     }
   };
 
   return (
     <Screen scroll style={styles.container}>
-      <View style={styles.content}>
+      {/* Khối nhận diện */}
+      <View style={styles.identity}>
         <Pressable
-          style={({ pressed }) => [styles.avatarButton, pressed && styles.avatarButtonPressed]}
-          onPress={() => setAvatarModalVisible(true)}
           accessibilityRole="button"
-          accessibilityLabel="Mở chọn ảnh đại diện"
+          accessibilityLabel="Đổi ảnh đại diện"
+          onPress={() => setAvatarSheetVisible(true)}
+          style={({ pressed }) => [styles.avatarWrap, pressed && styles.avatarWrapPressed]}
         >
-          <UserAvatar avatarKey={user.avatarKey} avatarUrl={user.avatarUrl} avatarOptions={avatarOptions} size={224} />
+          <UserAvatar avatarKey={user.avatarKey} avatarUrl={user.avatarUrl} avatarOptions={avatarOptions} size={72} />
+          <View style={styles.editOverlay}>
+            <Ionicons name="pencil" size={12} color={colors.onForest} />
+          </View>
         </Pressable>
 
-        <View style={styles.profileSummary}>
-          <View style={styles.summaryTitleRow}>
+        <View style={styles.identityText}>
+          <View style={styles.nameRow}>
             <Text style={styles.summaryTitle}>{user.name || selectedAvatar.label}</Text>
-            {hasGreenStudentBadge(user) ? <Text style={styles.greenBadge}>Sinh viên xanh</Text> : null}
+            {hasGreenStudentBadge(user) ? <Badge label="Sinh viên xanh" tone="success" icon={false} /> : null}
           </View>
           <Text style={styles.summaryMeta}>{facultyLabel}</Text>
-          <Text style={styles.summaryPoints}>{Number(user.points || 0).toLocaleString('vi-VN')} Ecopoint</Text>
-        </View>
-
-        {user.role === 'student' || user.role === 'volunteer' ? (
-          <View style={styles.studentDetails}>
-            <View style={styles.detailRow}><Text style={styles.detailLabel}>Mã sinh viên</Text><Text style={styles.detailValue}>{user.studentCode || 'Chưa cập nhật'}</Text></View>
-            <View style={styles.detailRow}><Text style={styles.detailLabel}>Khoa</Text><Text style={styles.detailValue}>{facultyLabel || 'Chưa cập nhật'}</Text></View>
-            <View style={styles.detailRow}><Text style={styles.detailLabel}>Số điện thoại</Text><Text style={styles.detailValue}>{user.phoneNumber || 'Chưa cập nhật'}</Text></View>
+          <View style={styles.pointsRow} accessible accessibilityLabel={`${Number(user.points || 0).toLocaleString('vi-VN')} điểm`}>
+            <Text style={styles.summaryPoints}>{Number(user.points || 0).toLocaleString('vi-VN')}</Text>
+            <Text style={styles.summaryPointsUnit}>điểm</Text>
           </View>
-        ) : null}
-
-        <View style={styles.actionList}>
-          <Pressable accessibilityRole="button" style={styles.actionButton} onPress={()=>navigation?.navigate('Engagement')}>
-            <Text style={styles.actionButtonText}>Chiến dịch và cộng đồng</Text><Text style={styles.actionIcon}>›</Text>
-          </Pressable>
-          <Pressable accessibilityRole="button" style={styles.actionButton} onPress={()=>navigation?.navigate('DailyTools')}>
-            <Text style={styles.actionButtonText}>Thông báo và bản nháp</Text>
-            <Text style={styles.actionIcon}>›</Text>
-          </Pressable>
-          <Pressable
-            style={({ pressed }) => [styles.actionButton, pressed && styles.actionButtonPressed]}
-            onPress={() => navigation?.navigate('Leaderboard')}
-          >
-            <Text style={styles.actionButtonText}>{rankLabel}</Text>
-            <Text style={styles.actionIcon}>›</Text>
-          </Pressable>
-
-          <Pressable
-            style={({ pressed }) => [styles.actionButton, pressed && styles.actionButtonPressed]}
-            onPress={() => setAvatarModalVisible(true)}
-          >
-            <Text style={styles.actionButtonText}>Đổi avatar hồ sơ</Text>
-            <Text style={styles.actionIcon}>›</Text>
-          </Pressable>
-
-          <Pressable
-            style={({ pressed }) => [styles.actionButton, pressed && styles.actionButtonPressed]}
-            onPress={() => setPasswordModalVisible(true)}
-          >
-            <Text style={styles.actionButtonText}>Đổi mật khẩu</Text>
-            <Text style={styles.actionIcon}>›</Text>
-          </Pressable>
-
-          <Pressable
-            style={({ pressed }) => [styles.actionButton, pressed && styles.actionButtonPressed]}
-            onPress={() => navigation?.navigate('About')}
-          >
-            <Text style={styles.actionButtonText}>Giới thiệu ứng dụng</Text>
-            <Text style={styles.actionIcon}>›</Text>
-          </Pressable>
-
-          <Pressable
-            style={({ pressed }) => [styles.actionButton, pressed && styles.actionButtonPressed]}
-            onPress={handleSupport}
-          >
-            <Text style={styles.actionButtonText}>Hỗ trợ</Text>
-            <Text style={styles.actionIcon}>›</Text>
-          </Pressable>
-
-          <Pressable
-            style={({ pressed }) => [styles.logoutButton, pressed && styles.logoutButtonPressed]}
-            onPress={handleLogout}
-          >
-            <Text style={styles.logoutButtonText}>Đăng xuất</Text>
-          </Pressable>
         </View>
-
       </View>
 
-      <Modal visible={avatarModalVisible} transparent animationType="fade" onRequestClose={() => setAvatarModalVisible(false)}>
-        <View style={styles.modalBackdrop}>
-          <View style={styles.modalPanel}>
-            <Text style={styles.modalTitle}>Chọn avatar</Text>
-            <View style={styles.avatarGrid}>
-              {avatarOptions.map(option => {
-                const selected = option.key === (user.avatarKey || 'sprout');
-                return (
-                  <Pressable
-                    key={option.key}
-                    style={[styles.avatarOption, selected && styles.avatarOptionActive]}
-                    onPress={() => void handleAvatarSelect(option.key)}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected }}
-                    accessibilityLabel={`Chọn avatar ${option.label}`}
-                  >
-                    <UserAvatar avatarKey={option.key} avatarOptions={avatarOptions} size={82} />
-                    <Text style={styles.avatarOptionText}>{option.label}</Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-            <Pressable style={styles.modalCloseButton} onPress={() => setAvatarModalVisible(false)}>
-              <Text style={styles.modalCloseText}>Đóng</Text>
-            </Pressable>
-          </View>
+      {/* Thông tin cá nhân */}
+      {(user.role === 'student' || user.role === 'volunteer') ? (
+        <View style={styles.section}>
+          <SectionHeader title="Thông tin cá nhân" />
+          <ListGroup>
+            <ListRow title="Mã sinh viên" trailing={<Text style={styles.fieldValue}>{user.studentCode || 'Chưa cập nhật'}</Text>} />
+            <ListRow title="Khoa" trailing={<Text style={styles.fieldValue}>{facultyLabel || 'Chưa cập nhật'}</Text>} />
+            <ListRow title="Số điện thoại" trailing={<Text style={styles.fieldValue}>{user.phoneNumber || 'Chưa cập nhật'}</Text>} />
+          </ListGroup>
         </View>
-      </Modal>
+      ) : null}
 
-      <Modal visible={passwordModalVisible} transparent animationType="fade" onRequestClose={closePasswordModal}>
-        <View style={styles.modalBackdrop}>
-          <View style={styles.modalPanel}>
-            <Text style={styles.modalTitle}>Đổi mật khẩu</Text>
-            <Text style={styles.modalText}>Xác nhận mật khẩu hiện tại trước khi đặt mật khẩu mới.</Text>
-            <TextInput
-              value={currentPassword}
-              onChangeText={setCurrentPassword}
-              placeholder="Mật khẩu hiện tại"
-              secureTextEntry
-              style={styles.passwordInput}
-              placeholderTextColor="rgba(44, 110, 110, 0.56)"
+      {/* Hoạt động */}
+      <View style={styles.section}>
+        <SectionHeader title="Hoạt động" />
+        <ListGroup>
+          <ListRow
+            title="Bảng xếp hạng"
+            icon="podium-outline"
+            meta={currentRank ? `Hạng ${currentRank.rank}` : undefined}
+            onPress={() => navigation?.navigate('Leaderboard')}
+          />
+          {/* Tình nguyện viên đã có tab Lịch sử riêng; chỉ sinh viên mới cần điều hướng riêng */}
+          {user.role === 'student' ? (
+            <ListRow
+              title="Lịch sử"
+              icon="time-outline"
+              onPress={() => navigation?.navigate('History')}
             />
-            <TextInput
-              value={newPassword}
-              onChangeText={setNewPassword}
-              placeholder="Mật khẩu mới"
-              secureTextEntry
-              style={styles.passwordInput}
-              placeholderTextColor="rgba(44, 110, 110, 0.56)"
-            />
-            <TextInput
-              value={confirmPassword}
-              onChangeText={setConfirmPassword}
-              placeholder="Xác nhận mật khẩu"
-              secureTextEntry
-              style={styles.passwordInput}
-              placeholderTextColor="rgba(44, 110, 110, 0.56)"
-            />
-            <Text style={styles.passwordHint}>Mật khẩu nên có ít nhất 6 ký tự và không dùng lại mật khẩu cũ.</Text>
-            <View style={styles.modalActionRow}>
-              <Pressable style={styles.modalSecondaryButton} onPress={closePasswordModal}>
-                <Text style={styles.modalSecondaryText}>Hủy</Text>
-              </Pressable>
+          ) : null}
+          <ListRow
+            title="Chiến dịch và cộng đồng"
+            icon="people-outline"
+            onPress={() => navigation?.navigate('Engagement')}
+          />
+          <ListRow
+            title="Hộp thư và bản nháp"
+            icon="mail-outline"
+            onPress={() => navigation?.navigate('DailyTools')}
+          />
+        </ListGroup>
+      </View>
+
+      {/* Tài khoản */}
+      <View style={styles.section}>
+        <SectionHeader title="Tài khoản" />
+        <ListGroup>
+          <ListRow title="Đổi ảnh đại diện" icon="image-outline" onPress={() => setAvatarSheetVisible(true)} />
+          <ListRow title="Đổi mật khẩu" icon="lock-closed-outline" onPress={() => setPasswordModalVisible(true)} />
+          <ListRow title="Hỗ trợ" subtitle={supportEmail} icon="help-circle-outline" onPress={handleSupport} />
+          <ListRow title="Giới thiệu ứng dụng" icon="information-circle-outline" onPress={() => navigation?.navigate('About')} />
+        </ListGroup>
+      </View>
+
+      {/* Đăng xuất */}
+      <Pressable
+        accessibilityRole="button"
+        style={({ pressed }) => [styles.logoutButton, pressed && styles.logoutButtonPressed]}
+        onPress={handleLogout}
+      >
+        <Text style={styles.logoutButtonText}>Đăng xuất</Text>
+      </Pressable>
+
+      {/* Sheet chọn ảnh đại diện */}
+      <Sheet
+        visible={avatarSheetVisible}
+        onClose={() => { setAvatarSheetVisible(false); setAvatarError(''); }}
+        title="Chọn ảnh đại diện"
+      >
+        {avatarError ? <Notice tone="danger" title="Không đổi được ảnh" message={avatarError} /> : null}
+        <View style={styles.avatarGrid}>
+          {avatarOptions.map(option => {
+            const selected = option.key === (user.avatarKey || avatarOptions[0]?.key);
+            return (
               <Pressable
-                style={[styles.modalSaveButton, isLoading && styles.modalSaveButtonDisabled]}
-                onPress={() => void handlePasswordSubmit()}
-                disabled={isLoading}
+                key={option.key}
+                style={({ pressed }) => [styles.avatarOption, selected && styles.avatarOptionSelected, pressed && styles.avatarOptionPressed]}
+                onPress={() => !avatarSaving && void handleAvatarSelect(option.key)}
+                accessibilityRole="button"
+                accessibilityState={{ selected, disabled: avatarSaving }}
+                accessibilityLabel={`Chọn ảnh đại diện ${option.label}`}
+                disabled={avatarSaving}
               >
-                <Text style={styles.modalSaveText}>{isLoading ? 'Đang lưu...' : 'Lưu mật khẩu'}</Text>
+                <UserAvatar avatarKey={option.key} avatarOptions={avatarOptions} size={64} />
+                <Text style={styles.avatarOptionLabel} numberOfLines={1}>{option.label}</Text>
               </Pressable>
-            </View>
-          </View>
+            );
+          })}
         </View>
-      </Modal>
+        {avatarSaving ? (
+          <View style={styles.savingRow}>
+            <ActivityIndicator size="small" color={colors.forest600} />
+            <Text style={styles.savingText}>Đang lưu…</Text>
+          </View>
+        ) : null}
+      </Sheet>
+
+      {/* Sheet đổi mật khẩu */}
+      <Sheet
+        visible={passwordModalVisible}
+        onClose={closePasswordSheet}
+        title="Đổi mật khẩu"
+        subtitle="Xác nhận mật khẩu hiện tại trước khi đặt mật khẩu mới."
+        footer={
+          <>
+            {passwordError ? <Notice tone="danger" title="Không đổi được mật khẩu" message={passwordError} /> : null}
+            <AppButton
+              title={passwordSaving ? 'Đang lưu…' : 'Lưu mật khẩu'}
+              loading={passwordSaving}
+              onPress={() => void handlePasswordSubmit()}
+            />
+            <AppButton title="Hủy" variant="light" onPress={closePasswordSheet} disabled={passwordSaving} />
+          </>
+        }
+      >
+        <TextField
+          label="Mật khẩu hiện tại"
+          password
+          value={currentPassword}
+          onChangeText={setCurrentPassword}
+          error={currentPasswordError || undefined}
+          autoComplete="current-password"
+          textContentType="password"
+        />
+        <TextField
+          label="Mật khẩu mới"
+          password
+          value={newPassword}
+          onChangeText={setNewPassword}
+          error={newPasswordError || undefined}
+          helper="Ít nhất 6 ký tự, không dùng lại mật khẩu cũ."
+          autoComplete="new-password"
+          textContentType="newPassword"
+        />
+        <TextField
+          label="Xác nhận mật khẩu"
+          password
+          value={confirmPassword}
+          onChangeText={setConfirmPassword}
+          error={confirmPasswordError || undefined}
+          autoComplete="new-password"
+          textContentType="newPassword"
+        />
+      </Sheet>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    backgroundColor: '#ffdcd2',
-  },
-  content: {
-    flex: 1,
-    alignItems: 'center',
-    paddingHorizontal: 24,
-    paddingTop: 32,
-    paddingBottom: 24,
-  },
-  avatarButton: {
-    marginBottom: 22,
-  },
-  avatarButtonPressed: {
-    transform: [{ scale: 0.99 }],
-  },
-  profileSummary: {
-    alignItems: 'center',
-    marginBottom: 24,
-  },
-  summaryTitleRow: { alignItems: 'center', gap: 8 },
-  summaryTitle: {
-    color: '#2c6e6e',
-    fontSize: 18,
-    fontWeight: '900',
-  },
-  greenBadge: {
-    backgroundColor: '#dcfce7',
-    color: '#166534',
-    borderColor: '#86efac',
-    borderWidth: 1,
-    borderRadius: 999,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    fontSize: 12,
-    fontWeight: '900',
-    overflow: 'hidden'
-  },
-  summaryMeta: {
-    marginTop: 4,
-    color: 'rgba(44, 110, 110, 0.72)',
-    fontSize: 14,
-    fontWeight: '800',
-    textAlign: 'center',
-  },
-  summaryPoints: {
-    marginTop: 6,
-    color: '#2f8f5b',
-    fontSize: 15,
-    fontWeight: '900',
-  },
-  studentDetails: {
-    width: '100%',
-    maxWidth: 400,
-    backgroundColor: 'rgba(255,255,255,0.72)',
-    borderRadius: 22,
-    paddingHorizontal: 18,
-    paddingVertical: 8,
-    marginBottom: 20,
-    gap: 4,
-  },
-  detailRow: {
-    paddingVertical: 10,
-  },
-  detailLabel: { color: 'rgba(44, 110, 110, 0.68)', fontSize: 12, fontWeight: '800' },
-  detailValue: { color: '#2c6e6e', fontSize: 15, fontWeight: '900', marginTop: 3 },
-  actionList: {
-    width: '100%',
-    maxWidth: 400,
-    gap: 16,
-    position: 'relative',
-    zIndex: 2,
-  },
-
-  actionButton: {
-    backgroundColor: '#cbf9e4',
-    borderRadius: 999,
-    paddingVertical: 16,
-    paddingHorizontal: 24,
+  container: {},
+  identity: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
-    minHeight: 56,
+    gap: 16,
+    paddingVertical: 4,
   },
-  actionButtonPressed: {
-    transform: [{ translateY: 2 }],
-    opacity: 0.86,
-  },
-  actionButtonText: {
-    flex: 1,
-    fontSize: 18,
-    fontWeight: 'bold',
-    color: '#2c6e6e',
-  },
-  actionIcon: {
-    marginLeft: 12,
-    fontSize: 24,
-    color: 'rgba(44, 110, 110, 0.5)',
-    fontWeight: 'bold',
-  },
-  logoutButton: {
-    marginTop: 32,
-    backgroundColor: '#f39c8f',
-    borderRadius: 999,
-    paddingVertical: 16,
-    paddingHorizontal: 24,
+  avatarWrap: { position: 'relative' },
+  avatarWrapPressed: { opacity: 0.86 },
+  editOverlay: {
+    position: 'absolute',
+    bottom: 0,
+    right: 0,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: colors.forest600,
+    alignItems: 'center',
     justifyContent: 'center',
+    borderWidth: 2,
+    borderColor: colors.canvas,
+  },
+  identityText: { flex: 1, minWidth: 0, gap: 4 },
+  nameRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
+  summaryTitle: { ...typeScale.heading, fontWeight: '600', color: colors.ink },
+  summaryMeta: { ...typeScale.caption, color: colors.ink3 },
+  pointsRow: { flexDirection: 'row', alignItems: 'baseline', gap: 4 },
+  summaryPoints: { fontSize: 22, lineHeight: 30, fontWeight: '700', color: colors.forest600 },
+  summaryPointsUnit: { ...typeScale.label, color: colors.ink3 },
+  section: { gap: 10 },
+  fieldValue: { textAlign: 'right', ...typeScale.caption, fontWeight: '600', color: colors.ink },
+  logoutButton: {
+    alignSelf: 'stretch',
+    minHeight: TOUCH_TARGET,
+    borderRadius: radius.sm,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.dangerLine,
     alignItems: 'center',
-    minHeight: 56,
-    zIndex: 3,
+    justifyContent: 'center',
+    paddingHorizontal: 18,
+    paddingVertical: 12,
   },
   logoutButtonPressed: {
-    transform: [{ translateY: 2 }],
+    backgroundColor: colors.dangerSoft,
     opacity: 0.86,
   },
-  logoutButtonText: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    color: 'white',
-  },
-
-  modalBackdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(44, 54, 54, 0.45)',
-    justifyContent: 'center',
-    padding: 24,
-  },
-  modalPanel: {
-    backgroundColor: '#fff7eb',
-    borderRadius: 28,
-    padding: 20,
-    borderWidth: 3,
-    borderColor: '#f7a293',
-  },
-  modalTitle: {
-    color: '#2c6e6e',
-    fontSize: 24,
-    fontWeight: '900',
-    textAlign: 'center',
-  },
-  modalText: {
-    marginTop: 8,
-    color: 'rgba(44, 110, 110, 0.72)',
-    fontWeight: '700',
-    textAlign: 'center',
-    lineHeight: 20,
-  },
+  logoutButtonText: { ...typeScale.label, fontWeight: '600', color: colors.danger },
   avatarGrid: {
-    marginTop: 18,
     flexDirection: 'row',
     flexWrap: 'wrap',
-    justifyContent: 'space-between',
-    gap: 12,
+    gap: 10,
   },
   avatarOption: {
     width: '47%',
-    minHeight: 144,
+    minHeight: 100,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 22,
-    backgroundColor: '#cbf9e4',
-    borderWidth: 3,
-    borderColor: 'transparent',
+    gap: 8,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.line,
+    backgroundColor: colors.surfaceSunken,
     padding: 10,
   },
-  avatarOptionActive: {
-    borderColor: '#2c6e6e',
-    backgroundColor: '#e7fff3',
-  },
-  avatarOptionText: {
-    marginTop: 12,
-    color: '#2c6e6e',
-    fontWeight: '900',
-    textAlign: 'center',
-  },
-  modalCloseButton: {
-    marginTop: 18,
-    minHeight: 52,
-    borderRadius: 999,
-    backgroundColor: '#f39c8f',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  modalCloseText: {
-    color: 'white',
-    fontWeight: '900',
-    fontSize: 16,
-  },
-  passwordInput: {
-    marginTop: 14,
-    minHeight: 54,
-    borderRadius: 18,
-    backgroundColor: 'white',
+  avatarOptionSelected: {
+    borderColor: colors.forest500,
     borderWidth: 2,
-    borderColor: '#cbf9e4',
-    paddingHorizontal: 16,
-    color: '#2c6e6e',
-    fontSize: 16,
-    fontWeight: '800',
+    backgroundColor: colors.forest100,
   },
-  passwordHint: {
-    marginTop: 10,
-    color: 'rgba(44, 110, 110, 0.72)',
-    fontWeight: '700',
-    lineHeight: 20,
-    textAlign: 'center',
-  },
-  modalActionRow: {
-    marginTop: 18,
-    flexDirection: 'row',
-    gap: 12,
-  },
-  modalSecondaryButton: {
-    flex: 1,
-    minHeight: 52,
-    borderRadius: 999,
-    backgroundColor: '#cbf9e4',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  modalSecondaryText: {
-    color: '#2c6e6e',
-    fontWeight: '900',
-    fontSize: 16,
-  },
-  modalSaveButton: {
-    flex: 1.2,
-    minHeight: 52,
-    borderRadius: 999,
-    backgroundColor: '#f39c8f',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 12,
-  },
-  modalSaveButtonDisabled: {
-    opacity: 0.58,
-  },
-  modalSaveText: {
-    color: 'white',
-    fontWeight: '900',
-    fontSize: 16,
-    textAlign: 'center',
-  },
+  avatarOptionPressed: { opacity: 0.86 },
+  avatarOptionLabel: { ...typeScale.tiny, color: colors.ink, textAlign: 'center' },
+  savingRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  savingText: { ...typeScale.caption, color: colors.ink3 },
 });

@@ -1,15 +1,10 @@
+import { formatShortDateTime } from './dateLabels';
+
 export type SubmissionExpiryInfo = {
   expired: boolean;
   label: string;
   detail: string;
 };
-
-const deadlineFormatter = new Intl.DateTimeFormat('vi-VN', {
-  day: '2-digit',
-  month: '2-digit',
-  hour: '2-digit',
-  minute: '2-digit'
-});
 
 function validDate(value: Date) {
   return value instanceof Date && Number.isFinite(value.getTime());
@@ -44,6 +39,6 @@ export function getSubmissionExpiryInfo(expiredAt: Date, now = new Date()): Subm
   return {
     expired: false,
     label: remainingLabel(totalMinutes),
-    detail: `Có hiệu lực đến ${deadlineFormatter.format(expiredAt)}`
+    detail: `Có hiệu lực đến ${formatShortDateTime(expiredAt)}`
   };
 }

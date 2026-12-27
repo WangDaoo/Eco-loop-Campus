@@ -27,6 +27,15 @@ test('mobile adapters consume the canonical backend payload without losing field
   })));
 });
 
+// Người dùng thấy câu tiếng Việt chỉ rõ cách xử lý; lỗi gốc vẫn giữ trong `cause` để dò sự cố.
+function isNetworkErrorCausedBy(original: RegExp) {
+  return (error: Error & { cause?: Error }) => {
+    assert.match(error.message, /Không kết nối được máy chủ/);
+    assert.match(String(error.cause?.message), original);
+    return true;
+  };
+}
+
 test('mobile backend errors never become local success', async () => {
   for (const error of fixtures.errors) {
     const store = createBackendMobileStore({
@@ -46,11 +55,11 @@ test('mobile backend errors never become local success', async () => {
     fetcher: async () => { throw new Error('network offline'); },
     storage: { getItem: async () => null, setItem: async () => {}, removeItem: async () => {} },
   });
-  await assert.rejects(() => offline.checkSchema(), /network offline/);
+  await assert.rejects(() => offline.checkSchema(), isNetworkErrorCausedBy(/network offline/));
 
   const timedOut = createBackendMobileStore({
     fetcher: async () => { throw new Error('request timeout'); },
     storage: { getItem: async () => null, setItem: async () => {}, removeItem: async () => {} },
   });
-  await assert.rejects(() => timedOut.checkSchema(), /request timeout/);
+  await assert.rejects(() => timedOut.checkSchema(), isNetworkErrorCausedBy(/request timeout/));
 });

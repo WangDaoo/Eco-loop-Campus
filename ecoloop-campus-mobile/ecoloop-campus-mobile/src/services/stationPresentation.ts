@@ -70,5 +70,5 @@ export function getStationMapRegion(stations: BinStation[]) {
 export function getStationSubtitle(station: BinStation) {
   const building = station.building ? `Tòa ${station.building}` : 'Chưa rõ tòa';
   const floor = station.floor ? `tầng ${station.floor}` : 'chưa rõ tầng';
-  return `${station.location} - ${building}, ${floor} - ${station.binGroup} - ${station.capacity}% sức chứa`;
+  return `${station.location} - ${building}, ${floor} - ${station.binGroup} - ${station.capacity}% mức đầy`;
 }

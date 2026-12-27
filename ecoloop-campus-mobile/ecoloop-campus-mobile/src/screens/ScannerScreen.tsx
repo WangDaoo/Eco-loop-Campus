@@ -1,18 +1,40 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Alert, Image, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
-import { useIsFocused } from '@react-navigation/native';
+import { Alert, Image, Modal, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { useIsFocused, useNavigation, useRoute } from '@react-navigation/native';
+import type { RouteProp } from '@react-navigation/native';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import * as ImagePicker from 'expo-image-picker';
-import { AppButton } from '../components/AppButton';
-import { Card } from '../components/Card';
+import { Ionicons } from '@expo/vector-icons';
+import { AppButton, IconButton } from '../components/AppButton';
+import { Text } from '../components/AppText';
+import { Badge } from '../components/Badge';
+import { Card, SectionHeader } from '../components/Card';
+import { DataEmptyState } from '../components/DataEmptyState';
+import { ListGroup, ListRow } from '../components/List';
+import { Notice } from '../components/Notice';
 import { Screen } from '../components/Screen';
+import { Sheet } from '../components/Sheet';
+import { TextField } from '../components/TextField';
+import { useToast } from '../components/Toast';
+import { UserAvatar } from '../components/UserAvatar';
 import { useAppContext } from '../context/AppContext';
 import { launchImageLibraryWithFallback } from '../services/imagePickerFallback';
 import { extractRewardRedemptionQrToken, extractSubmissionQrToken } from '../services/qrPayload';
-import { canVolunteerActOnSubmission, getPendingDutySubmissions } from '../services/scannerFlow';
-import { getSubmissionStatusLabel, getWasteTypeDisplayName } from '../services/submissionPresentation';
-import { colors, radius } from '../theme/colors';
-import type { RecyclingSubmission } from '../types';
+import { canVolunteerActOnSubmission, findPendingByShortCode, getPendingDutySubmissions, submissionShortCode } from '../services/scannerFlow';
+import { formatShortDateTime } from '../services/dateLabels';
+import {
+  getRiskReasonText,
+  getVolunteerSubmissionStatusLabel,
+  getSubmissionStatusTone,
+  getWasteTypeDisplayName,
+  getWasteUnitDisplayLabel,
+} from '../services/submissionPresentation';
+import { colors, radius, TOUCH_TARGET } from '../theme/colors';
+import { typeScale } from '../theme/typography';
+import type { MainTabParamList, RecyclingSubmission, RootStackParamList } from '../types';
+
+type Nav = NativeStackNavigationProp<RootStackParamList & MainTabParamList>;
 
 type BusyAction = '' | 'accept' | 'reject' | 'review';
 
@@ -31,12 +53,17 @@ function isMissingCameraActivity(error: unknown) {
 }
 
 export default function ScannerScreen() {
+  const navigation = useNavigation<Nav>();
+  const requestedSubmissionId = useRoute<RouteProp<MainTabParamList, 'Scanner'>>().params?.submissionId;
+  const { showToast } = useToast();
   const [permission, requestPermission] = useCameraPermissions();
   const { width: windowWidth } = useWindowDimensions();
   const {
+    avatarOptions,
     confirmSubmission,
     currentUser,
     dutyStationId,
+    hasLoadedData,
     markSubmissionScanned,
     rejectSubmission,
     requestReview,
@@ -49,6 +76,7 @@ export default function ScannerScreen() {
   } = useAppContext();
   const [enabled, setEnabled] = useState(false);
   const [manualQrToken, setManualQrToken] = useState('');
+  const [manualSheetVisible, setManualSheetVisible] = useState(false);
   const [selectedSubmissionId, setSelectedSubmissionId] = useState<string | null>(null);
   const [actualQuantity, setActualQuantity] = useState('');
   const [volunteerNote, setVolunteerNote] = useState('');
@@ -66,9 +94,17 @@ export default function ScannerScreen() {
   const selectedStudentLabel = selectedStudent
     ? [selectedStudent.name, selectedStudent.studentCode].filter(Boolean).join(' - ')
     : selectedSubmission?.userId ?? '';
+  const typedQuantity = Number(actualQuantity.replace(',', '.'));
+  // Cùng cách làm tròn với máy chủ, tính theo số lượng thực tế đang nhập.
+  const estimatedPoints = Math.ceil(
+    (typedQuantity > 0 ? typedQuantity : selectedSubmission?.quantity ?? 0) * (selectedSubmission?.pointsPerUnitSnapshot ?? 0)
+  );
   const scannerSize = Math.max(220, Math.min(300, windowWidth - 96));
   const scanFrameSize = Math.min(210, scannerSize - 48);
   const pendingAtDuty = getPendingDutySubmissions(submissions, dutyStationId);
+
+  // Camera phải nghỉ khi đang xem một lượt gửi, nếu không mã QR lọt vào khung hình sẽ thay mất phiếu đang mở.
+  const cameraActive = enabled && !selectedSubmissionId && !manualSheetVisible;
 
   const isFocused = useIsFocused();
 
@@ -127,6 +163,7 @@ export default function ScannerScreen() {
   const openSubmissionForReview = (submission: RecyclingSubmission) => {
     setSelectedSubmissionId(submission.id);
     setActualQuantity(String(submission.actualQuantity ?? submission.quantity));
+    setManualQrToken('');
     setVolunteerNote('');
     setProofImageUri('');
   };
@@ -155,6 +192,14 @@ export default function ScannerScreen() {
     await runQrLoad(submission.qrToken);
   };
 
+  // Màn Ca trực chuyển sang đây kèm lượt gửi vừa chọn: mở thẳng phiếu đó, rồi xóa tham số để lần sau vào tab không mở lại.
+  useEffect(() => {
+    if (!isFocused || !requestedSubmissionId) return;
+    navigation.setParams({ submissionId: undefined } as never);
+    const requested = submissions.find(item => item.id === requestedSubmissionId);
+    if (requested) void openPendingSubmission(requested);
+  }, [isFocused, requestedSubmissionId]);
+
   /** Serialises QR loads so a camera that fires several barcode events only scans once. */
   const runQrLoad = async (rawValue: string) => {
     if (scanLockRef.current) return;
@@ -180,7 +225,7 @@ export default function ScannerScreen() {
       }
       return;
     }
-    const token = extractSubmissionQrToken(qrToken);
+    let token = extractSubmissionQrToken(qrToken);
     if (!token) {
       Alert.alert('Chưa có QR', 'Nhập hoặc quét QR giao dịch.');
       return;
@@ -188,6 +233,14 @@ export default function ScannerScreen() {
     if (!dutyStationId) {
       Alert.alert('Chưa check-in ca trực', 'Vào tab Ca trực và check-in ca được phân công trước khi quét QR gửi rác.');
       return;
+    }
+    if (/^[A-Z0-9]{6}$/.test(token)) {
+      const match = findPendingByShortCode(submissions, dutyStationId, token);
+      if (!match) {
+        Alert.alert('Không có mã này', `Trạm không có lượt gửi nào đang chờ với mã ${token}. So lại 6 số dưới mã QR trên máy sinh viên.`);
+        return;
+      }
+      token = match.qrToken.trim().toUpperCase();
     }
     const scannedPending = submissions.find(item => item.qrToken.trim().toUpperCase() === token && item.status === 'QR_SCANNED');
     if (scannedPending && canVolunteerActOnSubmission(scannedPending, currentUser)) {
@@ -277,8 +330,8 @@ export default function ScannerScreen() {
       if (!(await ensureProofImageSafely())) return;
       try {
         await confirmSubmission(selectedSubmission.id, parsedQuantity, volunteerNote);
-        Alert.alert('Đã xác nhận', 'Ecopoint đã được cộng sau khi xác nhận.');
         clearSubmissionReview();
+        showToast('Đã xác nhận, Ecopoint đã cộng cho sinh viên.', 'success');
       } catch (error) {
         Alert.alert('Không xác nhận được', messageOf(error));
       }
@@ -289,8 +342,8 @@ export default function ScannerScreen() {
       if (!selectedSubmission) return;
       try {
         await rejectSubmission(selectedSubmission.id, volunteerNote.trim() || 'Không đạt điều kiện tiếp nhận');
-        Alert.alert('Đã từ chối', 'Giao dịch đã được cập nhật trạng thái.');
         clearSubmissionReview();
+        showToast('Đã từ chối lượt gửi rác này.', 'success');
       } catch (error) {
         Alert.alert('Không từ chối được', messageOf(error));
       }
@@ -309,130 +362,342 @@ export default function ScannerScreen() {
       if (!selectedSubmission) return;
       if (!(await ensureProofImageSafely())) return;
       try {
-        await requestReview(selectedSubmission.id, volunteerNote.trim() || 'Yêu cầu review vì nghi ngờ sai loại hoặc số lượng');
-        Alert.alert('Đã yêu cầu kiểm tra lại', 'Giao dịch đã được chuyển cho quản trị viên kiểm tra.');
+        await requestReview(selectedSubmission.id, volunteerNote.trim() || 'Yêu cầu kiểm tra vì nghi ngờ sai loại hoặc số lượng');
         clearSubmissionReview();
+        showToast('Đã chuyển cho quản trị viên kiểm tra.', 'success');
       } catch (error) {
         Alert.alert('Không gửi được yêu cầu kiểm tra', messageOf(error));
       }
     });
 
   return (
-    <Screen scroll style={styles.container}>
-      <Text style={styles.title}>Xác nhận QR Giao dịch</Text>
-      <Text style={styles.subtitle}>Tải giao dịch của sinh viên, nhập số lượng thực tế, chụp ảnh minh chứng rồi xác nhận hoặc từ chối.</Text>
-
-      <Card style={styles.tip}>
-        <Text style={styles.tipTitle}>Trạm trực</Text>
-        {dutyStation ? (
-          <Text style={styles.tipText}>{dutyStation.name} - {pendingAtDuty.length} giao dịch đang chờ</Text>
-        ) : (
-          <Text style={styles.warningText}>Chưa check-in ca trực. Vào tab Ca trực để check-in ca được phân công trước khi quét QR gửi rác.</Text>
-        )}
-      </Card>
-
-      {pendingAtDuty.length > 0 && (
-        <View style={styles.pendingList}>
-          <Text style={styles.section}>Đang chờ tại trạm</Text>
-          {pendingAtDuty.map(item => {
-            const scannedByOther = item.status === 'QR_SCANNED' && !canVolunteerActOnSubmission(item, currentUser);
-            return (
-              <Pressable key={item.id} disabled={loadingQr} onPress={() => void openPendingSubmission(item)} style={({ pressed }) => [styles.pendingChip, pressed && styles.pressed]}>
-                <View style={styles.pendingTopRow}>
-                  <Text style={styles.pendingText} numberOfLines={1} ellipsizeMode="middle">{item.qrToken}</Text>
-                  <Text style={styles.pendingStatus}>{getSubmissionStatusLabel(item.status)}</Text>
-                </View>
-                <Text style={[styles.pendingAction, scannedByOther && styles.pendingActionMuted]}>
-                  {scannedByOther ? 'Tình nguyện viên khác đang xử lý' : 'Kiểm tra giao dịch'}
-                </Text>
-              </Pressable>
-            );
-          })}
+    <Screen scroll title="Quét mã">
+      {!dutyStationId && !hasLoadedData ? (
+        /* Chưa có dữ liệu ca trực thì chưa kết luận được là chưa check-in */
+        <DataEmptyState icon="calendar-outline" title="Chưa có ca trực" />
+      ) : !dutyStationId ? (
+        /* Trạng thái chưa check-in: không hiện camera */
+        <View style={styles.blockedContainer}>
+          <Notice
+            tone="warning"
+            title="Chưa check-in ca trực"
+            message="Vào tab Ca trực và check-in ca được phân công trước khi quét QR gửi rác."
+          />
+          <AppButton
+            title="Đến tab Ca trực"
+            icon="calendar-outline"
+            variant="light"
+            onPress={() => navigation.navigate('Duty')}
+          />
         </View>
+      ) : (
+        <>
+          {/* Thông tin trạm đang trực */}
+          {dutyStation ? (
+            <Card>
+              <View style={styles.stationRow}>
+                <Text style={[typeScale.bodyStrong, styles.flex1]} numberOfLines={1}>
+                  {dutyStation.name}
+                </Text>
+                <Badge label="Đang trực" tone="success" />
+              </View>
+              {pendingAtDuty.length > 0 ? (
+                <Text style={[typeScale.caption, { color: colors.ink2 }]}>
+                  {pendingAtDuty.length} giao dịch đang chờ xác nhận
+                </Text>
+              ) : null}
+            </Card>
+          ) : null}
+
+          {/* Camera quét QR */}
+          {cameraActive ? (
+            <View style={[styles.scannerBox, { width: scannerSize, height: scannerSize }]}>
+              <CameraView
+                style={StyleSheet.absoluteFillObject}
+                ratio="1:1"
+                barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
+                onBarcodeScanned={({ data }) => {
+                  if (scanLockRef.current) return;
+                  setEnabled(false);
+                  void runQrLoad(data);
+                }}
+              >
+                <View style={styles.overlay}>
+                  <View style={styles.topMask} />
+                  <View style={[styles.middleRow, { height: scanFrameSize }]}>
+                    <View style={styles.sideMask} />
+                    <View style={[styles.targetFrame, { width: scanFrameSize, height: scanFrameSize }]}>
+                      <View style={[styles.corner, styles.topLeft]} />
+                      <View style={[styles.corner, styles.topRight]} />
+                      <View style={[styles.corner, styles.bottomLeft]} />
+                      <View style={[styles.corner, styles.bottomRight]} />
+                    </View>
+                    <View style={styles.sideMask} />
+                  </View>
+                  <View style={styles.bottomMask} />
+                </View>
+              </CameraView>
+            </View>
+          ) : (
+            <View style={styles.scannerIdle}>
+              <Ionicons name="qr-code-outline" size={36} color={colors.lime} />
+              <AppButton
+                title={loadingQr ? 'Đang tải giao dịch...' : 'Bắt đầu quét QR'}
+                variant="lime"
+                disabled={loadingQr}
+                onPress={startScan}
+                style={styles.scannerIdleButton}
+              />
+            </View>
+          )}
+
+          <Text style={styles.scanInstruction}>
+            Hướng camera vào mã QR của sinh viên để quét tự động.
+          </Text>
+
+          {/* Nhập mã thủ công - mở Sheet */}
+          <AppButton
+            title="Nhập mã thủ công"
+            variant="ghost"
+            disabled={loadingQr}
+            onPress={() => setManualSheetVisible(true)}
+          />
+
+          {/* Danh sách đang chờ tại trạm */}
+          {pendingAtDuty.length > 0 ? (
+            <View style={styles.pendingSection}>
+              <SectionHeader title="Đang chờ tại trạm" />
+              <ListGroup>
+                {pendingAtDuty.map(item => {
+                  const scannedByOther = item.status === 'QR_SCANNED' && !canVolunteerActOnSubmission(item, currentUser);
+                  return (
+                    <ListRow
+                      key={item.id}
+                      title={`${getWasteTypeDisplayName(wasteTypes, item.wasteTypeId)} · ${item.quantity.toLocaleString('vi-VN')} ${getWasteUnitDisplayLabel(item.unit)}`}
+                      subtitle={
+                        scannedByOther
+                          ? 'Tình nguyện viên khác đang xử lý'
+                          : `Mã ${submissionShortCode(item.qrToken)} · gửi lúc ${formatShortDateTime(item.createdAt)}`
+                      }
+                      trailing={
+                        <Badge
+                          label={getVolunteerSubmissionStatusLabel(item.status)}
+                          tone={getSubmissionStatusTone(item.status)}
+                        />
+                      }
+                      disabled={loadingQr || scannedByOther}
+                      onPress={() => void openPendingSubmission(item)}
+                    />
+                  );
+                })}
+              </ListGroup>
+            </View>
+          ) : null}
+        </>
       )}
 
-      <View style={[styles.scannerBox, { width: scannerSize, height: scannerSize }]}>
-        {enabled ? (
-          <CameraView
-            style={StyleSheet.absoluteFillObject}
-            ratio="1:1"
-            barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
-            onBarcodeScanned={({ data }) => {
-              if (scanLockRef.current) return;
-              setEnabled(false);
-              void runQrLoad(data);
-            }}
-          >
-            <View style={styles.overlay}>
-              <View style={styles.topMask} />
-              <View style={[styles.middleRow, { height: scanFrameSize }]}>
-                <View style={styles.sideMask} />
-                <View style={[styles.targetFrame, { width: scanFrameSize, height: scanFrameSize }]}>
-                  <View style={[styles.corner, styles.topLeft]} />
-                  <View style={[styles.corner, styles.topRight]} />
-                  <View style={[styles.corner, styles.bottomLeft]} />
-                  <View style={[styles.corner, styles.bottomRight]} />
-                </View>
-                <View style={styles.sideMask} />
-              </View>
-              <View style={styles.bottomMask} />
-            </View>
-          </CameraView>
-        ) : (
-          <View style={styles.placeholderContainer}>
-            <Image source={require('../assets/mascot_2.png')} style={styles.placeholderImage} resizeMode="contain" />
-            <Text style={styles.placeholderText}>Nhấn "Bắt đầu quét QR" hoặc cấp quyền camera để tiếp tục</Text>
-          </View>
-        )}
-      </View>
+      {/* Sheet nhập mã thủ công */}
+      <Sheet
+        visible={manualSheetVisible}
+        onClose={() => setManualSheetVisible(false)}
+        title="Nhập mã thủ công"
+        footer={
+          <AppButton
+            title={loadingQr ? 'Đang tải...' : 'Tải giao dịch'}
+            variant="primary"
+            disabled={loadingQr || !manualQrToken.trim()}
+            onPress={() => { setManualSheetVisible(false); void runQrLoad(manualQrToken); }}
+          />
+        }
+      >
+        <TextField
+          label="Mã đối chiếu"
+          value={manualQrToken}
+          onChangeText={setManualQrToken}
+          keyboardType="number-pad"
+          maxLength={6}
+          placeholder="334475"
+          helper="6 số nằm dưới mã QR trên máy sinh viên."
+        />
+      </Sheet>
 
-      {!enabled && <AppButton title={loadingQr ? 'Đang tải giao dịch...' : 'Bắt đầu quét QR'} disabled={loadingQr} onPress={startScan} />}
-
-      <Card style={styles.manualCard}>
-        <Text style={styles.tipTitle}>Nhập mã QR thủ công</Text>
-        <TextInput value={manualQrToken} onChangeText={setManualQrToken} autoCapitalize="characters" style={styles.input} placeholder="ECL-SUB-20260823120000-123456" placeholderTextColor={colors.muted} />
-        <AppButton title={loadingQr ? 'Đang tải...' : 'Tải giao dịch'} variant="light" disabled={loadingQr} onPress={() => void runQrLoad(manualQrToken)} />
-      </Card>
-
+      {/* Modal xem xét giao dịch */}
       <Modal visible={!!selectedSubmission} animationType="slide" transparent onRequestClose={closeSubmissionReview}>
         <View style={styles.modalOverlay}>
           {selectedSubmission && (
-            <Card style={styles.modalCard}>
-              <ScrollView contentContainerStyle={styles.modalScrollContent} showsVerticalScrollIndicator={false}>
-                <Text style={styles.detailTitle}>Kiểm tra giao dịch</Text>
-                <Text style={styles.detailText}>Sinh viên: {selectedStudentLabel}</Text>
-                <Text style={styles.detailText} numberOfLines={1} ellipsizeMode="middle">QR: {selectedSubmission.qrToken}</Text>
-                <Text style={styles.detailText}>Loại rác khai báo: {selectedWasteName}</Text>
-                <Text style={styles.detailText}>Số lượng khai báo: {selectedSubmission.quantity} {selectedSubmission.unit}</Text>
-                <Text style={styles.detailStatus}>Trạng thái: {getSubmissionStatusLabel(selectedSubmission.status)}</Text>
-                {!canConfirmSubmission ? (
-                  <Text style={styles.warningText}>Giao dịch không còn chờ bạn xác nhận. Đóng cửa sổ này và quét lại nếu cần.</Text>
+            <View style={styles.modalCard}>
+              {/* Tiêu đề modal */}
+              <View style={styles.modalHeader}>
+                <Text style={[typeScale.heading, styles.flex1]} numberOfLines={1}>
+                  Kiểm tra giao dịch
+                </Text>
+                <IconButton
+                  icon="close"
+                  label="Đóng"
+                  disabled={isBusy}
+                  onPress={closeSubmissionReview}
+                />
+              </View>
+
+              {/* Nội dung cuộn */}
+              <ScrollView
+                contentContainerStyle={styles.modalScrollContent}
+                showsVerticalScrollIndicator={false}
+              >
+                {/* Thông tin sinh viên */}
+                <View style={styles.studentRow}>
+                  <UserAvatar
+                    avatarKey={selectedStudent?.avatarKey}
+                    avatarUrl={selectedStudent?.avatarUrl}
+                    avatarOptions={avatarOptions}
+                    size={44}
+                  />
+                  <View style={styles.studentInfo}>
+                    <Text style={typeScale.bodyStrong} numberOfLines={1}>
+                      {selectedStudent?.name ?? selectedSubmission.userId}
+                    </Text>
+                    {selectedStudent?.studentCode ? (
+                      <Text style={[typeScale.caption, { color: colors.ink2 }]}>
+                        {selectedStudent.studentCode}
+                      </Text>
+                    ) : null}
+                  </View>
+                  <Badge
+                    label={getVolunteerSubmissionStatusLabel(selectedSubmission.status)}
+                    tone={getSubmissionStatusTone(selectedSubmission.status)}
+                  />
+                </View>
+
+                {/* Rác khai báo */}
+                <View style={styles.wasteRow}>
+                  <View style={styles.flex1}>
+                    <Text style={[typeScale.label, { color: colors.ink2 }]}>Loại rác khai báo</Text>
+                    <Text style={typeScale.bodyStrong}>{selectedWasteName}</Text>
+                  </View>
+                  <View style={styles.wasteQty}>
+                    <Text style={[typeScale.label, { color: colors.ink2 }]}>Số lượng</Text>
+                    <Text style={typeScale.bodyStrong}>
+                      {selectedSubmission.quantity.toLocaleString('vi-VN')} {getWasteUnitDisplayLabel(selectedSubmission.unit)}
+                    </Text>
+                  </View>
+                </View>
+
+                {/* Ước tính điểm */}
+                {selectedSubmission.pointsPerUnitSnapshot ? (
+                  <Text style={[typeScale.caption, { color: colors.ink2 }]}>
+                    Dự kiến cộng {estimatedPoints.toLocaleString('vi-VN')} điểm ({selectedSubmission.pointsPerUnitSnapshot} điểm/{getWasteUnitDisplayLabel(selectedSubmission.unit)})
+                  </Text>
                 ) : null}
 
-                <Text style={styles.label}>Số lượng thực tế ({selectedSubmission.unit})</Text>
-                <TextInput value={actualQuantity} onChangeText={setActualQuantity} keyboardType="decimal-pad" style={styles.input} />
+                {/* Cảnh báo nếu không thể xác nhận */}
+                {!canConfirmSubmission ? (
+                  <Notice
+                    tone="warning"
+                    title="Giao dịch không còn chờ bạn xác nhận"
+                    message="Đóng cửa sổ này và quét lại nếu cần."
+                  />
+                ) : null}
 
-                <Text style={styles.label}>Ghi chú thêm</Text>
-                <TextInput value={volunteerNote} onChangeText={setVolunteerNote} multiline style={[styles.input, styles.noteInput]} placeholder="Bất thường, sai loại..." placeholderTextColor={colors.muted} />
+                {/* Ảnh mới nhất của lượt gửi: của sinh viên, hoặc minh chứng đã lưu từ lần xác nhận dở dang */}
+                {selectedSubmission.proofImage?.imageUrl ? (
+                  <View>
+                    <Text style={[typeScale.label, { color: colors.ink2 }]}>
+                      {selectedSubmission.proofImage.uploadedBy === currentUser.id ? 'Ảnh minh chứng đã lưu' : 'Ảnh sinh viên'}
+                    </Text>
+                    <Image
+                      source={{ uri: selectedSubmission.proofImage.imageUrl }}
+                      style={styles.submissionPhoto}
+                      resizeMode="cover"
+                      onError={() => undefined}
+                    />
+                  </View>
+                ) : null}
 
-                <View style={styles.proofActions}>
-                  <AppButton title={proofImageUri ? 'Chụp lại minh chứng' : 'Bắt buộc: Chụp ảnh minh chứng'} variant={proofImageUri ? 'light' : 'primary'} disabled={isBusy} onPress={() => void captureProofImage()} />
-                  {proofImageUri ? <Image source={{ uri: proofImageUri }} style={styles.proofPreview} /> : null}
+                {/* Kết quả AI nếu có */}
+                {selectedSubmission.riskReasons?.length ? (
+                  <Notice
+                    tone="warning"
+                    title="Cần xem kỹ lượt gửi này"
+                    message={getRiskReasonText(selectedSubmission.riskReasons)}
+                  />
+                ) : null}
+
+                {/* Số lượng thực tế */}
+                <TextField
+                  label={`Số lượng thực tế (${getWasteUnitDisplayLabel(selectedSubmission.unit)})`}
+                  value={actualQuantity}
+                  onChangeText={setActualQuantity}
+                  keyboardType="decimal-pad"
+                  editable={canConfirmSubmission && !isBusy}
+                />
+
+                {/* Ghi chú */}
+                <TextField
+                  label="Ghi chú"
+                  value={volunteerNote}
+                  onChangeText={setVolunteerNote}
+                  multiline
+                  placeholder="Bất thường, sai loại..."
+                  editable={!isBusy}
+                />
+
+                {/* Ảnh minh chứng tình nguyện viên - bắt buộc */}
+                <View style={styles.proofSection}>
+                  <Text style={typeScale.bodyStrong}>Ảnh minh chứng</Text>
+                  <Text style={[typeScale.caption, { color: colors.ink3 }]}>
+                    Bắt buộc trước khi xác nhận
+                  </Text>
+                  <AppButton
+                    title={proofImageUri ? 'Chụp lại minh chứng' : 'Chụp ảnh minh chứng'}
+                    variant={proofImageUri ? 'light' : 'primary'}
+                    icon="camera-outline"
+                    disabled={isBusy}
+                    onPress={() => void captureProofImage()}
+                  />
+                  {proofImageUri ? (
+                    <Image
+                      source={{ uri: proofImageUri }}
+                      style={styles.proofPreview}
+                      resizeMode="cover"
+                      onError={() => {
+                        setProofImageUri('');
+                        Alert.alert('Không đọc được ảnh', 'Ảnh vừa chọn không mở được. Hãy chụp lại ảnh minh chứng.');
+                      }}
+                    />
+                  ) : null}
                 </View>
-
-                {busyAction ? <Text style={styles.busyText}>{BUSY_LABELS[busyAction]}</Text> : null}
-
-                <View style={styles.actionRow}>
-                  <AppButton title="Từ chối" variant="light" disabled={!canConfirmSubmission || isBusy} onPress={handleReject} />
-                  <AppButton title={canConfirmSubmission ? 'Xác nhận & Cộng điểm' : 'Chưa scan hợp lệ'} disabled={!canConfirmSubmission || isBusy} onPress={() => void handleAccept()} />
-                  <AppButton title="Yêu cầu kiểm tra lại" variant="light" disabled={!canConfirmSubmission || isBusy} onPress={() => void handleRequestReview()} />
-                </View>
-
-                <Pressable style={styles.closeModalButton} disabled={isBusy} onPress={closeSubmissionReview}>
-                  <Text style={[styles.closeModalText, isBusy && styles.closeModalTextDisabled]}>Đóng</Text>
-                </Pressable>
               </ScrollView>
-            </Card>
+
+              {/* Footer cố định: nút hành động */}
+              <View style={styles.modalFooter}>
+                <AppButton
+                  title={canConfirmSubmission ? 'Xác nhận và cộng điểm' : 'Chưa thể xác nhận'}
+                  disabled={!canConfirmSubmission || isBusy}
+                  onPress={() => void handleAccept()}
+                />
+                <View style={styles.modalSecondRow}>
+                  <AppButton
+                    title="Yêu cầu kiểm tra"
+                    variant="light"
+                    disabled={!canConfirmSubmission || isBusy}
+                    onPress={() => void handleRequestReview()}
+                    style={styles.grow}
+                  />
+                  <AppButton
+                    title="Từ chối"
+                    variant="danger"
+                    disabled={!canConfirmSubmission || isBusy}
+                    onPress={handleReject}
+                    style={styles.grow}
+                  />
+                </View>
+                {busyAction ? (
+                  <Text style={[typeScale.caption, styles.busyText]}>
+                    {BUSY_LABELS[busyAction]}
+                  </Text>
+                ) : null}
+              </View>
+            </View>
           )}
         </View>
       </Modal>
@@ -441,52 +706,91 @@ export default function ScannerScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { paddingTop: 0 },
-  title: { color: colors.ink, fontSize: 28, fontWeight: '900', textAlign: 'center' },
-  subtitle: { color: colors.muted, fontWeight: '700', textAlign: 'center', marginTop: 8, marginBottom: 16 },
-  scannerBox: { alignSelf: 'center', borderRadius: radius.xl, backgroundColor: colors.ink, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', marginBottom: 14 },
-  placeholderContainer: { alignItems: 'center', justifyContent: 'center', padding: 20 },
-  placeholderImage: { width: 96, height: 96, opacity: 0.9, marginBottom: 12 },
-  placeholderText: { color: colors.white, fontWeight: '800', textAlign: 'center', fontSize: 14 },
-  tip: { marginBottom: 14 },
-  tipTitle: { color: colors.green, fontWeight: '900', fontSize: 18 },
-  tipText: { color: colors.muted, fontWeight: '700', marginTop: 4 },
-  manualCard: { gap: 10, marginTop: 14, marginBottom: 16 },
-  input: { backgroundColor: colors.white, borderRadius: radius.md, paddingHorizontal: 14, paddingVertical: 12, color: colors.ink, fontWeight: '800', borderWidth: 1, borderColor: colors.line, minHeight: 48 },
-  pendingList: { marginBottom: 14 },
-  section: { color: colors.ink, fontSize: 19, fontWeight: '900', marginBottom: 10 },
-  pendingChip: { backgroundColor: colors.cream, borderRadius: radius.md, paddingHorizontal: 14, paddingVertical: 14, marginBottom: 10, borderWidth: 1, borderColor: colors.line, minHeight: 72 },
-  pendingTopRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  pendingText: { color: colors.coralDark, fontWeight: '900', flex: 1 },
-  pendingStatus: { color: colors.green, fontWeight: '900', fontSize: 12 },
-  pendingAction: { color: colors.green, fontWeight: '900', marginTop: 6 },
-  pendingActionMuted: { color: colors.muted },
-  warningText: { color: colors.coralDark, fontWeight: '800', marginTop: 4 },
-  busyText: { color: colors.green, fontWeight: '900', textAlign: 'center', marginTop: 6 },
-  detailTitle: { color: colors.ink, fontSize: 21, fontWeight: '900' },
-  detailText: { color: colors.muted, fontWeight: '800' },
-  detailStatus: { color: colors.green, fontWeight: '900', marginTop: 4 },
-  label: { color: colors.green, fontWeight: '900', marginTop: 4 },
-  noteInput: { minHeight: 82, textAlignVertical: 'top' },
-  proofActions: { gap: 10, marginTop: 8 },
-  proofPreview: { width: '100%', height: 170, borderRadius: radius.md, backgroundColor: colors.cream },
-  actionRow: { gap: 10, marginTop: 10 },
+  flex1: { flex: 1 },
+  grow: { flex: 1 },
+  // Trạng thái chưa check-in
+  blockedContainer: { gap: 16 },
+  // Trạm đang trực
+  stationRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  // Camera
+  scannerBox: {
+    alignSelf: 'center',
+    borderRadius: radius.xl,
+    backgroundColor: colors.ink,
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  scannerIdle: {
+    alignItems: 'center',
+    gap: 16,
+    padding: 20,
+    borderRadius: radius.xl,
+    backgroundColor: colors.ink,
+  },
+  scannerIdleButton: { alignSelf: 'stretch' },
+  scanInstruction: { ...typeScale.caption, color: colors.ink3, textAlign: 'center' },
+  // Pending list
+  pendingSection: { gap: 10 },
+  // Overlay camera
   overlay: { flex: 1 },
   topMask: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)' },
   bottomMask: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)' },
   middleRow: { flexDirection: 'row' },
   sideMask: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)' },
   targetFrame: { backgroundColor: 'transparent', position: 'relative' },
-  corner: { position: 'absolute', width: 34, height: 34, borderColor: colors.green, borderWidth: 5 },
+  corner: { position: 'absolute', width: 34, height: 34, borderColor: colors.lime, borderWidth: 5 },
   topLeft: { top: 0, left: 0, borderBottomWidth: 0, borderRightWidth: 0, borderTopLeftRadius: 12 },
   topRight: { top: 0, right: 0, borderBottomWidth: 0, borderLeftWidth: 0, borderTopRightRadius: 12 },
   bottomLeft: { bottom: 0, left: 0, borderTopWidth: 0, borderRightWidth: 0, borderBottomLeftRadius: 12 },
   bottomRight: { bottom: 0, right: 0, borderTopWidth: 0, borderLeftWidth: 0, borderBottomRightRadius: 12 },
-  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.7)', justifyContent: 'flex-end' },
-  modalCard: { backgroundColor: colors.white, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, padding: 0, maxHeight: '94%' },
-  modalScrollContent: { padding: 20, paddingBottom: 32, gap: 12 },
-  closeModalButton: { marginTop: 4, paddingVertical: 12, alignItems: 'center' },
-  closeModalText: { color: colors.muted, fontWeight: '900', fontSize: 16 },
-  closeModalTextDisabled: { opacity: 0.4 },
-  pressed: { opacity: 0.78 }
+  // Modal xem xét giao dịch
+  modalOverlay: { flex: 1, backgroundColor: 'rgba(10,26,20,0.65)', justifyContent: 'flex-end' },
+  modalCard: {
+    backgroundColor: colors.surface,
+    borderTopLeftRadius: radius.xl,
+    borderTopRightRadius: radius.xl,
+    maxHeight: '94%',
+    overflow: 'hidden',
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingLeft: 16,
+    paddingRight: 8,
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.line,
+  },
+  modalScrollContent: { padding: 16, gap: 14, paddingBottom: 8 },
+  modalFooter: {
+    gap: 10,
+    padding: 16,
+    paddingBottom: 20,
+    borderTopWidth: 1,
+    borderTopColor: colors.line,
+    backgroundColor: colors.surface,
+  },
+  modalSecondRow: { flexDirection: 'row', gap: 10 },
+  busyText: { color: colors.ink2, textAlign: 'center' },
+  // Nội dung modal
+  studentRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  studentInfo: { flex: 1, minWidth: 0, gap: 2 },
+  wasteRow: { flexDirection: 'row', gap: 16 },
+  wasteQty: { alignItems: 'flex-end', gap: 2 },
+  submissionPhoto: {
+    width: '100%',
+    height: 160,
+    borderRadius: radius.md,
+    backgroundColor: colors.surfaceSunken,
+    marginTop: 6,
+  },
+  proofSection: { gap: 10 },
+  proofPreview: {
+    width: '100%',
+    height: 160,
+    borderRadius: radius.md,
+    backgroundColor: colors.surfaceSunken,
+  },
 });

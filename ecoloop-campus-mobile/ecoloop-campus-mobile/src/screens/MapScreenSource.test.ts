@@ -6,7 +6,7 @@ import test from 'node:test';
 const source = readFileSync(join(__dirname, 'MapScreen.tsx'), 'utf8');
 
 test('MapScreen renders Vietnamese station map UI from presentation helpers', () => {
-  assert.doesNotMatch(source, /QuÃ|Tráº|ChÆ|Ä‘|Ã¡|Ã©|Ã´|Ãª|áº|á»/);
+  assert.doesNotMatch(source, /QuÃ|Tráº|ChÆ|Ä'|Ã¡|Ã©|Ã´|Ãª|áº|á»/);
   assert.match(source, /Bản đồ/);
   assert.doesNotMatch(source, /Bản đồ GIS campus/);
   assert.match(source, /CampusLeafletMap/);
@@ -15,9 +15,10 @@ test('MapScreen renders Vietnamese station map UI from presentation helpers', ()
   assert.match(source, /getStationCapacityLevel/);
 });
 
-test('MapScreen uses the same pastel pink app background as other mobile pages', () => {
-  assert.match(source, /safe:\s*\{\s*flex:\s*1,\s*backgroundColor:\s*colors\.bgPink\s*\}/);
-  assert.doesNotMatch(source, /backgroundColor:\s*'#f0faf4'/);
+// Màn hình dùng màu nền canvas chuẩn thay vì token cũ bgPink
+test('MapScreen uses canvas background colour, not the legacy bgPink token', () => {
+  assert.doesNotMatch(source, /backgroundColor:\s*colors\.bgPink/);
+  assert.match(source, /colors\.canvas|colors\.surface/);
 });
 
 test('MapScreen does not render fallback coordinates for every missing station marker', () => {
@@ -31,9 +32,11 @@ test('MapScreen keeps the map card inside the page scroll flow', () => {
   assert.doesNotMatch(source, /stationScroll:/);
 });
 
-test('MapScreen keeps the map compact enough that station cards do not peek behind the tab bar', () => {
-  assert.match(source, /const MAP_CARD_HEIGHT = 280;/);
-  assert.match(source, /height:\s*MAP_CARD_HEIGHT/);
+// Chiều cao bản đồ được tính từ kích thước cửa sổ, không dùng hằng số cứng 280 px
+test('MapScreen uses dynamic map height from window dimensions instead of fixed 280 px', () => {
+  assert.match(source, /useWindowDimensions/);
+  assert.match(source, /mapHeight\s*=\s*Math\.round\(Math\.min\(windowHeight/);
+  assert.doesNotMatch(source, /const MAP_CARD_HEIGHT = 280/);
   assert.doesNotMatch(source, /height:\s*340/);
 });
 
@@ -58,8 +61,9 @@ test('MapScreen removes the small map instruction subtitle from the header', () 
   assert.doesNotMatch(source, /styles\.subtitle/);
 });
 
-test('MapScreen keeps the mobile map title short without GIS campus wording', () => {
-  assert.match(source, />Bản đồ<\/Text>/);
+// Tiêu đề được đặt qua prop title của Screen thay vì Text riêng trong header
+test('MapScreen sets title via Screen prop instead of an own header element', () => {
+  assert.match(source, /title="Bản đồ"/);
   assert.doesNotMatch(source, /GIS campus/);
 });
 
@@ -78,4 +82,42 @@ test('MapScreen locks page scrolling only while a touch starts inside the map ca
   assert.match(source, /onTouchEnd=\{endMapGesture\}/);
   assert.match(source, /onTouchCancel=\{endMapGesture\}/);
   assert.match(source, /onGestureActiveChange=\{setMapGestureActive\}/);
+});
+
+test('MapScreen filter chips cover all four bin groups plus "Tất cả"', () => {
+  assert.match(source, /groupFilter/);
+  assert.match(source, /BIN_GROUPS/);
+  assert.match(source, /Tất cả/);
+  assert.match(source, /BinGroupMark/);
+});
+
+test('MapScreen toggle filters to stations currently accepting waste', () => {
+  assert.match(source, /acceptingOnly/);
+  assert.match(source, /isStationAcceptingWaste/);
+  assert.match(source, /Đang nhận rác/);
+});
+
+test('MapScreen station list is sorted: accepting stations first, then by name', () => {
+  assert.match(source, /isStationAcceptingWaste\(a\)/);
+  assert.match(source, /localeCompare\(b\.name, 'vi'\)/);
+});
+
+test('MapScreen detail block shows status Badge, fill level, examples and navigation', () => {
+  assert.match(source, /Badge/);
+  assert.match(source, /statusBadgeTone/);
+  assert.match(source, /ProgressBar/);
+  assert.match(source, /Gửi rác tại đây/);
+  assert.match(source, /navigation\.navigate\('Submit', \{ stationId: selected\.id \}\)/);
+  assert.match(source, /stationId: selected\.id, focusFeedback: true/);
+  assert.match(source, /Báo sự cố/);
+});
+
+test('MapScreen station rows show BinGroupMark and Badge instead of raw colour dots', () => {
+  assert.match(source, /BinGroupMark/);
+  assert.match(source, /Badge[\s\S]*icon=\{false\}/);
+  assert.doesNotMatch(source, /backgroundColor:\s*colors\.(coralDark|green|muted)/);
+});
+
+test('MapScreen uses no legacy colour tokens', () => {
+  assert.doesNotMatch(source, /colors\.(bgPink|coralDark|cream|muted|white|green|mint|leaf|pink|coral|ecoPink|ecoNav|ecoBlue|ecoCardShadow|ecoDarkBlue|ecoPill|ecoWhite)\b/);
 });

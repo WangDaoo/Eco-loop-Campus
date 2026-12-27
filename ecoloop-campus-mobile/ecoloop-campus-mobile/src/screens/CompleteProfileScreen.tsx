@@ -1,25 +1,92 @@
-import React, { useState } from 'react';
-import { Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import React, { useRef, useState } from 'react';
+import { TextInput as NativeTextInput } from 'react-native';
 import { AppButton } from '../components/AppButton';
+import { Text } from '../components/AppText';
+import { Notice } from '../components/Notice';
 import { Screen } from '../components/Screen';
+import { SelectField } from '../components/SelectField';
+import { TextField } from '../components/TextField';
 import { useAppContext } from '../context/AppContext';
-import { colors, radius } from '../theme/colors';
+import { accountFieldError, accountServerError, type AccountFieldErrors } from '../services/accountForm';
+import { resolveFacultyDisplayName } from '../services/facultyPresentation';
+import { colors } from '../theme/colors';
+import { typeScale } from '../theme/typography';
 
-function messageOf(error: unknown) {
-  return error instanceof Error ? error.message : String(error);
-}
+type ProfileField = 'studentCode' | 'facultyCode' | 'phoneNumber';
 
 export default function CompleteProfileScreen() {
   const { currentUser, faculties, completeProfile, signOut, isLoading } = useAppContext();
+
+  // Điền trước các giá trị đã có để tránh nhập lại thừa.
   const [studentCode, setStudentCode] = useState(currentUser.studentCode ?? '');
   const [facultyCode, setFacultyCode] = useState(currentUser.facultyCode ?? '');
   const [phoneNumber, setPhoneNumber] = useState(currentUser.phoneNumber ?? '');
-  const [facultyOpen, setFacultyOpen] = useState(false);
-  const selectedFaculty = faculties.find(item => item.code === facultyCode);
-  const formComplete = Boolean(studentCode.trim() && facultyCode && phoneNumber.trim());
+
+  const [errors, setErrors] = useState<AccountFieldErrors>({});
+  const [liveValidate, setLiveValidate] = useState<Partial<Record<ProfileField, true>>>({});
+  const [submitted, setSubmitted] = useState(false);
+  const [serverError, setServerError] = useState('');
+
+  const studentCodeRef = useRef<NativeTextInput>(null);
+  const phoneRef = useRef<NativeTextInput>(null);
+
+  const facultyOptions = faculties.map(faculty => ({
+    id: faculty.code,
+    label: resolveFacultyDisplayName(
+      { role: 'student', facultyCode: faculty.code, facultyName: faculty.name, group: '' },
+      faculties,
+    ),
+  }));
+
+  // Chỉ hiện các ô còn thiếu.
+  const needsStudentCode = !currentUser.studentCode;
+  const needsFaculty = !currentUser.facultyCode;
+  const needsPhone = !currentUser.phoneNumber;
+
+  const values: Record<ProfileField, string> = { studentCode, facultyCode, phoneNumber };
+  const missing: Record<ProfileField, boolean> = {
+    studentCode: needsStudentCode,
+    facultyCode: needsFaculty,
+    phoneNumber: needsPhone,
+  };
+
+  function validate(): AccountFieldErrors {
+    const found: AccountFieldErrors = {};
+    for (const field of Object.keys(values) as ProfileField[]) {
+      const message = missing[field] ? accountFieldError(field, values[field]) : undefined;
+      if (message) found[field] = message;
+    }
+    return found;
+  }
+
+  function recheck(field: ProfileField, value: string) {
+    if (liveValidate[field] || submitted) setErrors(prev => ({ ...prev, [field]: accountFieldError(field, value) }));
+  }
+
+  function handleBlur(field: ProfileField) {
+    markLive(field);
+    setErrors(prev => ({ ...prev, [field]: accountFieldError(field, values[field]) }));
+  }
+
+  function markLive(field: ProfileField) {
+    setLiveValidate(prev => ({ ...prev, [field]: true }));
+  }
+
+  function fieldError(field: ProfileField): string | undefined {
+    if (!submitted && !liveValidate[field]) return undefined;
+    return errors[field];
+  }
 
   const handleSubmit = async () => {
-    if (!formComplete) return;
+    setSubmitted(true);
+    const e = validate();
+    setErrors(e);
+    if (Object.keys(e).length > 0) {
+      if (e.studentCode) studentCodeRef.current?.focus();
+      else if (e.phoneNumber && !e.facultyCode) phoneRef.current?.focus();
+      return;
+    }
+    setServerError('');
     try {
       await completeProfile({
         studentCode: studentCode.trim().toUpperCase(),
@@ -27,57 +94,95 @@ export default function CompleteProfileScreen() {
         phoneNumber: phoneNumber.trim(),
       });
     } catch (error) {
-      Alert.alert('Không cập nhật được hồ sơ', messageOf(error));
+      const mapped = accountServerError(error instanceof Error ? error.message : String(error));
+      // Ô đã có sẵn giá trị thì không hiện trên màn này, nên lỗi của nó phải báo ở thông báo chung.
+      if (mapped.field in missing && missing[mapped.field as ProfileField]) {
+        setErrors(prev => ({ ...prev, [mapped.field]: mapped.text }));
+      } else {
+        setServerError(mapped.text);
+      }
     }
   };
 
   return (
-    <Screen scroll bottomClearance={24}>
-      <View style={styles.panel}>
-        <Text style={styles.kicker}>Eco-loop Campus</Text>
-        <Text style={styles.title}>Hoàn thiện hồ sơ</Text>
-        <Text style={styles.subtitle}>Bổ sung thông tin sinh viên để tiếp tục sử dụng các chức năng đóng góp rác và tình nguyện.</Text>
-        <TextInput value={studentCode} onChangeText={setStudentCode} placeholder="Mã sinh viên" style={styles.input} placeholderTextColor={colors.muted} autoCapitalize="characters" />
-        <View>
-          <Pressable style={styles.input} onPress={() => setFacultyOpen(open => !open)} accessibilityRole="button" accessibilityLabel="Chọn khoa HYUTE">
-            <Text style={selectedFaculty ? styles.inputText : styles.placeholder}>{selectedFaculty?.name ?? 'Chọn khoa HYUTE'}</Text>
-          </Pressable>
-          {facultyOpen ? (
-            <View style={styles.facultyList}>
-              {faculties.map(faculty => (
-                <Pressable
-                  key={faculty.code}
-                  style={[styles.facultyOption, faculty.code === facultyCode && styles.facultySelected]}
-                  onPress={() => {
-                    setFacultyCode(faculty.code);
-                    setFacultyOpen(false);
-                  }}
-                >
-                  <Text style={styles.facultyText}>{faculty.name}</Text>
-                </Pressable>
-              ))}
-            </View>
-          ) : null}
-        </View>
-        <TextInput value={phoneNumber} onChangeText={setPhoneNumber} placeholder="Số điện thoại" style={styles.input} placeholderTextColor={colors.muted} keyboardType="phone-pad" />
-        <AppButton title={isLoading ? 'Đang lưu...' : 'Lưu và tiếp tục'} disabled={isLoading || !formComplete} onPress={handleSubmit} />
-        <Pressable onPress={() => void signOut()}><Text style={styles.logout}>Đăng xuất</Text></Pressable>
-      </View>
+    <Screen
+      title="Hoàn tất hồ sơ"
+      tone="canvas"
+      scroll
+      headerRight={
+        <AppButton title="Đăng xuất" variant="ghost" size="sm" onPress={() => void signOut()} />
+      }
+    >
+      <Text style={[typeScale.body, { color: colors.ink2 }]}>
+        Điền thêm thông tin để bắt đầu gửi rác tái chế và tích điểm.
+      </Text>
+
+      {serverError ? (
+        <Notice tone="danger" title="Không cập nhật được hồ sơ" message={serverError} />
+      ) : null}
+
+      {needsStudentCode ? (
+        <TextField
+          ref={studentCodeRef}
+          label="Mã sinh viên"
+          placeholder="2021600001"
+          autoCapitalize="characters"
+          autoCorrect={false}
+          autoComplete="off"
+          textContentType="none"
+          returnKeyType={needsPhone ? 'next' : 'go'}
+          blurOnSubmit={false}
+          onSubmitEditing={() => { if (needsPhone) phoneRef.current?.focus(); else void handleSubmit(); }}
+          value={studentCode}
+          onChangeText={value => {
+            setStudentCode(value);
+            recheck('studentCode', value);
+          }}
+          onBlur={() => handleBlur('studentCode')}
+          error={fieldError('studentCode')}
+        />
+      ) : null}
+
+      {needsFaculty ? (
+        <SelectField
+          label="Khoa"
+          options={facultyOptions}
+          value={facultyCode}
+          onChange={code => {
+            setFacultyCode(code);
+            setErrors(prev => ({ ...prev, facultyCode: undefined }));
+          }}
+          placeholder="Chọn khoa"
+          error={fieldError('facultyCode')}
+          sheetTitle="Chọn khoa"
+        />
+      ) : null}
+
+      {needsPhone ? (
+        <TextField
+          ref={phoneRef}
+          label="Số điện thoại"
+          placeholder="0901234567"
+          keyboardType="phone-pad"
+          autoComplete="tel"
+          textContentType="telephoneNumber"
+          returnKeyType="go"
+          onSubmitEditing={() => void handleSubmit()}
+          value={phoneNumber}
+          onChangeText={value => {
+            setPhoneNumber(value);
+            recheck('phoneNumber', value);
+          }}
+          onBlur={() => handleBlur('phoneNumber')}
+          error={fieldError('phoneNumber')}
+        />
+      ) : null}
+
+      <AppButton
+        title={isLoading ? 'Đang lưu…' : 'Lưu và tiếp tục'}
+        loading={isLoading}
+        onPress={() => void handleSubmit()}
+      />
     </Screen>
   );
 }
-
-const styles = StyleSheet.create({
-  panel: { marginTop: 36, backgroundColor: colors.cream, borderRadius: radius.xl, padding: 24, gap: 14 },
-  kicker: { color: colors.green, fontWeight: '900', textTransform: 'uppercase' },
-  title: { color: colors.ink, fontSize: 30, fontWeight: '900' },
-  subtitle: { color: colors.muted, fontWeight: '700', marginBottom: 8 },
-  input: { backgroundColor: colors.white, borderRadius: radius.md, padding: 15, fontSize: 16, color: colors.ink },
-  inputText: { color: colors.ink, fontSize: 16 },
-  placeholder: { color: colors.muted, fontSize: 16 },
-  facultyList: { marginTop: 6, backgroundColor: colors.white, borderRadius: radius.md, overflow: 'hidden' },
-  facultyOption: { paddingHorizontal: 15, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.muted },
-  facultySelected: { backgroundColor: colors.cream },
-  facultyText: { color: colors.ink, fontWeight: '700' },
-  logout: { color: colors.coralDark, fontWeight: '800', textAlign: 'center', paddingTop: 8 },
-});

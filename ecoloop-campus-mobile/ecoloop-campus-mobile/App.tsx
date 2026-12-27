@@ -1,8 +1,14 @@
 import React from 'react';
-import { NavigationContainer } from '@react-navigation/native';
+import { View } from 'react-native';
+import { useFonts } from 'expo-font';
+import { Ionicons } from '@expo/vector-icons';
+import { BeVietnamPro_400Regular } from '@expo-google-fonts/be-vietnam-pro/400Regular';
+import { BeVietnamPro_500Medium } from '@expo-google-fonts/be-vietnam-pro/500Medium';
+import { BeVietnamPro_600SemiBold } from '@expo-google-fonts/be-vietnam-pro/600SemiBold';
+import { BeVietnamPro_700Bold } from '@expo-google-fonts/be-vietnam-pro/700Bold';
+import { DefaultTheme, NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AppProvider, useAppContext } from './src/context/AppContext';
 import { RootStackParamList, StudentTabParamList, VolunteerTabParamList } from './src/types';
@@ -23,6 +29,14 @@ import SubmitScreen from './src/screens/SubmitScreen';
 import DailyToolsScreen from './src/screens/DailyToolsScreen';
 import EngagementScreen from './src/screens/EngagementScreen';
 import { CustomTabBar } from './src/components/CustomTabBar';
+import { ToastProvider } from './src/components/Toast';
+import { colors } from './src/theme/colors';
+
+/** Nền điều hướng cùng màu với trang để không nháy trắng khi chuyển màn hình. */
+const navigationTheme = {
+  ...DefaultTheme,
+  colors: { ...DefaultTheme.colors, background: colors.canvas, card: colors.surface, text: colors.ink, border: colors.line, primary: colors.forest600 },
+};
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 const StudentTab = createBottomTabNavigator<StudentTabParamList>();
@@ -38,7 +52,7 @@ function StudentTabs() {
     >
       <StudentTab.Screen name="Home" component={HomeScreen} options={{ title: 'Trang chủ' }} />
       <StudentTab.Screen name="Rewards" component={RewardsScreen} options={{ title: 'Đổi thưởng' }} />
-      <StudentTab.Screen name="Submit" component={SubmitScreen} options={{ title: 'Quét mã' }} />
+      <StudentTab.Screen name="Submit" component={SubmitScreen} options={{ title: 'Gửi rác' }} />
       <StudentTab.Screen name="Map" component={MapScreen} options={{ title: 'Bản đồ' }} />
       <StudentTab.Screen name="Profile" component={ProfileScreen} options={{ title: 'Cá nhân' }} />
     </StudentTab.Navigator>
@@ -70,8 +84,7 @@ function RootNavigator() {
   const { isAuthenticated, currentUser } = useAppContext();
 
   return (
-    <NavigationContainer>
-      <StatusBar style="dark" />
+    <NavigationContainer theme={navigationTheme}>
       <Stack.Navigator screenOptions={{ headerShown: false }} initialRouteName="Splash">
         {!isAuthenticated ? (
           <>
@@ -98,10 +111,23 @@ function RootNavigator() {
 }
 
 export default function App() {
+  const [fontsLoaded, fontError] = useFonts({
+    ...Ionicons.font,
+    BeVietnamPro_400Regular,
+    BeVietnamPro_500Medium,
+    BeVietnamPro_600SemiBold,
+    BeVietnamPro_700Bold,
+  });
+
+  // Giữ đúng màu màn hình chờ của hệ điều hành trong lúc nạp phông. Phông lỗi thì vẫn mở app bằng phông hệ thống.
+  if (!fontsLoaded && !fontError) return <View style={{ flex: 1, backgroundColor: colors.forest900 }} />;
+
   return (
     <SafeAreaProvider>
       <AppProvider>
-        <RootNavigator />
+        <ToastProvider>
+          <RootNavigator />
+        </ToastProvider>
       </AppProvider>
     </SafeAreaProvider>
   );

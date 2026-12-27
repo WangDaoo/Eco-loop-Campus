@@ -8,7 +8,7 @@
                  "jsEngine":  "hermes",
                  "icon":  "./src/assets/app_icon.png",
                  "splash":  {
-                                "backgroundColor":  "#F9D8CF"
+                                "backgroundColor":  "#0d2119"
                             },
                  "assetBundlePatterns":  [
                                              "**/*"
@@ -19,7 +19,7 @@
                  "android":  {
                                  "package":  "com.ecoloopcampus.mobile",
                                  "adaptiveIcon":  {
-                                                      "backgroundColor":  "#F9D8CF"
+                                                      "backgroundColor":  "#f2f5f1"
                                                   }
                              },
                  "plugins":  [

@@ -1,32 +1,58 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { useNavigation } from '@react-navigation/native';
 import { Screen, DEFAULT_BOTTOM_CLEARANCE } from '../components/Screen';
 import { CampusLeafletMap } from '../components/CampusLeafletMap';
+import { AppButton } from '../components/AppButton';
+import { Badge, Tone } from '../components/Badge';
+import { BinGroupMark } from '../components/BinGroupMark';
+import { DataEmptyState } from '../components/DataEmptyState';
+import { ProgressBar } from '../components/SegmentedControl';
+import { Text } from '../components/AppText';
 import { useAppContext } from '../context/AppContext';
 import {
   getStationCapacityLevel,
   getStationStatusLabel,
-  getStationSubtitle,
+  isStationAcceptingWaste,
 } from '../services/stationPresentation';
-import { colors, radius } from '../theme/colors';
+import { BIN_GROUPS, BinGroupId, getBinGroupLabel, resolveBinGroupId } from '../services/binGroupPresentation';
+import { colors, radius, space } from '../theme/colors';
+import { typeScale } from '../theme/typography';
 import { BinStation } from '../types';
 
-const MAP_CARD_HEIGHT = 280;
-
-function needsAttention(s: BinStation) {
-  const lv = getStationCapacityLevel(s);
-  return lv !== 'normal' || s.status === 'maintenance' || s.status === 'closed';
-}
+type GroupFilter = BinGroupId | 'all';
 
 function hasMapPosition(station: BinStation) {
   return typeof station.mapX === 'number' && typeof station.mapY === 'number';
 }
 
+function capacityTone(station: BinStation): 'ok' | 'warn' | 'danger' {
+  const lv = getStationCapacityLevel(station);
+  if (lv === 'full') return 'danger';
+  if (lv === 'warning') return 'warn';
+  return 'ok';
+}
+
+function statusBadgeTone(station: BinStation): Tone {
+  if (station.status === 'full') return 'danger';
+  if (station.status === 'maintenance') return 'warning';
+  if (station.status === 'closed') return 'muted';
+  return 'success';
+}
+
 export default function MapScreen() {
   const { stations } = useAppContext();
+  const navigation = useNavigation<any>();
+  const { height: windowHeight, width: windowWidth } = useWindowDimensions();
+  // Khuôn viên nằm ngang (tỉ lệ khoảng 3:2), nên bản đồ cao theo bề rộng để không thừa khoảng trống.
+  const mapHeight = Math.round(Math.min(windowHeight * 0.47, windowWidth * 0.82));
+
   const [selected, setSelected] = useState<BinStation | null>(null);
   const [focusRequestId, setFocusRequestId] = useState(0);
   const [mapGestureActive, setMapGestureActive] = useState(false);
+  const [groupFilter, setGroupFilter] = useState<GroupFilter>('all');
+  const [acceptingOnly, setAcceptingOnly] = useState(false);
 
   function selectStation(station: BinStation, focusMap = false) {
     setSelected(station);
@@ -42,36 +68,89 @@ export default function MapScreen() {
     setMapGestureActive(false);
   }
 
+  // Trạm đang chọn được cập nhật khi danh sách trạm thay đổi theo thời gian thực
   useEffect(() => {
     if (!selected) return;
     const latest = stations.find(station => station.id === selected.id);
     setSelected(latest ?? null);
   }, [selected, stations]);
 
-  const attentionStations = useMemo(() => stations.filter(needsAttention), [stations]);
+  const filteredStations = useMemo(() => {
+    let list = stations;
+    if (groupFilter !== 'all') {
+      list = list.filter(s => resolveBinGroupId(s.binGroup) === groupFilter);
+    }
+    if (acceptingOnly) {
+      list = list.filter(s => isStationAcceptingWaste(s));
+    }
+    // Trạm đang nhận rác hiển thị trước, sau đó sắp xếp theo tên
+    return list.slice().sort((a, b) => {
+      const aOk = isStationAcceptingWaste(a) ? 0 : 1;
+      const bOk = isStationAcceptingWaste(b) ? 0 : 1;
+      if (aOk !== bOk) return aOk - bOk;
+      return a.name.localeCompare(b.name, 'vi');
+    });
+  }, [stations, groupFilter, acceptingOnly]);
 
-  const selectedLevel   = selected ? getStationCapacityLevel(selected) : null;
-  const capacityColor   =
-    selectedLevel === 'full'    ? colors.coralDark :
-    selectedLevel === 'warning' ? colors.gold      : colors.green;
+  const selectedGroup = selected ? resolveBinGroupId(selected.binGroup) : null;
+  const selectedExamples = selectedGroup ? (BIN_GROUPS.find(g => g.id === selectedGroup)?.examples ?? '') : '';
 
   return (
     <Screen
       scroll
+      title="Bản đồ"
       noPadding
-      style={styles.safe}
       contentContainerStyle={styles.pageContent}
       bottomClearance={DEFAULT_BOTTOM_CLEARANCE + 96}
       scrollEnabled={!mapGestureActive}
     >
-      {/* Header */}
-      <View style={styles.header}>
-        <Text style={styles.title}>Bản đồ</Text>
+      {/* Bộ lọc theo nhóm thùng và trạng thái nhận rác */}
+      <View style={styles.filterRow}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.chips}
+        >
+          <Pressable
+            accessibilityRole="radio"
+            accessibilityState={{ checked: groupFilter === 'all' }}
+            onPress={() => setGroupFilter('all')}
+            style={[styles.chip, groupFilter === 'all' && styles.chipActive]}
+          >
+            <Text style={[styles.chipText, groupFilter === 'all' && styles.chipTextActive]}>Tất cả</Text>
+          </Pressable>
+          <Pressable
+            accessibilityRole="switch"
+            accessibilityState={{ checked: acceptingOnly }}
+            onPress={() => setAcceptingOnly(v => !v)}
+            hitSlop={{ top: 4, bottom: 4 }}
+            style={[styles.chip, acceptingOnly && styles.chipActive]}
+          >
+            <Ionicons name={acceptingOnly ? 'checkmark-circle' : 'checkmark-circle-outline'} size={17} color={acceptingOnly ? colors.lime : colors.forest600} />
+            <Text style={[styles.chipText, acceptingOnly && styles.chipTextActive]}>Đang nhận rác</Text>
+          </Pressable>
+          <View style={styles.chipDivider} />
+          {BIN_GROUPS.map(g => {
+            const active = groupFilter === g.id;
+            return (
+              <Pressable
+                key={g.id}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: active }}
+                onPress={() => setGroupFilter(g.id)}
+                style={[styles.chip, styles.chipWithMark, active && styles.chipActive]}
+              >
+                <BinGroupMark group={g.id} size={18} />
+                <Text style={[styles.chipText, active && styles.chipTextActive]}>{g.label}</Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
       </View>
 
       {/* Bản đồ Leaflet offline, cùng cơ chế pan/zoom/focus như web admin. */}
       <View
-        style={styles.mapCard}
+        style={[styles.mapCard, { height: mapHeight }]}
         onStartShouldSetResponderCapture={beginMapGestureCapture}
         onMoveShouldSetResponderCapture={beginMapGestureCapture}
         onTouchStart={beginMapGestureCapture}
@@ -92,79 +171,91 @@ export default function MapScreen() {
         {/* Chi tiết trạm đang chọn */}
         {selected && (
           <View style={styles.detailCard}>
-            <View style={styles.detailRow}>
-              <View style={[styles.detailDot, { backgroundColor: capacityColor }]} />
-              <Text style={styles.detailName}>{selected.name}</Text>
-              <View style={[styles.statusPill, { borderColor: capacityColor }]}>
-                <Text style={[styles.statusPillText, { color: capacityColor }]}>
-                  {getStationStatusLabel(selected.status)}
-                </Text>
+            <View style={styles.detailHeader}>
+              <BinGroupMark group={selected.binGroup} size={32} />
+              <View style={styles.detailTitleBlock}>
+                <Text style={[typeScale.bodyStrong, styles.detailName]} numberOfLines={1}>{selected.name}</Text>
+                <Text style={[typeScale.caption, styles.detailPlace]} numberOfLines={1}>{selected.location}</Text>
               </View>
+              <Badge label={getStationStatusLabel(selected.status)} tone={statusBadgeTone(selected)} />
             </View>
-            <Text style={styles.detailSub}>{getStationSubtitle(selected)}</Text>
             {!hasMapPosition(selected) && (
-              <Text style={styles.locationNotice}>Chưa đặt vị trí trên bản đồ</Text>
+              <Text style={[typeScale.tiny, styles.locationNotice]}>Chưa đặt vị trí trên bản đồ</Text>
             )}
             <View style={styles.capRow}>
-              <View style={styles.capBar}>
-                <View style={[styles.capFill, { width: `${selected.capacity}%` as any, backgroundColor: capacityColor }]} />
+              <View style={styles.capBarWrapper}>
+                <ProgressBar
+                  value={selected.capacity}
+                  label={`Mức đầy ${selected.capacity}%`}
+                  tone={capacityTone(selected)}
+                />
               </View>
-              <Text style={[styles.capText, { color: capacityColor }]}>{selected.capacity}%</Text>
+              <Text style={[typeScale.tiny, styles.capPercent]}>{selected.capacity}%</Text>
             </View>
-            <Text style={styles.detailGroup}>Nhóm: {selected.binGroup}</Text>
+            {selectedExamples ? (
+              <Text style={[typeScale.caption, styles.detailExamples]} numberOfLines={2}>
+                {getBinGroupLabel(selected.binGroup)}: {selectedExamples}
+              </Text>
+            ) : null}
+            <View style={styles.detailActions}>
+              <AppButton
+                title="Gửi rác tại đây"
+                variant="primary"
+                size="sm"
+                style={styles.actionBtn}
+                onPress={() => navigation.navigate('Submit', { stationId: selected.id })}
+              />
+              <AppButton
+                title="Báo sự cố"
+                variant="light"
+                size="sm"
+                style={styles.actionBtn}
+                onPress={() => navigation.navigate('Submit', { stationId: selected.id, focusFeedback: true })}
+              />
+            </View>
           </View>
         )}
 
-        {/* Cảnh báo */}
-        {attentionStations.length > 0 && (
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Cần chú ý ({attentionStations.length})</Text>
-            {attentionStations.map(s => {
-              const lv = getStationCapacityLevel(s);
-              const ac = lv === 'full' ? colors.coralDark : colors.gold;
-              return (
-                <View key={s.id} style={[styles.alertCard, { borderLeftColor: ac }]}>
-                  <View style={styles.alertRow}>
-                    <Text style={styles.alertName}>{s.name}</Text>
-                    <View style={[styles.statusPill, { borderColor: ac }]}>
-                      <Text style={[styles.statusPillText, { color: ac }]}>
-                        {getStationStatusLabel(s.status)}
-                      </Text>
-                    </View>
-                  </View>
-                  <Text style={styles.alertSub}>{s.location} · {s.capacity}% sức chứa</Text>
-                </View>
-              );
-            })}
-          </View>
-        )}
-
-        {/* Danh sách tất cả trạm */}
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Tất cả trạm ({stations.length})</Text>
-          {stations.map(s => {
-            const lv = getStationCapacityLevel(s);
-            const dc =
-              lv === 'full'    ? colors.coralDark :
-              lv === 'warning' ? colors.gold      : colors.green;
-            return (
-              <Pressable key={s.id} onPress={() => selectStation(s, true)} style={[styles.rowCard, selected?.id === s.id && styles.rowCardSelected]}>
-                <View style={[styles.rowDot, { backgroundColor: dc }]} />
+        {/* Danh sách tất cả trạm (theo bộ lọc, có trạng thái trống / đang tải) */}
+        <View style={styles.listSection}>
+          {filteredStations.length === 0 ? (
+            <DataEmptyState icon="leaf-outline" title="Không có trạm nào" message="Thử đổi bộ lọc." />
+          ) : (
+            filteredStations.map((s, index) => (
+              <Pressable
+                key={s.id}
+                onPress={() => selectStation(s, true)}
+                accessibilityRole="button"
+                accessibilityState={{ selected: selected?.id === s.id }}
+                style={({ pressed }) => [
+                  styles.stationRow,
+                  index > 0 && styles.stationRowDivider,
+                  selected?.id === s.id && styles.stationRowSelected,
+                  pressed && styles.stationRowPressed,
+                ]}
+              >
+                <BinGroupMark group={s.binGroup} size={36} />
                 <View style={styles.rowInfo}>
-                  <Text style={styles.rowName}>{s.name}</Text>
-                  <Text style={styles.rowMeta}>
-                    {s.building ? `Tòa ${s.building} · ` : ''}Tầng {s.floor} · {s.capacity}%
-                  </Text>
-                  {!hasMapPosition(s) && <Text style={styles.locationNotice}>Chưa đặt vị trí trên bản đồ</Text>}
+                  <Text style={[typeScale.label, styles.rowName]} numberOfLines={1}>{s.name}</Text>
+                  <Text style={[typeScale.caption, styles.rowPlace]} numberOfLines={1}>{s.location}</Text>
+                  {!hasMapPosition(s) && (
+                    <Text style={[typeScale.tiny, styles.locationNotice]}>Chưa đặt vị trí trên bản đồ</Text>
+                  )}
+                  <View style={styles.capRowInline}>
+                    <View style={styles.capBarSmall}>
+                      <ProgressBar
+                        value={s.capacity}
+                        label={`Mức đầy ${s.capacity}%`}
+                        tone={capacityTone(s)}
+                      />
+                    </View>
+                    <Text style={[typeScale.tiny, styles.capPercentSmall]}>{s.capacity}%</Text>
+                  </View>
                 </View>
-                <View style={[styles.statusPill, { borderColor: dc }]}>
-                  <Text style={[styles.statusPillText, { color: dc }]}>
-                    {getStationStatusLabel(s.status)}
-                  </Text>
-                </View>
+                <Badge label={getStationStatusLabel(s.status)} tone={statusBadgeTone(s)} icon={false} />
               </Pressable>
-            );
-          })}
+            ))
+          )}
         </View>
       </View>
     </Screen>
@@ -172,96 +263,88 @@ export default function MapScreen() {
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.bgPink },
   pageContent: { paddingBottom: DEFAULT_BOTTOM_CLEARANCE + 44 },
 
-  header: {
-    paddingHorizontal: 20,
-    paddingTop: 14,
-    paddingBottom: 10,
+  filterRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+    paddingRight: space.md,
+    paddingTop: space.sm,
+    paddingBottom: space.sm,
   },
-  title: { color: colors.ink, fontSize: 24, fontWeight: '900' },
+  chips: { paddingHorizontal: space.md, gap: space.sm },
+  chip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    minHeight: 40,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    borderColor: colors.lineStrong,
+    backgroundColor: colors.surface,
+  },
+  chipWithMark: { paddingLeft: 8 },
+  chipActive: { backgroundColor: colors.forest800, borderColor: colors.forest800 },
+  chipDivider: { width: 1, height: 22, alignSelf: 'center', backgroundColor: colors.lineStrong },
+  chipText: { ...typeScale.caption, color: colors.ink },
+  chipTextActive: { color: colors.onForest, fontWeight: '600' },
 
   mapCard: {
-    height: MAP_CARD_HEIGHT,
-    marginHorizontal: 12,
-    borderRadius: radius.xl,
+    marginHorizontal: space.md,
+    borderRadius: radius.lg,
     overflow: 'hidden',
-    elevation: 4,
-    shadowColor: '#000',
-    shadowOpacity: 0.12,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 4 },
+    borderWidth: 1,
+    borderColor: colors.line,
   },
   map: { flex: 1 },
 
-  stationContent: { paddingHorizontal: 12, paddingTop: 10, gap: 10 },
+  stationContent: { paddingHorizontal: space.md, paddingTop: space.sm, gap: space.sm },
 
   detailCard: {
-    backgroundColor: colors.white,
+    backgroundColor: colors.surface,
     borderRadius: radius.lg,
-    padding: 14,
-    gap: 6,
-    elevation: 3,
-    shadowColor: '#000',
-    shadowOpacity: 0.08,
-    shadowRadius: 6,
-    shadowOffset: { width: 0, height: 3 },
+    borderWidth: 1,
+    borderColor: colors.line,
+    padding: space.md,
+    gap: space.sm,
   },
-  detailRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  detailDot: { width: 12, height: 12, borderRadius: 6 },
-  detailName: { flex: 1, fontWeight: '900', color: colors.ink, fontSize: 15 },
-  detailSub: { color: colors.muted, fontWeight: '700', fontSize: 12 },
-  locationNotice: { color: colors.coralDark, fontWeight: '800', fontSize: 11, marginTop: 2 },
-  capRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 },
-  capBar: { flex: 1, height: 6, backgroundColor: colors.cream, borderRadius: 3, overflow: 'hidden' },
-  capFill: { height: '100%', borderRadius: 3 },
-  capText: { fontWeight: '900', fontSize: 13, minWidth: 36, textAlign: 'right' },
-  detailGroup: { color: colors.muted, fontSize: 12, fontWeight: '700' },
+  detailHeader: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  detailTitleBlock: { flex: 1, minWidth: 0 },
+  detailName: { color: colors.ink },
+  detailPlace: { color: colors.ink2 },
+  locationNotice: { color: colors.warn, fontWeight: '600' },
+  capRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  capBarWrapper: { flex: 1 },
+  capPercent: { color: colors.ink2, minWidth: 32, textAlign: 'right' },
+  detailExamples: { color: colors.ink3 },
+  detailActions: { flexDirection: 'row', gap: space.sm },
+  actionBtn: { flex: 1 },
 
-  section: { gap: 8 },
-  sectionTitle: { fontWeight: '900', color: colors.ink, fontSize: 15, marginBottom: 2 },
-
-  alertCard: {
-    backgroundColor: colors.white,
-    borderRadius: radius.md,
-    padding: 12,
-    borderLeftWidth: 4,
-    gap: 4,
-    elevation: 1,
-    shadowColor: '#000',
-    shadowOpacity: 0.05,
-    shadowRadius: 3,
-    shadowOffset: { width: 0, height: 1 },
+  listSection: {
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.line,
+    overflow: 'hidden',
   },
-  alertRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  alertName: { flex: 1, fontWeight: '900', color: colors.ink, fontSize: 14 },
-  alertSub: { color: colors.muted, fontWeight: '700', fontSize: 12 },
-
-  rowCard: {
-    backgroundColor: colors.white,
-    borderRadius: radius.md,
-    padding: 12,
+  stationRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    elevation: 1,
-    shadowColor: '#000',
-    shadowOpacity: 0.04,
-    shadowRadius: 3,
-    shadowOffset: { width: 0, height: 1 },
+    gap: space.md,
+    paddingHorizontal: space.md,
+    paddingVertical: 12,
+    minHeight: 64,
   },
-  rowCardSelected: { borderWidth: 2, borderColor: colors.green },
-  rowDot: { width: 12, height: 12, borderRadius: 6 },
-  rowInfo: { flex: 1 },
-  rowName: { fontWeight: '900', color: colors.ink, fontSize: 14 },
-  rowMeta: { color: colors.muted, fontWeight: '700', fontSize: 12, marginTop: 2 },
-
-  statusPill: {
-    borderWidth: 1.5,
-    borderRadius: 20,
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-  },
-  statusPillText: { fontSize: 11, fontWeight: '900' },
+  stationRowDivider: { borderTopWidth: 1, borderTopColor: colors.line },
+  stationRowSelected: { backgroundColor: colors.forest100 },
+  stationRowPressed: { backgroundColor: colors.surfaceSunken },
+  rowInfo: { flex: 1, minWidth: 0, gap: 2 },
+  rowName: { color: colors.ink },
+  rowPlace: { color: colors.ink2 },
+  capRowInline: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 },
+  capBarSmall: { flex: 1 },
+  capPercentSmall: { color: colors.ink3, minWidth: 28, textAlign: 'right' },
 });

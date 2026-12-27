@@ -27,3 +27,25 @@ test('ProfileScreen shows the official support email from the support action', (
   assert.match(source, /ecoloopcampus@hyute\.edu\.vn/);
   assert.match(source, /mailto:ecoloopcampus@hyute\.edu\.vn/);
 });
+
+test('ProfileScreen handles avatar update errors instead of letting them go unhandled', () => {
+  // Trước đây updateAvatar thất bại là lỗi không được xử lý và modal giữ nguyên mà không báo gì
+  assert.match(source, /avatarError/);
+  assert.match(source, /setAvatarError/);
+});
+
+test('ProfileScreen uses inline field errors instead of Alerts for password validation', () => {
+  assert.match(source, /currentPasswordError/);
+  assert.match(source, /newPasswordError/);
+  assert.match(source, /confirmPasswordError/);
+  // Lỗi validation trường không được hiển thị qua Alert mà qua TextField error prop
+  assert.doesNotMatch(source, /Alert\.alert\('Cần mật khẩu hiện tại'/);
+  assert.doesNotMatch(source, /Alert\.alert\('Mật khẩu chưa hợp lệ'/);
+  assert.doesNotMatch(source, /Alert\.alert\('Mật khẩu chưa khớp'/);
+});
+
+test('ProfileScreen skips the History row for volunteers who already have it as a tab', () => {
+  // Tình nguyện viên đã có tab Lịch sử; sinh viên cần hàng điều hướng riêng
+  assert.match(source, /user\.role === 'student'/);
+  assert.match(source, /navigate\('History'\)/);
+});

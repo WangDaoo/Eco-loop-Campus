@@ -207,6 +207,7 @@ const BACKEND_ERROR_MESSAGES: Record<string, string> = {
 
 const DEFAULT_REQUEST_TIMEOUT_MS = 20000;
 const UPLOAD_REQUEST_TIMEOUT_MS = 60000;
+const NETWORK_MESSAGE = 'Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.';
 const TIMEOUT_MESSAGE = 'Máy chủ phản hồi quá lâu. Kiểm tra kết nối mạng rồi thử lại.';
 const SESSION_EXPIRED_MESSAGE = 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.';
 const AUTH_ENTRY_PATHS = ['/api/auth/login', '/api/auth/register', '/api/auth/change-password'];
@@ -368,7 +369,8 @@ export function createBackendMobileStore({
       ]);
     } catch (error) {
       if (timedOut) throw new Error(TIMEOUT_MESSAGE);
-      throw error;
+      // fetch chỉ ném lỗi khi không tới được máy chủ; câu gốc của React Native là tiếng Anh.
+      throw Object.assign(new Error(NETWORK_MESSAGE), { cause: error });
     } finally {
       if (timer) clearTimeout(timer);
     }
@@ -694,7 +696,7 @@ export function createBackendMobileStore({
         return { rewardId: item.rewardId, rewardLabel: reward?.title || item.rewardId, quantity, pointsEach, pointsTotal: quantity * pointsEach };
       });
       return {
-        ...mapRewardRedemptionRow({ ...batch, userId, rewardId: normalizedItems[0]?.rewardId, rewardLabel: normalizedItems.map(item => `${item.rewardLabel} x${item.quantity}`).join(', '), costPoints: batch.totalPoints ?? normalizedItems.reduce((sum, item) => sum + item.pointsTotal, 0), status: batch.status ?? 'pending' }),
+        ...mapRewardRedemptionRow({ ...batch, userId, rewardId: normalizedItems[0]?.rewardId, rewardLabel: normalizedItems.map(item => item.quantity > 1 ? `${item.rewardLabel} x${item.quantity}` : item.rewardLabel).join(', '), costPoints: batch.totalPoints ?? normalizedItems.reduce((sum, item) => sum + item.pointsTotal, 0), status: batch.status ?? 'pending' }),
         qrToken: batch.qrToken,
         expiresAt: batch.expiresAt ? new Date(batch.expiresAt) : undefined,
         totalPoints: Number(batch.totalPoints ?? normalizedItems.reduce((sum, item) => sum + item.pointsTotal, 0)),

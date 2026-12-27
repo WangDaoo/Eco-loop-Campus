@@ -1,72 +1,126 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { StyleSheet, Text, View, Image } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { Badge } from '../components/Badge';
 import { Card } from '../components/Card';
+import { ListGroup } from '../components/List';
+import { EmptyState } from '../components/Notice';
 import { Screen } from '../components/Screen';
+import { Text } from '../components/AppText';
 import { UserAvatar } from '../components/UserAvatar';
 import { useAppContext } from '../context/AppContext';
 import { selectLeaderboardUsers } from '../services/leaderboard';
 import { RootStackParamList } from '../types';
 import { colors } from '../theme/colors';
+import { typeScale } from '../theme/typography';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Leaderboard'>;
+
 const hasGreenStudentBadge = (user: any) => Boolean(user?.hasGreenStudentBadge || user?.badges?.includes?.('green_student'));
 
-export default function LeaderboardScreen({ navigation }: Props) {
+export default function LeaderboardScreen(_: Props) {
   const { users, currentUser, avatarOptions } = useAppContext();
   const rows = selectLeaderboardUsers(users, 20);
 
-  return (
-    <Screen scroll>
-      <Text style={styles.back} onPress={() => navigation.goBack()}>Quay lại</Text>
-      <Text style={styles.title}>Bảng xếp hạng</Text>
-      {rows.length === 0 ? (
-        <View style={styles.emptyContainer}>
-          <Image source={require('../assets/mascot_1.png')} style={styles.mascot} />
-          <Text style={styles.meta}>Chưa có dữ liệu Ecopoint.</Text>
-        </View>
-      ) : rows.map(row => {
-        const sourceUser = users.find(item => item.id === row.id);
-        const isCurrentUser = row.id === currentUser.id;
+  // Hạng và điểm của sinh viên đang đăng nhập trong toàn bộ bảng xếp hạng
+  const { ownRank, pointsToNextRank, rankedCount } = useMemo(() => {
+    const full = selectLeaderboardUsers(users, Number.MAX_SAFE_INTEGER);
+    const mine = full.find(r => r.id === currentUser.id);
+    if (!mine) return { ownRank: null, pointsToNextRank: null, rankedCount: full.length };
+    const above = mine.rank > 1 ? full.find(r => r.rank === mine.rank - 1) : null;
+    return {
+      ownRank: mine,
+      pointsToNextRank: above ? above.points - mine.points : null,
+      rankedCount: full.length,
+    };
+  }, [users, currentUser.id]);
 
-        return (
-          <Card key={row.id} style={[styles.row, isCurrentUser && styles.currentUserRow]}>
-            <View style={[styles.rank, row.rank === 1 && styles.top, row.rank === 2 && styles.second, row.rank === 3 && styles.third]}><Text style={styles.rankText}>{row.rank}</Text></View>
-            <View style={styles.avatarSlot}>
-              <UserAvatar avatarKey={sourceUser?.avatarKey} avatarUrl={sourceUser?.avatarUrl} avatarOptions={avatarOptions} size={50} />
+  return (
+    <Screen scroll title="Bảng xếp hạng" subtitle="Theo Ecopoint đang có">
+      {/* Vị trí của người dùng hiện tại */}
+      {ownRank ? (
+        <Card style={styles.ownCard}>
+          <View style={styles.ownRow}>
+            <View style={styles.ownText}>
+              <Text style={styles.ownLabel}>Vị trí của bạn</Text>
+              <Text style={styles.ownRankText}>
+                Hạng {ownRank.rank}
+                <Text style={styles.ownTotal}> / {rankedCount} sinh viên</Text>
+              </Text>
             </View>
-            <View style={styles.rowBody}>
-              <View style={styles.nameRow}>
-                <Text style={styles.name} numberOfLines={1} ellipsizeMode="tail">{row.name}</Text>
-                {hasGreenStudentBadge(sourceUser) ? <Text style={styles.greenBadge}>SV xanh</Text> : null}
+            <Text style={styles.ownPoints}>{ownRank.points.toLocaleString('vi-VN')} điểm</Text>
+          </View>
+          <Text style={styles.pointsHint}>
+            {pointsToNextRank === null
+              ? 'Bạn đang dẫn đầu bảng xếp hạng.'
+              : pointsToNextRank > 0
+                ? `Còn ${pointsToNextRank.toLocaleString('vi-VN')} điểm để bằng hạng ${ownRank.rank - 1}.`
+                : `Bạn đang bằng điểm hạng ${ownRank.rank - 1}.`}
+          </Text>
+        </Card>
+      ) : null}
+
+      {/* Top 20 */}
+      {rows.length === 0 ? (
+        <EmptyState
+          icon="podium-outline"
+          title="Chưa có dữ liệu xếp hạng"
+          message="Danh sách sẽ hiện khi sinh viên bắt đầu gửi rác và tích điểm."
+        />
+      ) : (
+        <ListGroup>
+          {rows.map(row => {
+            const sourceUser = users.find(item => item.id === row.id);
+            const isCurrentUser = row.id === currentUser.id;
+
+            return (
+              <View
+                key={row.id}
+                accessible
+                accessibilityLabel={`Hạng ${row.rank}, ${row.name}${isCurrentUser ? ' (bạn)' : ''}, ${row.displayMeta}, ${row.points.toLocaleString('vi-VN')} điểm`}
+                style={[styles.row, isCurrentUser && styles.currentUserRow]}
+              >
+                <View style={[styles.rank, row.rank === 1 && styles.top, row.rank === 2 && styles.second, row.rank === 3 && styles.third]}>
+                  <Text style={[styles.rankText, row.rank <= 3 && styles.medalText]}>{row.rank}</Text>
+                </View>
+                <UserAvatar avatarKey={sourceUser?.avatarKey} avatarUrl={sourceUser?.avatarUrl} avatarOptions={avatarOptions} size={40} />
+                <View style={styles.rowBody}>
+                  <View style={styles.nameRow}>
+                    <Text style={styles.name} numberOfLines={1} ellipsizeMode="tail">{row.name}</Text>
+                    {hasGreenStudentBadge(sourceUser) ? <Badge label="SV xanh" tone="success" icon={false} /> : null}
+                  </View>
+                  <Text style={styles.meta} numberOfLines={1} ellipsizeMode="tail">{row.displayMeta}</Text>
+                </View>
+                <Text style={styles.point}>{row.points.toLocaleString('vi-VN')}</Text>
               </View>
-              <Text style={styles.meta} numberOfLines={1} ellipsizeMode="tail">{row.displayMeta}</Text>
-            </View>
-            <Text style={styles.point} numberOfLines={1} ellipsizeMode="tail">{row.points.toLocaleString('vi-VN')}</Text>
-          </Card>
-        );
-      })}
+            );
+          })}
+        </ListGroup>
+      )}
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  back: { color: colors.coralDark, fontWeight: '900', marginBottom: 10 },
-  title: { color: colors.ink, fontSize: 28, fontWeight: '900', marginBottom: 14 },
-  row: { width: '92%', alignSelf: 'center', minHeight: 76, flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 10, paddingVertical: 12, paddingHorizontal: 14 },
-  currentUserRow: { borderWidth: 2, borderColor: colors.coral, backgroundColor: '#fffaf1' },
-  rowBody: { flex: 1, minWidth: 0, paddingRight: 6 },
-  emptyContainer: { alignItems: 'center', marginTop: 40 },
-  mascot: { width: 160, height: 160, resizeMode: 'contain', marginBottom: 16 },
-  avatarSlot: { width: 56, height: 56, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
-  rank: { width: 38, height: 38, borderRadius: 19, backgroundColor: colors.mint, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
+  ownCard: { gap: 8 },
+  ownRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 12 },
+  ownText: { flex: 1, minWidth: 0, gap: 4 },
+  ownLabel: { ...typeScale.caption, color: colors.ink2 },
+  ownRankText: { ...typeScale.title, color: colors.ink },
+  ownTotal: { ...typeScale.body, color: colors.ink2 },
+  ownPoints: { ...typeScale.bodyStrong, color: colors.forest600, fontVariant: ['tabular-nums'], paddingBottom: 3 },
+  pointsHint: { ...typeScale.caption, color: colors.ink2 },
+  row: { minHeight: 64, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, paddingHorizontal: 14 },
+  currentUserRow: { backgroundColor: colors.forest100 },
+  rowBody: { flex: 1, minWidth: 0 },
+  rank: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
   top: { backgroundColor: colors.gold },
   second: { backgroundColor: '#C0C0C0' },
   third: { backgroundColor: '#CD7F32' },
-  rankText: { color: colors.ink, fontWeight: '900', fontSize: 16 },
+  rankText: { ...typeScale.label, color: colors.ink2, fontVariant: ['tabular-nums'] },
+  medalText: { color: colors.ink },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 6, minWidth: 0 },
-  name: { color: colors.ink, fontWeight: '900', fontSize: 15, flexShrink: 1 },
-  greenBadge: { backgroundColor: '#dcfce7', color: '#166534', borderColor: '#86efac', borderWidth: 1, borderRadius: 999, paddingHorizontal: 7, paddingVertical: 2, fontSize: 10, fontWeight: '900', overflow: 'hidden', flexShrink: 0 },
-  meta: { color: colors.muted, fontWeight: '700', fontSize: 12 },
-  point: { color: colors.green, fontWeight: '900', fontSize: 15, minWidth: 66, textAlign: 'right', flexShrink: 0 }
+  name: { ...typeScale.label, color: colors.ink, flexShrink: 1 },
+  meta: { ...typeScale.caption, color: colors.ink2 },
+  point: { ...typeScale.label, color: colors.forest600, textAlign: 'right', flexShrink: 0, fontVariant: ['tabular-nums'] },
 });
