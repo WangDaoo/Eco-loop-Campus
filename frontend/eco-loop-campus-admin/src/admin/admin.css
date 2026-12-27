@@ -353,6 +353,39 @@ button:disabled {
   gap: 18px;
 }
 
+.eg-daily-tools h1, .eg-daily-tools h2, .eg-daily-tools h3 {
+  color: var(--eg-heading);
+  margin: 0 0 12px;
+}
+.eg-daily-tools p { margin: 8px 0 14px; overflow-wrap: anywhere; }
+.eg-daily-tools fieldset { min-width: 0; max-width: 640px; padding: 12px 0; }
+.eg-daily-tools legend { font-weight: 700; }
+.eg-daily-tools label { display: grid; gap: 6px; font-weight: 600; }
+.eg-daily-tools input, .eg-daily-tools select, .eg-daily-tools textarea {
+  width: 100%; min-width: 0; min-height: 42px; border: 1px solid var(--eg-border);
+  border-radius: var(--eg-radius); padding: 8px 12px; background: #fff; color: var(--eg-text);
+}
+.eg-daily-tools textarea { min-height: 88px; resize: vertical; }
+.eg-daily-tools input[type="checkbox"] { width: 20px; min-height: 20px; }
+.eg-daily-tools button {
+  width: fit-content; max-width: 100%; min-height: 40px; padding: 8px 14px; margin: 4px 8px 4px 0;
+  border: 1px solid var(--eg-border); border-radius: var(--eg-radius); background: var(--eg-surface);
+  color: var(--eg-heading); font-weight: 700; cursor: pointer;
+}
+.eg-daily-tools button[type="submit"], .eg-daily-tools button[aria-pressed="true"] {
+  background: var(--eg-primary); color: #fff; border-color: var(--eg-primary);
+}
+.eg-daily-tools button:focus-visible, .eg-daily-tools input:focus-visible,
+.eg-daily-tools select:focus-visible, .eg-daily-tools textarea:focus-visible {
+  outline: 2px solid var(--eg-primary); outline-offset: 3px;
+}
+.eg-daily-tools :disabled { opacity: .6; cursor: default; }
+.eg-daily-tools ul, .eg-daily-tools ol { padding-left: 22px; }
+.eg-daily-tools li { padding: 10px 0; overflow-wrap: anywhere; }
+.eg-daily-tools article { margin: 16px 0; }
+.eg-daily-tools table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.eg-daily-tools th, .eg-daily-tools td { text-align: left; padding: 12px; border-bottom: 1px solid var(--eg-border); }
+
 .eg-page-title {
   display: flex;
   align-items: center;

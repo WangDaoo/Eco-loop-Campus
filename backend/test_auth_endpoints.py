@@ -5,7 +5,10 @@ import app
 
 
 @pytest.fixture()
-def client():
+def client(monkeypatch):
+    monkeypatch.setattr(app, "require_database_url", lambda: "postgresql://unit-test")
+    monkeypatch.setattr(app, "issue_user_token", lambda user, password: app.create_auth_token({"sub": user["id"], "role": user["role"], "sid": "unit-session"}))
+    monkeypatch.setattr(app.transaction_security, "require_session", lambda database_url, payload: None)
     with TestClient(app.app) as test_client:
         yield test_client
 

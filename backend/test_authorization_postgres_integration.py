@@ -20,7 +20,11 @@ def login_headers(api_client, email):
 def token_headers(user_id, role):
     import app as backend_app
 
-    token = backend_app.create_auth_token({"sub": user_id, "role": role})
+    import uuid
+    session_id = str(uuid.uuid4())
+    with psycopg.connect(backend_app.require_database_url()) as connection:
+        connection.execute("insert into auth_sessions(id, user_id, expires_at) values (%s,%s,now()+interval '1 hour')", (session_id,user_id))
+    token = backend_app.create_auth_token({"sub": user_id, "role": role, "sid": session_id})
     return {"Authorization": f"Bearer {token}"}
 
 
@@ -170,7 +174,7 @@ def test_student_initial_data_contains_only_owned_private_rows(
 
     assert ids(payload["users"]) == {SEED_IDS["student_a"], SEED_IDS["student_b"]}
     allowed_leaderboard_fields = {
-        "id", "name", "group", "points", "avatarKey", "avatarUrl"
+        "id", "name", "group", "points", "avatarKey", "avatarUrl", "badges"
     }
     assert all(set(user) <= allowed_leaderboard_fields for user in payload["users"])
     assert all("email" not in user and "phoneNumber" not in user for user in payload["users"])

@@ -1,5 +1,38 @@
 # Kế hoạch lập chiến lược kiểm thử EcoLoop Campus
 
+## Triển khai giai đoạn 3 ngày 08/12/2026
+
+- [complete] Danh mục loại rác/nhiệm vụ và thông báo bền vững.
+- [complete] Khiếu nại, phản hồi hai chiều và sổ kho quà.
+- [complete] Cache và hàng đợi gửi sau trên mobile, chống trùng ở backend.
+- [complete] Sao lưu, kiểm tra và phục hồi database cùng uploads.
+- [complete] Full backend 241 pass, nhóm bổ sung cuối 34 pass, web 303 pass với 16 legacy skip và build pass, mobile 257 pass và typecheck pass. Push thật và APK mới cần cấu hình/phát hành ở môi trường chạy.
+
+## Triển khai giai đoạn 4 ngày 08/12/2026
+
+- [complete] Chiến dịch, nhà tài trợ và sổ đối soát tài trợ.
+- [complete] Nhóm cộng đồng, thành viên và kiểm duyệt nội dung.
+- [complete] Báo cáo tác động và CSV, hệ số có nguồn và phiên bản.
+- [complete] IoT chống phát lại, thu hồi/xoay khóa và số đo độ đầy, bảo vệ số đo trước lần thu gom.
+- [complete] Quản lý artifact, kiểm tra checksum/hình dạng/chạy thử và kích hoạt/rollback model AI, provenance suy luận.
+- [complete] Giao diện web/mobile hoàn tất. Full backend 251 pass; nhóm cuối 33 pass. Web 306 pass với 16 legacy skip, nhóm cuối 5 pass và build pass. Mobile 257 pass và typecheck pass. Migration chạy lặp hai lần trên PostgreSQL test.
+
+## Triển khai giai đoạn 2 ngày 08/12/2026
+
+- [complete] Ca trực, phiếu công việc, snapshot thu gom và quyền xác nhận theo trạm.
+- [complete] Đối tác, lô bàn giao và xác nhận thực nhận qua liên kết có thời hạn.
+- [complete] Web quản trị và mobile tình nguyện viên.
+- [complete] Full backend 228 pass, nhóm hồi quy cuối 41 pass (bao gồm các ca đồng thời bổ sung), web 300 pass với 16 legacy skip và build pass, mobile 251 pass và typecheck pass.
+
+## Triển khai giai đoạn 1 ngày 08/12/2026
+
+- [complete] Thiết kế đã duyệt, kiểm tra runtime và chuẩn bị migration tương thích dữ liệu cũ.
+- [complete] Thống nhất đơn giá và snapshot giao dịch.
+- [complete] Phiên đăng nhập và khôi phục mật khẩu SMTP.
+- [complete] Kiểm tra bất thường và nhật ký quản trị cùng transaction.
+- [complete] Giao diện web/mobile và regression. Backend toàn bộ 217 test pass, nhóm cuối 35 test pass. Web 296 pass và 16 legacy skip, build pass. Mobile 249 pass, typecheck pass.
+- Các giai đoạn 2–4 thuộc lộ trình tiếp theo, chưa triển khai trong thay đổi giai đoạn 1.
+
 ## Mục tiêu
 
 Tạo một kế hoạch kiểm thử tự động bám sát code hiện tại, tập trung xác minh tính đúng đắn và đồng bộ của PostgreSQL, FastAPI, Web Admin và ứng dụng mobile cho ba luồng: hồ sơ sinh viên chỉ có khoa, đóng góp rác và đổi điểm/đổi thưởng.

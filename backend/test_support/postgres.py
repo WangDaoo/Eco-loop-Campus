@@ -11,6 +11,39 @@ from fastapi.testclient import TestClient
 
 SCHEMA_PATH = Path(__file__).resolve().parents[1] / "local_db" / "schema.sql"
 TEST_TABLES = (
+    "model_inference_events",
+    "model_runtime_state",
+    "model_deployments",
+    "model_versions",
+    "iot_readings",
+    "iot_devices",
+    "impact_factors",
+    "community_messages",
+    "community_members",
+    "community_groups",
+    "campaign_funding",
+    "campaign_memberships",
+    "campaigns",
+    "sponsors",
+    "notification_deliveries",
+    "push_devices",
+    "client_requests",
+    "feedback_messages",
+    "submission_appeals",
+    "reward_stock_movements",
+    "user_notifications",
+    "recycling_batch_sources",
+    "recycling_batch_items",
+    "recycling_batches",
+    "recycling_partners",
+    "bin_collection_submissions",
+    "bin_collection_items",
+    "bin_collections",
+    "collection_tasks",
+    "duty_shifts",
+    "password_reset_requests",
+    "auth_sessions",
+    "audit_logs",
     "ai_training_samples",
     "proof_images",
     "qr_scan_logs",
@@ -191,6 +224,12 @@ def seed_catalog(database_url):
                 (SEED_IDS["mission"], "Nhiệm vụ test", "Integration mission", 2, 25, "Đóng góp", "active"),
             )
         connection.commit()
+    with psycopg.connect(database_url) as connection:
+        connection.execute("insert into duty_shifts(id,volunteer_id,bin_id,starts_at,ends_at,status,checked_in_at) values (%s,%s,%s,now()-interval '1 hour',now()+interval '1 hour','checked_in',now()),(%s,%s,%s,now()-interval '1 hour',now()+interval '1 hour','checked_in',now())", (
+            "TEST-SHIFT-A",SEED_IDS["volunteer_a"],SEED_IDS["bin_a"],
+            "TEST-SHIFT-B",SEED_IDS["volunteer_b"],SEED_IDS["bin_b"],
+        ))
+        connection.execute("update risk_settings set duplicate_image_enabled=true, max_item_quantity=0, max_kg_quantity=0, max_g_quantity=0, max_submissions_per_hour=0")
     return dict(SEED_IDS)
 
 

@@ -104,5 +104,6 @@ test('SubmitScreen can open directly on the real feedback form from a mission sh
 test('SubmitScreen requires a captured or uploaded waste image before creating a QR submission', () => {
   assert.match(source, /Chưa có ảnh rác/);
   assert.match(source, /aiSuggestion\?\.sourceUri/);
-  assert.match(source, /proofImageUrl:\s*aiSuggestion\.sourceUri/);
+  assert.match(source, /proofImageUrl:\s*aiSuggestion\?\.sourceUri\s*\|\|\s*capturedImage/);
+  assert.match(source, /setCapturedImage\(asset\.uri\)/);
 });

@@ -67,7 +67,7 @@ def test_seed_and_cleanup_are_confined_to_test_database(
     assert remaining == 0
 
 
-def test_api_client_uses_seeded_test_database(seed_operating_catalog, api_client):
+def test_api_client_uses_seeded_test_database(postgres_test_url, seed_operating_catalog, api_client):
     health_response = api_client.get("/api/health/db")
     login_response = api_client.post(
         "/api/auth/login",
@@ -75,11 +75,13 @@ def test_api_client_uses_seeded_test_database(seed_operating_catalog, api_client
     )
 
     assert health_response.status_code == 200
+    with psycopg.connect(postgres_test_url) as connection:
+        database, user = connection.execute("select current_database(), current_user").fetchone()
     assert health_response.json() == {
         "configured": True,
         "status": "ok",
-        "database": "ecoloop_campus_test",
-        "user": "ecoloop_app",
+        "database": database,
+        "user": user,
     }
     assert login_response.status_code == 200
     assert login_response.json()["user"]["id"] == seed_operating_catalog["student_a"]

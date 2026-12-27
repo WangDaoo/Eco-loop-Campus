@@ -45,3 +45,11 @@ test('remote hydration reports incomplete backend operating data without mock fa
   assert.deepEqual(state.missions, baseData.missions);
   assert.ok(Array.isArray((state as any).rewardRedemptions));
 });
+
+test('duty station comes from checked-in assignments and clears after checkout', () => {
+  assert.equal(resolveRemoteHydrationState(baseData, { ok: true, missing: [] }).dutyStationId, '');
+  const data = { ...baseData, dutyShifts: [{ id: 'shift-1', volunteerId: 'vol-1', binId: 'assigned-station', binName: 'Trạm được giao', startsAt: '', endsAt: '', status: 'checked_in' as const, note: '' }] };
+  assert.equal(resolveRemoteHydrationState(data, { ok: true, missing: [] }).dutyStationId, 'assigned-station');
+  data.dutyShifts = [];
+  assert.equal(resolveRemoteHydrationState(data, { ok: true, missing: [] }).dutyStationId, '');
+});

@@ -36,6 +36,12 @@ export function AdminAuthProvider({ children }) {
   }, []);
 
   useEffect(() => {
+    const expireSession = () => setState({ loading: false, user: null, profile: null, source: null, error: null });
+    window.addEventListener("ecoloop-session-expired", expireSession);
+    return () => window.removeEventListener("ecoloop-session-expired", expireSession);
+  }, []);
+
+  useEffect(() => {
     let active = true;
     async function loadSession() {
       const session = await loadAdminSession();

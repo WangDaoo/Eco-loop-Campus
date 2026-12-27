@@ -3,6 +3,7 @@ import { Modal, Pressable, StyleSheet, Text, View, Image } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Card } from '../components/Card';
 import { Screen } from '../components/Screen';
+import { AppButton } from '../components/AppButton';
 import { useAppContext } from '../context/AppContext';
 import { aiClassDisplayName } from '../services/predictionService';
 import { getPredictionStatusText, getPredictionStatusTone, getPredictionSubtitle } from '../services/predictionPresentation';
@@ -40,7 +41,7 @@ function redemptionStatusText(status: RewardRedemption['status']) {
   }
 }
 
-export default function HistoryScreen() {
+export default function HistoryScreen({ navigation }: any) {
   const { aiPredictions, currentUser, pointTransactions, rewardRedemptions, submissions, stations, wasteTypes } = useAppContext();
   const [proofPreviewRecord, setProofPreviewRecord] = useState<ProofImage | null>(null);
   const userSubmissions =
@@ -77,6 +78,8 @@ export default function HistoryScreen() {
             <Text style={styles.time}>QR: {item.qrToken}</Text>
             {item.actualQuantity ? <Text style={styles.time}>Thực tế: {item.actualQuantity} {item.unit}</Text> : null}
             {item.volunteerNote ? <Text style={styles.time}>Ghi chú: {item.volunteerNote}</Text> : null}
+            {item.pointsPerUnitSnapshot != null ? <Text style={styles.time}>Mức điểm áp dụng: {item.pointsPerUnitSnapshot} điểm/{item.unit}</Text> : null}
+            {item.riskReasons?.length ? <Text style={styles.time}>Giao dịch đã được chuyển kiểm tra bổ sung.</Text> : null}
             {item.proofImage ? (
               <Pressable style={styles.proofPreviewCard} onPress={() => setProofPreviewRecord(item.proofImage ?? null)}>
                 <Image source={{ uri: item.proofImage.imageUrl }} style={styles.proofThumbnail} />
@@ -86,6 +89,7 @@ export default function HistoryScreen() {
                 </View>
               </Pressable>
             ) : null}
+            {item.userId===currentUser.id && ['REJECTED','POINT_CONFIRMED'].includes(item.status) && <AppButton title="Gửi khiếu nại" variant="light" onPress={()=>navigation.navigate('DailyTools',{submissionId:item.id})}/>}
           </Card>
         );
       })}

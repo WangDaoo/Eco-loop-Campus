@@ -71,3 +71,51 @@ Các mục 1–9 là phát hiện tĩnh cần được khóa bằng test đỏ t
 - PowerShell 7 tự chuyển ISO date trong JSON thành `DateTime`, còn Windows PowerShell giữ string; process identity phải xử lý cả hai kiểu để không diễn giải sai ngày/tháng theo locale.
 - Health UAT phải xác nhận đồng thời `configured=true`, `status=ok` và database đúng `ecoloop_campus_uat`; chỉ nhận HTTP 200 có thể vô tình trỏ APK vào backend/database khác.
 - Normal restart phải giữ nguyên điểm và tồn kho phục vụ test xuyên thiết bị; chỉ `-ResetData` mới seed lại. Reward badge UAT có stock khởi tạo 30 để kiểm chứng debit/refund thật.
+
+
+## Giai đoạn 1 ngày 08/12/2026
+
+- Thiết kế năm phần đã được duyệt. Nguồn mức điểm được thống nhất theo waste_types, lưu snapshot vào giao dịch. Legacy API point_rules được đồng bộ qua trigger.
+- Phiên và mã khôi phục lưu PostgreSQL, thu hồi qua trigger khi đổi mật khẩu/trạng thái account.
+- Audit trigger lọc password_hash và ghi cùng transaction. Actor được truyền qua ContextVar của request và SET LOCAL trên connection.
+- PostgreSQL Windows gặp lỗi Unicode đường dẫn workspace và thiếu các thư mục rỗng trong cluster tạm. Đã dùng cluster ASCII trong thư mục Temp, bind localhost cổng 55432, database ecoloop_integrity_test.
+- Các gói web/mobile được cài thành công. Python runtime trên máy là 3.13 với TensorFlow 2.21, khác runtime 3.10/2.13 được repo mô tả.
+
+
+### Kết quả bàn giao giai đoạn 1
+
+- Backend full gate trên Python 3.10.11/TensorFlow 2.13: 217 passed. Nhóm auth/integrity sau rà soát tương thích danh mục cũ: 35 passed, gồm một test mới bổ sung.
+- Web Admin: 296 passed, 16 legacy skipped; production build pass. Mobile: 249 passed; TypeScript pass, nhóm contract/backend store 17 passed sau chỉnh lưu token.
+- Model load pass trên runtime chuẩn, không cần thay đổi code AI. Môi trường riêng nằm tại .runtime/backend-venv.
+- Migration được kiểm thử trên PostgreSQL 16 tại database riêng ecoloop_integrity_test. Có script backend/local_db/upgrade_transaction_integrity.py cho máy chủ hiện có.
+- Luồng gửi email được kiểm thử qua SMTP giả lập. Cần SMTP_HOST/SMTP_FROM và thông tin máy chủ mail để xác minh gửi thật.
+- Snapshot của giao dịch cũ đang mở lấy cấu hình khi nâng cấp. Giao dịch đã xác nhận chưa lưu đơn giá giữ trường trống. Ngưỡng số lượng/tần suất mặc định tắt, kiểm tra ảnh trùng bật.
+
+
+## Thiết kế giai đoạn 2
+
+- Bảng bin_collections cũ chỉ lưu mốc thời gian. Luồng mới lưu membership của từng submission và dòng vật liệu theo đơn vị. Legacy cutoff vẫn xác định phần đã thu trước nâng cấp.
+- Lô đã hủy giữ nguyên các dòng lịch sử, chỉ giải phóng allocation để tái lập lô khác. Lô received giữ nguồn vĩnh viễn để không tính vật liệu hai lần.
+- Liên kết đối tác là capability bảy ngày, token hash lưu DB và không xuất hiện trong audit. API nhận token qua header, giao diện giữ token trong hash route.
+- Yêu cầu trước đó của người dùng cho phép tự triển khai chi tiết thông thường, không hỏi duyệt lại từng bước.
+
+
+### Kết quả bàn giao giai đoạn 2
+
+- Đã triển khai ca phân công/check-in/check-out, điều phối thu gom/bảo trì, snapshot vật liệu, đối tác, lô bàn giao và xác nhận qua liên kết riêng.
+- Full backend gate 228 passed. Gate cuối operations + authorization + submission 41 passed, gồm race xác nhận/thu gom, race phân bổ nguồn vào lô và race hai xác nhận đối tác.
+- Web 300 passed, 16 legacy skipped; production build pass. Mobile 251 passed; TypeScript pass.
+- Script migration chạy thành công và chạy lặp trên PostgreSQL 16 test. Cluster tạm đã được dừng.
+- Khi nâng cấp, volunteer cần ca được phân công và check-in tại đúng trạm. Nguồn lô bàn giao là các lần thu gom có snapshot chi tiết mới. Lịch sử cũ vẫn dùng cutoff để tránh gom lại vật liệu đã lấy.
+- Token đối tác có hạn bảy ngày, được lưu dạng hash, truyền qua header và chỉ xác nhận một lần. Admin tự chuyển liên kết cho đối tác, các kiểm thử dùng PostgreSQL riêng và UI tự động.
+
+### Phát hiện và xác minh giai đoạn 3–4 — 09/12/2026
+
+- Dùng khóa yêu cầu bền vững và fingerprint trong cùng transaction để bản nháp không tạo lặp giao dịch khi mất phản hồi sau commit. Kiểm tra clientOwnerId ở cả upload và tạo giao dịch bảo vệ việc đổi tài khoản khi hàng đợi đang gửi.
+- Lịch sử kho cần baseline lúc nâng cấp, không tái tạo các lần nhập/xuất không có chứng từ. Đổi/hoàn quà ghi bút toán qua trigger trong cùng transaction.
+- Số dư tài trợ phải khóa theo chiến dịch ở cả ghi chi và hủy chứng từ. Cam kết không phải tiền có thể chi. Hai khoản chi đồng thời không thể vượt tiền thực nhận.
+- Số đo IoT đến chậm không được ghi đè trạm sau thu gom hoặc số đo mới hơn. Telemetry không thay số liệu thực nhận, không cộng điểm.
+- CO2 không có hệ số mặc định. Báo cáo và CSV giữ nguồn, phương pháp, ngày hiệu lực và mã hệ số, tách số lượng theo đơn vị.
+- Kiểm tra hình dạng model không chứng minh được thứ tự lớp ngữ nghĩa. Registry yêu cầu khai báo đúng classKeys và người đánh giá đối chiếu cấu hình huấn luyện, đồng thời kiểm tra checksum/tải/chạy thử trước kích hoạt.
+- Full backend 251 pass, nhóm cuối 33 pass; web 306 pass và 16 legacy skip, nhóm cuối 5 pass/build pass; mobile 257 pass/typecheck pass. Đã thử phục hồi database/ảnh thật trong môi trường test và chạy migration lặp hai lần.
+- PostgreSQL test đã dừng sau xác minh. Không có database sản xuất được nâng cấp, APK mới, email/push thật hoặc cảm biến thật trong lần triển khai mã nguồn này. Hướng dẫn và trạng thái có tại `docs/feature-completion-status.md`.

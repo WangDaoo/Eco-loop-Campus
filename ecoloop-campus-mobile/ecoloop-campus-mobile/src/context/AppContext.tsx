@@ -1,7 +1,9 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import {
   AvatarPreset,
+  DutyShift,
+  CollectionTask,
   BinStation,
   CreateFeedbackInput,
   CreateProofImageInput,
@@ -25,10 +27,23 @@ import {
 import { createBackendMobileStore } from '../services/backendMobileStore';
 import { resolveWalletPoints } from '../services/walletPoints';
 import { resolveRemoteHydrationState } from './remoteHydration';
+import { deviceOutbox } from '../services/deviceOutbox';
+import { OutboxItem } from '../services/outboxQueue';
 
 type SyncSource = 'backend';
 
 type AppContextValue = {
+  engagementRequest: (path?: string, body?: Record<string, unknown>) => Promise<Record<string, any>>;
+  dailyRequest: (path?: string, body?: Record<string, unknown>) => Promise<Record<string, any>>;
+  outbox: OutboxItem[];
+  saveDraft: (kind: OutboxItem['kind'], input: CreateSubmissionInput | CreateFeedbackInput) => Promise<void>;
+  syncDrafts: () => Promise<void>;
+  removeDraft: (id: string) => Promise<void>;
+  retryDraft: (id: string) => Promise<void>;
+  dutyShifts: DutyShift[];
+  collectionTasks: CollectionTask[];
+  transitionDutyShift: (id: string, action: 'check-in' | 'check-out', note?: string) => Promise<void>;
+  transitionCollectionTask: (id: string, action: 'start' | 'complete', note?: string) => Promise<void>;
   currentUser: UserProfile;
   isAuthenticated: boolean;
   isLoading: boolean;
@@ -95,6 +110,8 @@ function applyProofImage(items: RecyclingSubmission[], proofImage: ProofImage | 
 }
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
+  const activeOwner = useRef('');
+  const [outbox,setOutbox] = useState<OutboxItem[]>([]);
   const [currentUser, setCurrentUser] = useState<UserProfile>(EMPTY_USER);
   const [users, setUsers] = useState<UserProfile[]>([]);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
@@ -114,7 +131,46 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [avatarOptions, setAvatarOptions] = useState<AvatarPreset[]>([]);
   const [faculties, setFaculties] = useState<Faculty[]>([]);
   const [dutyStationId, setDutyStationId] = useState('');
-  const remoteStore = useMemo(() => createBackendMobileStore(), []);
+  const [dutyShifts, setDutyShifts] = useState<DutyShift[]>([]);
+  const [collectionTasks, setCollectionTasks] = useState<CollectionTask[]>([]);
+  const expireSession = useCallback(() => {
+    activeOwner.current = '';
+    setOutbox([]);
+    setDutyShifts([]);
+    setCollectionTasks([]);
+    setIsAuthenticated(false);
+    setCurrentUser(EMPTY_USER);
+    setUsers([]);
+    setAiPredictions([]);
+    setSubmissions([]);
+    setPointTransactions([]);
+    setRewardRedemptions([]);
+    setQrScanLogs([]);
+    setFeedbacks([]);
+    setDutyStationId('');
+    setSyncError('Hãy đăng nhập lại để tiếp tục.');
+  }, []);
+  const remoteStore = useMemo(() => createBackendMobileStore({ onSessionExpired: expireSession }), [expireSession]);
+  const syncDrafts = useCallback(async () => {
+    const owner = activeOwner.current;
+    if (!owner) return;
+    await deviceOutbox.flush(owner, () => activeOwner.current, {
+      upload: (uri, id) => remoteStore.uploadSubmissionImage(uri,id),
+      send: item => item.kind === 'submission'
+        ? remoteStore.createSubmission(owner,item.payload as CreateSubmissionInput,[])
+        : remoteStore.submitFeedback({ id:owner } as UserProfile,item.payload as CreateFeedbackInput),
+    });
+    const items = await deviceOutbox.list(owner);
+    if (activeOwner.current === owner) setOutbox(items);
+  },[remoteStore]);
+  const saveDraft = async (kind: OutboxItem['kind'], input: CreateSubmissionInput | CreateFeedbackInput) => {
+    const owner=activeOwner.current;
+    await deviceOutbox.enqueue(owner,kind,input);
+    if(activeOwner.current===owner) setOutbox(await deviceOutbox.list(owner));
+    void syncDrafts().catch(error=>setSyncError(messageOf(error)));
+  };
+  const removeDraft = async (id:string) => { const owner=activeOwner.current; await deviceOutbox.remove(owner,id); if(activeOwner.current===owner)setOutbox(await deviceOutbox.list(owner)); };
+  const retryDraft = async (id:string) => { await deviceOutbox.retry(activeOwner.current,id); await syncDrafts(); };
 
   useEffect(() => {
     let active = true;
@@ -139,10 +195,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const hydrateRemoteData = useCallback(
     async (profile: UserProfile) => {
       try {
-        const schemaHealth = await remoteStore.checkSchema();
-        if (!schemaHealth.ok) throw new Error(schemaHealth.message);
-
         const data = await remoteStore.loadInitialData(profile);
+        if (activeOwner.current !== profile.id) return;
         const state = resolveRemoteHydrationState(data, remoteStore.getOperatingReadiness(data));
         setUsers(state.users);
         const refreshedProfile = data.currentUser ?? state.users.find(item => item.id === profile.id);
@@ -158,28 +212,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setRewards(state.rewards);
         setRewardRedemptions(state.rewardRedemptions);
         setQrScanLogs(state.qrScanLogs);
-        setDutyStationId(current => current || state.dutyStationId);
+        setDutyShifts(data.dutyShifts ?? []);
+        setCollectionTasks(data.collectionTasks ?? []);
+        setDutyStationId(state.dutyStationId);
         setSyncSource(state.syncSource);
-        setSyncError(state.syncError);
+        setSyncError(data.offlineCached ? 'Đang xem dữ liệu đã lưu. Bản nháp sẽ được gửi khi kết nối trở lại.' : state.syncError);
+        void syncDrafts().catch(error=>setSyncError(messageOf(error)));
       } catch (error) {
-        setUsers([]);
-        setStations([]);
-        setWasteTypes([]);
-        setAiPredictions([]);
-        setSubmissions([]);
-        setPointTransactions([]);
-        setFeedbacks([]);
-        setAvatarOptions([]);
-        setMissions([]);
-        setRewards([]);
-        setRewardRedemptions([]);
-        setQrScanLogs([]);
-        setDutyStationId('');
-        setSyncSource('backend');
-        setSyncError(messageOf(error));
+        if (activeOwner.current === profile.id) setSyncError(messageOf(error));
       }
     },
-    [remoteStore]
+    [remoteStore, syncDrafts]
   );
 
   useEffect(() => {
@@ -195,6 +238,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           setSyncError('Tài khoản đang chờ phê duyệt hoặc chưa được mở để sử dụng.');
           return;
         }
+        activeOwner.current=profile.id;
         setCurrentUser(profile);
         setIsAuthenticated(true);
         if (!profile.requiresProfileCompletion) await hydrateRemoteData(profile);
@@ -237,6 +281,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setIsLoading(true);
     try {
       const user = await remoteStore.signIn(role, email, password);
+      activeOwner.current=user.id;
       setCurrentUser(user);
       setIsAuthenticated(true);
       if (!user.requiresProfileCompletion) await hydrateRemoteData(user);
@@ -249,6 +294,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setIsLoading(true);
     try {
       const user = await remoteStore.signUp(name, email, password, role, profile);
+      activeOwner.current=user.status==='active' ? user.id : '';
       if (user.status !== 'active') {
         setCurrentUser(user);
         setIsAuthenticated(false);
@@ -267,6 +313,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   };
 
   const signOut = async () => {
+    activeOwner.current='';
+    setOutbox([]);
     setIsLoading(true);
     try {
       await remoteStore.signOut();
@@ -287,7 +335,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setDutyStationId('');
       setSyncSource('backend');
       setSyncError('');
+    } catch (error) {
+      setSyncError(messageOf(error));
     } finally {
+      expireSession();
       setIsLoading(false);
     }
   };
@@ -362,7 +413,25 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   };
 
   const setDutyStation = (stationId: string) => {
-    setDutyStationId(stationId);
+    if (dutyShifts.some(shift => shift.binId === stationId && shift.status === 'checked_in')) setDutyStationId(stationId);
+  };
+
+  const transitionDutyShift = async (id: string, action: 'check-in' | 'check-out', note = '') => {
+    try {
+      await remoteStore.transitionDutyShift(id, action, note);
+      await hydrateRemoteData(currentUser);
+    } catch (error) {
+      failRemoteMutation(error);
+    }
+  };
+
+  const transitionCollectionTask = async (id: string, action: 'start' | 'complete', note = '') => {
+    try {
+      await remoteStore.transitionCollectionTask(id, action, note);
+      await hydrateRemoteData(currentUser);
+    } catch (error) {
+      failRemoteMutation(error);
+    }
   };
 
   const findSubmissionByQr = (qrToken: string) => submissions.find(item => item.qrToken.trim().toUpperCase() === qrToken.trim().toUpperCase());
@@ -477,6 +546,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const value = useMemo(
     () => ({
+      dailyRequest: remoteStore.dailyRequest,
+      engagementRequest: remoteStore.engagementRequest,
+      outbox,
+      saveDraft,
+      syncDrafts,
+      removeDraft,
+      retryDraft,
+      dutyShifts,
+      collectionTasks,
+      transitionDutyShift,
+      transitionCollectionTask,
       currentUser,
       users,
       isAuthenticated,
@@ -519,6 +599,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
        scanRewardRedemption
     }),
     [
+      outbox,
+      dutyShifts,
+      collectionTasks,
       currentUser,
       users,
       isAuthenticated,

@@ -27,10 +27,12 @@ services:
     environment:
       PYTHONUNBUFFERED: "1"
       PYTHONUTF8: "1"
+      BACKUP_DIR: "/app/backups"
     ports:
       - "${BACKEND_PORT:-8000}:8000"
     volumes:
       - ./backend/uploads:/app/uploads
+      - ecoloop_backups:/app/backups
     depends_on:
       postgres:
         condition: service_healthy
@@ -67,3 +69,4 @@ services:
 
 volumes:
   ecoloop_postgres_data:
+  ecoloop_backups:

@@ -31,7 +31,8 @@
                                          "cameraPermission":  "Eco-loop Campus needs camera access so AI can suggest waste classification."
                                      }
                                  ],
-                                 "react-native-fast-tflite"
+                                 "react-native-fast-tflite",
+                                 "expo-notifications"
                              ]
              }
 }
