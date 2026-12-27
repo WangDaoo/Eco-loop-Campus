@@ -13,7 +13,7 @@ export function getSubmissionStatusLabel(status: SubmissionStatus) {
     case 'REJECTED':
       return 'Từ chối';
     case 'PENDING_REVIEW':
-      return 'Chờ admin kiểm tra';
+      return 'Chờ kiểm tra';
     case 'POINT_PENDING':
       return 'Chờ cộng điểm';
     case 'POINT_CONFIRMED':
@@ -25,6 +25,11 @@ export function getSubmissionStatusLabel(status: SubmissionStatus) {
     default:
       return 'Chưa rõ';
   }
+}
+
+/** Nhãn cho tình nguyện viên: người đang chờ chính là họ, nên nói lượt đã quét hay chưa. */
+export function getVolunteerSubmissionStatusLabel(status: SubmissionStatus) {
+  return status === 'CREATED' ? 'Chưa quét' : getSubmissionStatusLabel(status);
 }
 
 export function getSubmissionStatusTone(status: SubmissionStatus): SubmissionStatusTone {
@@ -44,6 +49,19 @@ export function getSubmissionStatusTone(status: SubmissionStatus): SubmissionSta
     default:
       return 'warning';
   }
+}
+
+const riskReasonLabels: Record<string, string> = {
+  DUPLICATE_IMAGE: 'ảnh đã dùng cho lượt khác',
+  QUANTITY_LIMIT: 'số lượng vượt ngưỡng',
+  FREQUENCY_LIMIT: 'gửi quá thường xuyên'
+};
+
+/** Lý do hệ thống giữ lượt gửi lại để kiểm tra, viết thành một câu. */
+export function getRiskReasonText(reasons: string[] | undefined) {
+  const text = (reasons ?? []).map(reason => riskReasonLabels[reason] ?? 'dấu hiệu bất thường');
+  const unique = Array.from(new Set(text)).join(', ');
+  return unique ? `${unique.charAt(0).toUpperCase()}${unique.slice(1)}.` : '';
 }
 
 export function isSubmissionQrActive(status: SubmissionStatus) {
@@ -101,9 +119,12 @@ function searchable(value: string) {
     .toLowerCase();
 }
 
+// The catalogue decides the name, so a type renamed in the admin site reads the same here.
+// Only old rows stored without Vietnamese accents are corrected.
 function displayNameForWasteType(wasteType: WasteType) {
-  const normalizedId = wasteType.id.trim().toLowerCase();
-  return canonicalWasteTypeNames[normalizedId] ?? unaccentedWasteNameAliases[searchable(wasteType.name)] ?? wasteType.name;
+  const name = wasteType.name.trim();
+  if (/[^\x00-\x7F]/.test(name)) return name;
+  return unaccentedWasteNameAliases[searchable(name)] ?? (name || canonicalWasteTypeNames[wasteType.id.trim().toLowerCase()] || wasteType.id);
 }
 
 export function getWasteUnitDisplayLabel(unit: WasteType['unit']) {

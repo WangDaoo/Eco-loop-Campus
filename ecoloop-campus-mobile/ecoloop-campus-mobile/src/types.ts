@@ -214,6 +214,8 @@ export type Mission = {
   description: string;
   current: number;
   target: number;
+  /** How the target is counted; absent when it is an amount of waste. */
+  progressUnit?: 'lượt' | 'ngày';
   rewardPoints: number;
   actionLabel: string;
   completed: boolean;

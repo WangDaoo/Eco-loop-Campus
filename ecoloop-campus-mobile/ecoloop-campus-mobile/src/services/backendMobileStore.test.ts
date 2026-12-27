@@ -411,6 +411,20 @@ test('backend mobile store normalizes saved prediction image URLs for native ima
   assert.equal(prediction.imageUrl, 'https://api.example.test/uploads/predictions/2026-09-13/bottle.jpg');
 });
 
+test('backend mobile store returns a loadable URL for a proof photo it has just uploaded', async () => {
+  const store = createBackendMobileStore({
+    baseUrl: 'https://api.example.test',
+    storage: memoryStorage(),
+    initialToken: 'token-1',
+    fetcher: async () => response({ data: { id: 'proof-1', submissionId: 'sub-1', uploadedBy: 'vol-1', imageUrl: '/uploads/proofs/sub-1/proof.jpg', status: 'pending' } }),
+  });
+
+  const proof = await store.attachProofImage('sub-1', { imageUri: 'file:///tmp/proof.jpg' });
+
+  assert.equal(proof.imageUrl, 'https://api.example.test/uploads/proofs/sub-1/proof.jpg');
+  assert.equal(proof.uploadedBy, 'vol-1');
+});
+
 test('backend mobile store surfaces backend errors without Supabase fallback wording', async () => {
   const store = createBackendMobileStore({
     baseUrl: 'https://api.example.test',

@@ -221,8 +221,8 @@ export function mapBinRow(row: Row): BinStation {
     status: binStatus(row.status),
     capacity: percent(row.capacity)
   };
-  if (row.latitude !== undefined) station.latitude = number(row.latitude);
-  if (row.longitude !== undefined) station.longitude = number(row.longitude);
+  if (row.latitude != null) station.latitude = number(row.latitude);
+  if (row.longitude != null) station.longitude = number(row.longitude);
   const mapX = optionalPercent(row.mapX ?? row.map_x);
   const mapY = optionalPercent(row.mapY ?? row.map_y);
   if (mapX !== undefined) station.mapX = mapX;
@@ -289,7 +289,8 @@ export function mapSubmissionRow(row: Row): RecyclingSubmission {
     correctedWasteTypeId: text(row.correctedWasteTypeId ?? row.corrected_waste_type_id) || undefined,
     verifiedBy: text(row.verifiedBy ?? row.verified_by) || undefined,
     verifiedAt: row.verifiedAt || row.verified_at ? date(row.verifiedAt ?? row.verified_at) : undefined,
-    actualQuantity: row.actualQuantity !== undefined || row.actual_quantity !== undefined ? number(row.actualQuantity ?? row.actual_quantity) : undefined,
+    // Máy chủ trả null khi chưa ai cân lại; đổi thành 0 sẽ điền sẵn số 0 vào phiếu xác nhận.
+    actualQuantity: (row.actualQuantity ?? row.actual_quantity) != null ? number(row.actualQuantity ?? row.actual_quantity) : undefined,
     volunteerNote: text(row.volunteerNote ?? row.volunteer_note) || undefined
   };
 }
@@ -437,6 +438,12 @@ export function mapQrScanLogRow(row: Row): QRScanLog {
     scannedAt: date(row.scannedAt ?? row.scanned_at)
   };
 }
+
+function missionProgressUnit(value: unknown): Mission['progressUnit'] {
+  if (value === 'times') return 'lượt';
+  return value === 'days' ? 'ngày' : undefined;
+}
+
 export function mapMissionRow(row: Row): Mission {
   const target = Math.max(1, number(row.target, 1));
   const status = missionStatus(row.status);
@@ -444,12 +451,13 @@ export function mapMissionRow(row: Row): Mission {
   const completed = Boolean(row.completed) || status === 'completed' || current >= target;
   return {
     id: text(row.id),
-    title: text(row.title, 'Nhiem vu xanh'),
+    title: text(row.title, 'Nhiệm vụ xanh'),
     description: text(row.description),
     current,
     target,
+    progressUnit: missionProgressUnit(row.progressBy ?? row.progress_by),
     rewardPoints: number(row.rewardPoints ?? row.reward_points),
-    actionLabel: completed ? 'Xong' : text(row.actionLabel ?? row.action_label, 'Tiep tuc'),
+    actionLabel: completed ? 'Xong' : text(row.actionLabel ?? row.action_label, 'Tiếp tục'),
     completed,
     status: completed ? 'completed' : status
   };

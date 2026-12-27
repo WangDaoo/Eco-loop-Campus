@@ -180,6 +180,13 @@ test('maps submission and point history rows then applies realtime changes by id
   assert.deepEqual(applyRealtimeChange([{ id: 'a', value: 1 }], { eventType: 'DELETE', old: { id: 'a' } }), []);
 });
 
+test('keeps the actual quantity empty until a volunteer weighs the submission', () => {
+  const row = { id: 'sub-2', user_id: 'user-1', bin_id: 'bin-1', waste_type_id: 'paper', quantity: 3, unit: 'kg', status: 'QR_SCANNED' };
+  assert.equal(mapSubmissionRow({ ...row, actual_quantity: null }).actualQuantity, undefined);
+  assert.equal(mapSubmissionRow({ ...row, actualQuantity: null }).actualQuantity, undefined);
+  assert.equal(mapSubmissionRow(row).actualQuantity, undefined);
+});
+
 test('maps AI prediction rows from Supabase for mobile and admin review', () => {
   assert.deepEqual(
     mapPredictionRow({
@@ -389,4 +396,12 @@ test('maps admin-managed avatar presets for mobile selection', () => {
     }
   );
   assert.equal(mapAvatarPresetRow({ key: 'hidden', label: 'Ẩn', status: 'disabled' }).status, 'inactive');
+});
+
+test('mission rows say whether they count submissions, days or an amount', () => {
+  const unitOf = (progressBy: unknown) => mapMissionRow({ id: 'm', target: 3, progressBy }).progressUnit;
+  assert.equal(unitOf('days'), 'ngày');
+  assert.equal(unitOf('times'), 'lượt');
+  assert.equal(unitOf('quantity'), undefined);
+  assert.equal(unitOf(undefined), undefined);
 });

@@ -666,7 +666,7 @@ export function createBackendMobileStore({
         method: 'POST',
         body: formData,
       });
-      return mapProofImageRow(payload.data ?? {});
+      return normalizeProofImage(payload.data ?? {}, endpointBaseUrl);
     },
 
     async submitFeedback(_user, input) {
