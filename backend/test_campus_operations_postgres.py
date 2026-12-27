@@ -511,3 +511,32 @@ def test_concurrent_batch_creation_allocates_material_once(db, api_client):
             )
         )
     assert sorted(results) == [201, 409]
+
+
+def test_open_work_is_listed_before_finished_work(db, api_client):
+    admin, volunteer = login(api_client), login(api_client, "volunteer_a")
+    now = datetime.now(timezone.utc)
+    ids = {}
+    for name, hours in (("done", -3), ("later", 5), ("soon", 1)):
+        result = api_client.post(
+            "/api/admin/operations/tasks",
+            headers=admin,
+            json={
+                "binId": SEED_IDS["bin_a"],
+                "assignedTo": SEED_IDS["volunteer_a"],
+                "taskType": "maintenance",
+                "dueAt": (now + timedelta(hours=hours)).isoformat(),
+                "note": name,
+            },
+        )
+        assert result.status_code == 201, result.text
+        ids[result.json()["data"]["id"]] = name
+    sql(
+        db,
+        "update collection_tasks set status='completed', completed_at=now() where note='done'",
+    )
+
+    admin_rows = api_client.get("/api/admin/operations", headers=admin).json()["data"]["collectionTasks"]
+    mobile_rows = api_client.get("/api/mobile/initial-data", headers=volunteer).json()["collectionTasks"]
+    for rows in (admin_rows, mobile_rows):
+        assert [ids[row["id"]] for row in rows if row["id"] in ids] == ["soon", "later", "done"]

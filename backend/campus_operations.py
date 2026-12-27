@@ -83,13 +83,27 @@ def active_operator(connection, user_id, volunteer_only=False):
     )
 
 
+# Work still to be done comes first, the most urgent at the top; finished work
+# follows with the latest at the top.
+TASK_ORDER = (
+    "case t.status when 'in_progress' then 0 when 'scheduled' then 1 else 2 end, "
+    "case when t.status in ('in_progress','scheduled') then t.due_at end, "
+    "coalesce(t.completed_at, t.due_at) desc"
+)
+SHIFT_ORDER = (
+    "case s.status when 'checked_in' then 0 when 'scheduled' then 1 else 2 end, "
+    "case when s.status in ('checked_in','scheduled') then s.starts_at end, "
+    "s.starts_at desc"
+)
+
+
 def volunteer_data(connection, user_id):
     return {
         "dutyShifts": camelize(
             query(
                 connection,
                 "select s.*, b.name as bin_name from duty_shifts s join bins b on b.id=s.bin_id "
-                "where s.volunteer_id=%s order by (s.status='checked_in') desc, s.starts_at desc",
+                "where s.volunteer_id=%s order by " + SHIFT_ORDER,
                 (user_id,),
             )
         ),
@@ -97,7 +111,7 @@ def volunteer_data(connection, user_id):
             query(
                 connection,
                 "select t.*, b.name as bin_name from collection_tasks t join bins b on b.id=t.bin_id "
-                "where t.assigned_to=%s order by (t.status='in_progress') desc, t.due_at",
+                "where t.assigned_to=%s order by " + TASK_ORDER,
                 (user_id,),
             )
         ),
@@ -221,12 +235,12 @@ def build_router(require_admin, require_role, connect, get_database_url):
             shifts = query(
                 connection,
                 "select s.*,u.name as volunteer_name,b.name as bin_name from duty_shifts s "
-                "join users u on u.id=s.volunteer_id join bins b on b.id=s.bin_id order by (s.status='checked_in') desc, starts_at desc",
+                "join users u on u.id=s.volunteer_id join bins b on b.id=s.bin_id order by " + SHIFT_ORDER,
             )
             tasks = query(
                 connection,
                 "select t.*,u.name as assignee_name,b.name as bin_name from collection_tasks t "
-                "join users u on u.id=t.assigned_to join bins b on b.id=t.bin_id order by (t.status='in_progress') desc, due_at",
+                "join users u on u.id=t.assigned_to join bins b on b.id=t.bin_id order by " + TASK_ORDER,
             )
             available = query(
                 connection,
