@@ -40,6 +40,8 @@ def test_weekly_mission_seed_contains_requested_missions():
     assert missions["MISSION_BIN_FULL_REPORT_APPROVED"]["event_type"] == "feedback_bin_full_resolved"
     assert missions["MISSION_BIN_FULL_REPORT_APPROVED"]["reward_points"] == 2
     assert missions["MISSION_GREEN_3_DAY_STREAK"]["target"] == 3
+    assert missions["MISSION_GREEN_3_DAY_STREAK"]["progress_by"] == "days"
+    assert missions["MISSION_RECYCLE_TODAY"]["progress_by"] == "times"
     assert missions["MISSION_GREEN_3_DAY_STREAK"]["reward_points"] == 10
 
 

@@ -181,8 +181,8 @@ on conflict (id) do update set
   color = excluded.color,
   updated_at = now();
 
-insert into missions (id, title, description, target, reward_points, action_label, event_type, filter_waste_type_id, status, updated_at)
-values (%(id)s, %(title)s, %(description)s, %(target)s, %(reward_points)s, %(action_label)s, %(event_type)s, %(filter_waste_type_id)s, %(status)s, now())
+insert into missions (id, title, description, target, reward_points, action_label, event_type, filter_waste_type_id, progress_by, status, updated_at)
+values (%(id)s, %(title)s, %(description)s, %(target)s, %(reward_points)s, %(action_label)s, %(event_type)s, %(filter_waste_type_id)s, %(progress_by)s, %(status)s, now())
 on conflict (id) do update set
   title = excluded.title,
   description = excluded.description,
@@ -191,6 +191,7 @@ on conflict (id) do update set
   action_label = excluded.action_label,
   event_type = excluded.event_type,
   filter_waste_type_id = excluded.filter_waste_type_id,
+  progress_by = excluded.progress_by,
   status = excluded.status,
   updated_at = now();
 
@@ -289,7 +290,7 @@ def build_demo_dataset():
         {"id": "UTEHY_WASTE_PLASTIC_BOTTLE", "name": "Chai nhựa PET", "unit": "chai", "point_per_unit": 8, "recycle_method": "Làm sạch, ép dẹp và chuyển về điểm tập kết nhựa.", "status": "active"},
         {"id": "UTEHY_WASTE_PAPER", "name": "Giấy văn phòng", "unit": "kg", "point_per_unit": 12, "recycle_method": "Buộc gọn, giữ khô, chuyển tới đơn vị tái chế giấy.", "status": "active"},
         {"id": "UTEHY_WASTE_CAN", "name": "Lon nhôm", "unit": "lon", "point_per_unit": 10, "recycle_method": "Rửa sạch, ép dẹp và gom theo túi kim loại.", "status": "active"},
-        {"id": "UTEHY_WASTE_CARDBOARD", "name": "Bìa carton", "unit": "kg", "point_per_unit": 9, "recycle_method": "Tháo băng dính, gấp phẳng và giữ khô.", "status": "active"},
+        {"id": "UTEHY_WASTE_CARDBOARD", "name": "Thùng carton", "unit": "kg", "point_per_unit": 9, "recycle_method": "Tháo băng dính, gấp phẳng và giữ khô.", "status": "active"},
         {"id": "UTEHY_WASTE_GLASS", "name": "Chai thủy tinh", "unit": "chai", "point_per_unit": 7, "recycle_method": "Bọc an toàn, phân loại riêng để tránh vỡ.", "status": "active"},
         {"id": "UTEHY_WASTE_ORGANIC", "name": "Rác hữu cơ căng tin", "unit": "kg", "point_per_unit": 4, "recycle_method": "Tách khỏi nhựa, chuyển về khu ủ phân hữu cơ.", "status": "active"},
         {"id": "UTEHY_WASTE_EWASTE", "name": "Pin và linh kiện nhỏ", "unit": "món", "point_per_unit": 18, "recycle_method": "Đóng hộp kín, bàn giao theo đợt thu gom rác thải nguy hại.", "status": "active"},
@@ -322,11 +323,12 @@ def build_demo_dataset():
     ]
 
     missions = [
-        {"id": "UTEHY_MISSION_WEEKLY_5", "title": "Tuần xanh 5 lượt", "description": "Hoàn thành 5 lượt tái chế hợp lệ trong tuần.", "target": 5, "reward_points": 40, "action_label": "Quét QR", "event_type": "submission_confirmed", "filter_waste_type_id": None, "status": "active"},
-        {"id": "UTEHY_MISSION_PLASTIC_10", "title": "Gom 10 chai nhựa", "description": "Tái chế 10 chai nhựa PET tại các trạm trong trường.", "target": 10, "reward_points": 35, "action_label": "Nộp chai", "event_type": "submission_confirmed", "filter_waste_type_id": "UTEHY_WASTE_PLASTIC_BOTTLE", "status": "active"},
-        {"id": "UTEHY_MISSION_FEEDBACK", "title": "Góp ý trạm rác", "description": "Gửi 1 phản hồi có ích về tình trạng trạm thu gom.", "target": 1, "reward_points": 15, "action_label": "Gửi phản hồi", "event_type": "feedback_created", "filter_waste_type_id": None, "status": "active"},
-        {"id": "UTEHY_MISSION_PAPER_3KG", "title": "Giấy sạch 3kg", "description": "Thu gom 3kg giấy khô từ lớp học hoặc văn phòng.", "target": 3, "reward_points": 45, "action_label": "Ghi nhận", "event_type": "submission_confirmed", "filter_waste_type_id": "UTEHY_WASTE_PAPER", "status": "active"},
-        {"id": "UTEHY_MISSION_AI_CHECK", "title": "Kiểm tra AI phân loại", "description": "Dùng chức năng AI để kiểm tra 3 ảnh rác tái chế.", "target": 3, "reward_points": 20, "action_label": "Kiểm tra AI", "event_type": "prediction_created", "filter_waste_type_id": None, "status": "active"},
+        {"id": "UTEHY_MISSION_WEEKLY_5", "title": "Tuần xanh 5 lượt", "description": "Hoàn thành 5 lượt tái chế hợp lệ trong tuần.", "target": 5, "reward_points": 40, "action_label": "Quét QR", "event_type": "submission_confirmed", "filter_waste_type_id": None, "progress_by": "times", "status": "active"},
+        {"id": "UTEHY_MISSION_PLASTIC_10", "title": "Gom 10 chai nhựa", "description": "Tái chế 10 chai nhựa PET tại các trạm trong trường.", "target": 10, "reward_points": 35, "action_label": "Nộp chai", "event_type": "submission_confirmed", "filter_waste_type_id": "UTEHY_WASTE_PLASTIC_BOTTLE", "progress_by": "quantity", "status": "active"},
+        {"id": "UTEHY_MISSION_FEEDBACK", "title": "Góp ý trạm rác", "description": "Gửi 1 phản hồi có ích về tình trạng trạm thu gom.", "target": 1, "reward_points": 15, "action_label": "Gửi phản hồi", "event_type": "feedback_created", "filter_waste_type_id": None, "progress_by": "times", "status": "active"},
+        {"id": "UTEHY_MISSION_PAPER_3KG", "title": "Giấy sạch 3kg", "description": "Thu gom 3kg giấy khô từ lớp học hoặc văn phòng.", "target": 3, "reward_points": 45, "action_label": "Ghi nhận", "event_type": "submission_confirmed", "filter_waste_type_id": "UTEHY_WASTE_PAPER", "progress_by": "quantity", "status": "active"},
+        # Giữ mã cũ để chạy lại seed sẽ sửa được bản cài đã có nhiệm vụ "Kiểm tra AI" (hoạt động đó không hề ghi tiến độ).
+        {"id": "UTEHY_MISSION_AI_CHECK", "title": "Báo thùng đầy kịp thời", "description": "Báo 1 thùng đầy và được nhân viên xử lý xong.", "target": 1, "reward_points": 20, "action_label": "Báo thùng đầy", "event_type": "feedback_bin_full_resolved", "filter_waste_type_id": None, "progress_by": "times", "status": "active"},
     ]
 
     predictions = [
@@ -403,8 +405,8 @@ def build_demo_dataset():
         {"id": "UTEHY_UM_001", "user_id": "UTEHY_STU_10123001", "mission_id": "UTEHY_MISSION_WEEKLY_5", "current": 5, "completed": True, "status": "active", "updated_at": _ts(hours_ago=4)},
         {"id": "UTEHY_UM_002", "user_id": "UTEHY_STU_10123001", "mission_id": "UTEHY_MISSION_PLASTIC_10", "current": 6, "completed": False, "status": "active", "updated_at": _ts(hours_ago=3)},
         {"id": "UTEHY_UM_003", "user_id": "UTEHY_STU_10123024", "mission_id": "UTEHY_MISSION_PAPER_3KG", "current": 2, "completed": False, "status": "active", "updated_at": _ts(hours_ago=5)},
-        {"id": "UTEHY_UM_004", "user_id": "UTEHY_STU_12523003", "mission_id": "UTEHY_MISSION_AI_CHECK", "current": 1, "completed": False, "status": "active", "updated_at": _ts(hours_ago=12)},
-        {"id": "UTEHY_UM_005", "user_id": "UTEHY_STU_10123028", "mission_id": "UTEHY_MISSION_AI_CHECK", "current": 3, "completed": True, "status": "active", "updated_at": _ts(hours_ago=17)},
+        {"id": "UTEHY_UM_004", "user_id": "UTEHY_STU_12523003", "mission_id": "UTEHY_MISSION_AI_CHECK", "current": 0, "completed": False, "status": "active", "updated_at": _ts(hours_ago=12)},
+        {"id": "UTEHY_UM_005", "user_id": "UTEHY_STU_10123028", "mission_id": "UTEHY_MISSION_AI_CHECK", "current": 1, "completed": True, "status": "active", "updated_at": _ts(hours_ago=17)},
         {"id": "UTEHY_UM_006", "user_id": "UTEHY_STU_10123053", "mission_id": "UTEHY_MISSION_PAPER_3KG", "current": 1, "completed": False, "status": "active", "updated_at": _ts(hours_ago=7)},
         {"id": "UTEHY_UM_007", "user_id": "UTEHY_STU_10123196", "mission_id": "UTEHY_MISSION_FEEDBACK", "current": 1, "completed": True, "status": "active", "updated_at": _ts(hours_ago=2)},
         {"id": "UTEHY_UM_008", "user_id": "UTEHY_STU_10123236", "mission_id": "UTEHY_MISSION_WEEKLY_5", "current": 2, "completed": False, "status": "active", "updated_at": _ts(hours_ago=1)},
@@ -427,7 +429,7 @@ def build_demo_dataset():
         "reward_redemptions": reward_redemptions,
         "feedback": feedback,
         "user_missions": user_missions,
-        "settings": {"id": "main", "threshold": 0.72, "model_name": "EcoLoop Waste Classifier V2 - UTEHY", "class_count": 7},
+        "settings": {"id": "main", "threshold": 0.72, "model_name": "EcoLoop Waste Classifier V2 - UTEHY", "class_count": 10},
     }
 
 
@@ -570,9 +572,9 @@ def seed_database(database_url=None, dry_run=False):
                 on conflict (id) do update set title = excluded.title, description = excluded.description, category_id = excluded.category_id, category_name = excluded.category_name, cost_points = excluded.cost_points, stock = excluded.stock, status = excluded.status, color = excluded.color, updated_at = now()
             """, dataset["rewards"])
             _upsert_many(cursor, """
-                insert into missions (id, title, description, target, reward_points, action_label, event_type, filter_waste_type_id, status, updated_at)
-                values (%(id)s, %(title)s, %(description)s, %(target)s, %(reward_points)s, %(action_label)s, %(event_type)s, %(filter_waste_type_id)s, %(status)s, now())
-                on conflict (id) do update set title = excluded.title, description = excluded.description, target = excluded.target, reward_points = excluded.reward_points, action_label = excluded.action_label, event_type = excluded.event_type, filter_waste_type_id = excluded.filter_waste_type_id, status = excluded.status, updated_at = now()
+                insert into missions (id, title, description, target, reward_points, action_label, event_type, filter_waste_type_id, progress_by, status, updated_at)
+                values (%(id)s, %(title)s, %(description)s, %(target)s, %(reward_points)s, %(action_label)s, %(event_type)s, %(filter_waste_type_id)s, %(progress_by)s, %(status)s, now())
+                on conflict (id) do update set title = excluded.title, description = excluded.description, target = excluded.target, reward_points = excluded.reward_points, action_label = excluded.action_label, event_type = excluded.event_type, filter_waste_type_id = excluded.filter_waste_type_id, progress_by = excluded.progress_by, status = excluded.status, updated_at = now()
             """, dataset["missions"])
             _upsert_many(cursor, """
                 insert into predictions (id, class, confidence, source, timestamp, bin_group, status, user_id, bin_id, image_name, image_url, thumbnail_url)

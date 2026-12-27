@@ -438,10 +438,13 @@ def build_router(require_admin, require_role, connect, getdb, session_id=None):
                         payload, "filterWasteTypeId"
                     ):
                         raise HTTPException(400, "INVALID_MISSION_FILTER")
+                    progress_by = text(payload, "progressBy") or None
+                    if progress_by not in {None, "quantity", "times", "days"}:
+                        raise HTTPException(400, "INVALID_MISSION_PROGRESS")
                     row = one(
                         connection,
-                        "insert into missions(id,title,description,target,reward_points,action_label,event_type,filter_waste_type_id,status) values(coalesce(%s,gen_random_uuid()::text),%s,%s,%s,%s,%s,%s,%s,%s) "
-                        "on conflict(id) do update set title=excluded.title,description=excluded.description,target=excluded.target,reward_points=excluded.reward_points,action_label=excluded.action_label,event_type=excluded.event_type,filter_waste_type_id=excluded.filter_waste_type_id,status=excluded.status,updated_at=now() returning *",
+                        "insert into missions(id,title,description,target,reward_points,action_label,event_type,filter_waste_type_id,progress_by,status) values(coalesce(%s,gen_random_uuid()::text),%s,%s,%s,%s,%s,%s,%s,coalesce(%s,'quantity'),%s) "
+                        "on conflict(id) do update set title=excluded.title,description=excluded.description,target=excluded.target,reward_points=excluded.reward_points,action_label=excluded.action_label,event_type=excluded.event_type,filter_waste_type_id=excluded.filter_waste_type_id,progress_by=coalesce(%s,missions.progress_by),status=excluded.status,updated_at=now() returning *",
                         (
                             item_id,
                             text(payload, "title", True),
@@ -451,7 +454,9 @@ def build_router(require_admin, require_role, connect, getdb, session_id=None):
                             text(payload, "actionLabel") or "Tiếp tục",
                             event,
                             text(payload, "filterWasteTypeId") or None,
+                            progress_by,
                             status,
+                            progress_by,
                         ),
                     )
                 else:

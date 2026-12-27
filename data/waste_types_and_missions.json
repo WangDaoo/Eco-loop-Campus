@@ -91,6 +91,7 @@
       "action_label": "Tạo QR gửi rác",
       "event_type": "submission_confirmed",
       "filter_waste_type_id": null,
+      "progress_by": "times",
       "status": "active"
     },
     {
@@ -102,6 +103,7 @@
       "action_label": "Gửi rác hữu cơ",
       "event_type": "submission_confirmed",
       "filter_waste_type_id": "biological",
+      "progress_by": "times",
       "status": "active"
     },
     {
@@ -113,6 +115,7 @@
       "action_label": "Gửi phản hồi",
       "event_type": "feedback_bin_full_resolved",
       "filter_waste_type_id": null,
+      "progress_by": "times",
       "status": "active"
     },
     {
@@ -124,6 +127,7 @@
       "action_label": "Tiếp tục",
       "event_type": "submission_confirmed",
       "filter_waste_type_id": null,
+      "progress_by": "days",
       "status": "active"
     }
   ]

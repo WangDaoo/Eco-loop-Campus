@@ -225,6 +225,16 @@ def test_catalog_freezes_used_mission_and_preserves_progress(db, api_client):
     )
     assert created.status_code == 200
     mission = created.json()["data"]
+    assert mission["progressBy"] == "quantity"
+    path = "/api/admin/daily/catalog/missions"
+    payload["id"] = mission["id"]
+    counted = api_client.post(path, headers=admin, json={**payload, "progressBy": "days"})
+    assert counted.json()["data"]["progressBy"] == "days"
+    # A client that does not know the field must not reset it.
+    kept = api_client.post(path, headers=admin, json=payload)
+    assert kept.json()["data"]["progressBy"] == "days"
+    refused = api_client.post(path, headers=admin, json={**payload, "progressBy": "weeks"})
+    assert refused.status_code == 400
     sql(
         db,
         "select apply_mission_event(%s,'feedback_created','daily-test',null,1)",
@@ -247,6 +257,9 @@ def test_catalog_freezes_used_mission_and_preserves_progress(db, api_client):
         ).status_code
         == 409
     )
+    payload.update({"rewardPoints": 5, "progressBy": "times"})
+    assert api_client.post(path, headers=admin, json=payload).status_code == 409
+    payload.pop("progressBy")
     payload.update({"rewardPoints": 5, "status": "inactive", "title": "Đổi tên"})
     assert (
         api_client.post(

@@ -368,6 +368,32 @@ alter table reward_redemption_batches
 alter table missions add column if not exists event_type text not null default 'submission_confirmed';
 alter table missions add column if not exists filter_waste_type_id text references waste_types(id) on delete set null;
 
+-- How one event moves a mission: by the confirmed quantity, by one per event, or by one per campus day.
+do $$
+begin
+  if not exists (
+    select 1 from information_schema.columns
+    where table_schema = current_schema() and table_name = 'missions' and column_name = 'progress_by'
+  ) then
+    alter table missions add column progress_by text not null default 'quantity';
+    -- Bundled missions that count submissions or days were advancing by kilograms and items.
+    update missions set progress_by = 'days' where id = 'MISSION_GREEN_3_DAY_STREAK';
+    update missions set progress_by = 'times'
+    where id in ('MISSION_RECYCLE_TODAY', 'MISSION_ORGANIC_TODAY', 'MISSION_BIN_FULL_REPORT_APPROVED',
+                 'UTEHY_MISSION_WEEKLY_5', 'UTEHY_MISSION_FEEDBACK', 'UTEHY_MISSION_AI_CHECK');
+  end if;
+end;
+$$;
+alter table missions drop constraint if exists missions_progress_by_check;
+alter table missions
+  add constraint missions_progress_by_check
+  check (progress_by in ('quantity', 'times', 'days'));
+-- A second event on the same day is recorded but does not move a day-based mission.
+alter table mission_events drop constraint if exists mission_events_increment_check;
+alter table mission_events
+  add constraint mission_events_increment_check
+  check (increment >= 0);
+
 create table if not exists reward_redemption_items (
   id text primary key,
   batch_id text not null references reward_redemption_batches(id) on delete cascade,
@@ -855,7 +881,7 @@ declare
   v_event_row_id text;
   v_previous_completed boolean;
   v_processed integer := 0;
-  v_increment integer := greatest(1, coalesce(p_increment, 1));
+  v_increment integer;
 begin
   if nullif(trim(p_event_type), '') is null or nullif(trim(p_event_id), '') is null then
     raise exception 'MISSION_EVENT_REQUIRED';
@@ -870,6 +896,16 @@ begin
     order by id
     for update
   loop
+    v_increment := case v_mission.progress_by
+      when 'quantity' then greatest(1, coalesce(p_increment, 1))
+      when 'days' then case when exists (
+        select 1 from mission_events
+        where user_id = p_user_id and mission_id = v_mission.id
+          and (created_at at time zone 'Asia/Ho_Chi_Minh')::date = (now() at time zone 'Asia/Ho_Chi_Minh')::date
+      ) then 0 else 1 end
+      else 1
+    end;
+
     v_event_row_id := null;
     insert into mission_events (user_id, mission_id, event_type, event_id, increment)
     values (p_user_id, v_mission.id, p_event_type, p_event_id, v_increment)
@@ -1854,8 +1890,8 @@ begin
     if exists(select 1 from mission_events where mission_id=old.id) then raise exception 'MISSION_HAS_PROGRESS'; end if;
     return old;
   end if;
-  if (new.target,new.reward_points,new.event_type,new.filter_waste_type_id) is distinct from
-     (old.target,old.reward_points,old.event_type,old.filter_waste_type_id)
+  if (new.target,new.reward_points,new.event_type,new.filter_waste_type_id,new.progress_by) is distinct from
+     (old.target,old.reward_points,old.event_type,old.filter_waste_type_id,old.progress_by)
      and exists(select 1 from mission_events where mission_id=old.id) then
     raise exception 'MISSION_HAS_PROGRESS';
   end if;

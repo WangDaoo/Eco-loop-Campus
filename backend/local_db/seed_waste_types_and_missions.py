@@ -31,8 +31,8 @@ VALID_MISSION_EVENTS = {
     "submission_confirmed",
     "feedback_created",
     "feedback_bin_full_resolved",
-    "prediction_created",
 }
+VALID_MISSION_PROGRESS = {"quantity", "times", "days"}
 
 
 def load_catalog(data_path=DATA_PATH):
@@ -81,6 +81,8 @@ def validate_catalog(catalog):
             raise ValueError(f"Nhiệm vụ {mission_id} sai trạng thái")
         if mission.get("event_type") not in VALID_MISSION_EVENTS:
             raise ValueError(f"Nhiệm vụ {mission_id} sai event_type")
+        if mission.get("progress_by") not in VALID_MISSION_PROGRESS:
+            raise ValueError(f"Nhiệm vụ {mission_id} sai progress_by")
         if not isinstance(mission.get("target"), int) or mission["target"] <= 0:
             raise ValueError(f"Nhiệm vụ {mission_id} sai target")
         if not isinstance(mission.get("reward_points"), int) or mission["reward_points"] < 0:
@@ -140,8 +142,8 @@ def seed_waste_types_and_missions(database_url=None, data_path=DATA_PATH, dry_ru
                     """
                     insert into missions
                       (id, title, description, target, reward_points, action_label,
-                       event_type, filter_waste_type_id, status, updated_at)
-                    values (%s, %s, %s, %s, %s, %s, %s, %s, %s, now())
+                       event_type, filter_waste_type_id, progress_by, status, updated_at)
+                    values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, now())
                     on conflict (id) do update set
                       title = excluded.title,
                       description = excluded.description,
@@ -150,6 +152,7 @@ def seed_waste_types_and_missions(database_url=None, data_path=DATA_PATH, dry_ru
                       action_label = excluded.action_label,
                       event_type = excluded.event_type,
                       filter_waste_type_id = excluded.filter_waste_type_id,
+                      progress_by = excluded.progress_by,
                       status = excluded.status,
                       updated_at = now()
                     """,
@@ -162,6 +165,7 @@ def seed_waste_types_and_missions(database_url=None, data_path=DATA_PATH, dry_ru
                         mission.get("action_label") or "Tiếp tục",
                         mission["event_type"],
                         mission.get("filter_waste_type_id"),
+                        mission["progress_by"],
                         mission["status"],
                     ),
                 )

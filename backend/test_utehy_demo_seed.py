@@ -28,6 +28,29 @@ def test_utehy_demo_seed_builds_realistic_records_for_admin_tables():
     assert dataset["settings"]["id"] == "main"
 
 
+def test_demo_missions_can_actually_be_completed():
+    from local_db.seed_utehy_demo_data import build_demo_dataset
+    from local_db.seed_waste_types_and_missions import VALID_MISSION_EVENTS
+
+    dataset = build_demo_dataset()
+    targets = {}
+    for mission in dataset["missions"]:
+        assert mission["event_type"] in VALID_MISSION_EVENTS, mission["id"]
+        targets[mission["id"]] = mission["target"]
+    for progress in dataset["user_missions"]:
+        assert progress["completed"] == (progress["current"] >= targets[progress["mission_id"]]), progress["id"]
+
+
+def test_demo_waste_types_do_not_repeat_names_from_the_base_catalog():
+    from local_db.seed_utehy_demo_data import build_demo_dataset
+    from local_db.seed_waste_types_and_missions import load_catalog
+
+    base_names = {item["name"].casefold() for item in load_catalog()["waste_types"]}
+    demo_names = {item["name"].casefold() for item in build_demo_dataset()["waste_types"]}
+
+    assert not base_names & demo_names
+
+
 def test_utehy_demo_seed_uses_prefix_and_hashed_passwords():
     from local_db.seed_utehy_demo_data import TEMPORARY_PASSWORD, build_demo_dataset
 

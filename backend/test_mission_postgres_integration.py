@@ -18,16 +18,16 @@ def login_headers(api_client, email):
     return {"Authorization": f"Bearer {response.json()['token']}"}
 
 
-def configure_mission(database_url, event_type, target=1, reward_points=25):
+def configure_mission(database_url, event_type, target=1, reward_points=25, progress_by="quantity"):
     with psycopg.connect(database_url) as connection:
         connection.execute(
             """
             update missions
             set event_type = %s, filter_waste_type_id = null,
-                target = %s, reward_points = %s
+                target = %s, reward_points = %s, progress_by = %s
             where id = %s
             """,
-            (event_type, target, reward_points, SEED_IDS["mission"]),
+            (event_type, target, reward_points, progress_by, SEED_IDS["mission"]),
         )
         connection.commit()
 
@@ -227,3 +227,47 @@ def test_concurrent_final_events_reward_a_mission_only_once(
         1,
         2,
     )
+
+
+@pytest.mark.parametrize(
+    ("progress_by", "expected"),
+    [("quantity", 5), ("times", 2), ("days", 1)],
+)
+def test_mission_counts_quantity_events_or_days(
+    postgres_test_url, seed_operating_catalog, progress_by, expected
+):
+    configure_mission(
+        postgres_test_url, "submission_confirmed", target=50, progress_by=progress_by
+    )
+    with psycopg.connect(postgres_test_url) as connection:
+        for event_id, quantity in (("drop-a", 3), ("drop-b", 2)):
+            connection.execute(
+                "select apply_mission_event(%s, 'submission_confirmed', %s, null, %s)",
+                (SEED_IDS["student_a"], event_id, quantity),
+            )
+
+    progress, _points, reward_count, event_count = mission_state(postgres_test_url)
+    assert progress == (expected, False, "active")
+    assert (reward_count, event_count) == (0, 2)
+
+
+def test_three_day_mission_needs_three_campus_days(
+    postgres_test_url, seed_operating_catalog
+):
+    configure_mission(
+        postgres_test_url, "submission_confirmed", target=3, progress_by="days"
+    )
+    for day in range(3):
+        with psycopg.connect(postgres_test_url) as connection:
+            connection.execute(
+                "select apply_mission_event(%s, 'submission_confirmed', %s, null, 9)",
+                (SEED_IDS["student_a"], f"day-{day}"),
+            )
+        progress, points, reward_count, _events = mission_state(postgres_test_url)
+        assert progress[0] == day + 1
+        assert reward_count == (1 if day == 2 else 0)
+        with psycopg.connect(postgres_test_url) as connection:
+            connection.execute(
+                "update mission_events set created_at = created_at - interval '1 day'"
+            )
+    assert points == 1025

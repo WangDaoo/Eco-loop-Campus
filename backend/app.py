@@ -1060,8 +1060,8 @@ ADMIN_RESOURCES = {
     },
     "missions": {
         "table": "missions",
-        "columns": ["id", "title", "description", "target", "reward_points", "action_label", "event_type", "filter_waste_type_id", "status", "created_at", "updated_at"],
-        "writable": ["id", "title", "description", "target", "reward_points", "action_label", "event_type", "filter_waste_type_id", "status"],
+        "columns": ["id", "title", "description", "target", "reward_points", "action_label", "event_type", "filter_waste_type_id", "progress_by", "status", "created_at", "updated_at"],
+        "writable": ["id", "title", "description", "target", "reward_points", "action_label", "event_type", "filter_waste_type_id", "progress_by", "status"],
         "order": "created_at desc",
     },
     "point-rules": {
