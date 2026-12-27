@@ -56,9 +56,17 @@ beforeEach(() => {
   listBins.mockResolvedValue({ data: [{ id: "bin-1", name: "Trạm A" }] });
   loadOperations.mockResolvedValue({ data });
   saveOperation.mockResolvedValue({ data: {} });
-  transitionOperation.mockResolvedValue({
-    data: {},
-    partnerToken: "one-time-partner-token",
+  transitionOperation.mockImplementation(async (kind) => {
+    // The server marks the batch as dispatched before it hands out the link.
+    if (kind === "batches") {
+      loadOperations.mockResolvedValue({
+        data: {
+          ...data,
+          batches: [{ ...data.batches[0], status: "dispatched" }],
+        },
+      });
+    }
+    return { data: {}, partnerToken: "one-time-partner-token" };
   });
 });
 

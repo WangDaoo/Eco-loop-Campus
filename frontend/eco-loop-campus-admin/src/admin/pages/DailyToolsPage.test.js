@@ -101,8 +101,43 @@ test("used missions keep criteria disabled while the title and status can change
   });
   render(<CatalogPage />);
   fireEvent.click(await screen.findByRole("button", { name: "Sửa Thu gom" }));
+  expect(screen.getByLabelText("Cách tính")).toBeDisabled();
   expect(screen.getByLabelText("Mục tiêu")).toBeDisabled();
   expect(screen.getByLabelText("Điểm thưởng")).toBeDisabled();
   const form = screen.getByRole("group", { name: "Sửa nhiệm vụ" });
   expect(within(form).getByLabelText("Trạng thái")).not.toBeDisabled();
+});
+
+test("a mission states how it counts and shows the unit of its target", async () => {
+  dailyRequest.mockResolvedValue({
+    data: {
+      wasteTypes: [{ id: "paper", name: "Giấy", unit: "kg", status: "active" }],
+      missions: [
+        { id: "d", title: "Chuỗi ngày", target: 3, rewardPoints: 10, eventType: "submission_confirmed", progressBy: "days", status: "active" },
+        { id: "q", title: "Gom giấy", target: 5, rewardPoints: 10, eventType: "submission_confirmed", progressBy: "quantity", filterWasteTypeId: "paper", status: "active" },
+      ],
+    },
+  });
+  render(<CatalogPage />);
+  expect(await screen.findByText("3 ngày")).toBeInTheDocument();
+  expect(screen.getByText("5 kg")).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: "Thêm nhiệm vụ" }));
+  const mode = screen.getByLabelText("Cách tính");
+  expect(mode).toHaveValue("times");
+  fireEvent.change(mode, { target: { value: "quantity" } });
+  fireEvent.change(screen.getByLabelText("Hoạt động"), {
+    target: { value: "feedback_created" },
+  });
+  expect(mode).toHaveValue("times");
+  expect(within(mode).queryByText(/số lượng/)).toBeNull();
+
+  fireEvent.change(screen.getByLabelText("Tiêu đề"), { target: { value: "Góp ý" } });
+  fireEvent.click(screen.getByRole("button", { name: "Lưu nhiệm vụ" }));
+  await waitFor(() =>
+    expect(dailyRequest).toHaveBeenCalledWith(
+      "/catalog/missions",
+      expect.objectContaining({ title: "Góp ý", progressBy: "times" }),
+    ),
+  );
 });

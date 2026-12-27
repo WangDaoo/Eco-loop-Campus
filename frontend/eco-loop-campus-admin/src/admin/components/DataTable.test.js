@@ -24,3 +24,21 @@ test("DataTable renders malformed object and array cell values safely", () => {
   expect(screen.getByText("plastic, clean")).toBeInTheDocument();
   expect(screen.getByText("-")).toBeInTheDocument();
 });
+
+test("DataTable labels every cell so rows can fold into cards on phones", () => {
+  render(
+    <DataTable
+      columns={[{ key: "name", label: "Tên" }, { key: "actions", label: "", render: () => <button type="button">Sửa</button> }]}
+      rows={[{ id: "row", name: "Trạm A" }]}
+    />
+  );
+
+  expect(screen.getByRole("cell", { name: "Trạm A" })).toHaveAttribute("data-label", "Tên");
+  expect(screen.getByRole("cell", { name: "Sửa" })).not.toHaveAttribute("data-label");
+});
+
+test("DataTable keeps the table layout when compact is set", () => {
+  render(<DataTable compact columns={[{ key: "name", label: "Tên" }]} rows={[{ id: "row", name: "Trạm A" }]} />);
+
+  expect(screen.getByRole("table")).toHaveClass("is-compact");
+});

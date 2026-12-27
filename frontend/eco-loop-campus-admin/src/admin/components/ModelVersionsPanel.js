@@ -1,270 +1,348 @@
-import { useEffect, useState } from "react";
+import "../styles/models.css";
+import { ArrowsClockwise, Plus } from "@phosphor-icons/react";
+import { useCallback, useEffect, useState } from "react";
+import { getWasteLabel } from "../data/wasteConfig";
 import { requestBackend } from "../services/supabaseStore";
+import Modal from "./Modal";
 
-const errors = {
-  MODEL_VALIDATION_FAILED:
-    "Model không tải được hoặc không đúng đầu vào 224×224×3 và số lớp hiện tại.",
-  MODEL_ARTIFACT_CHANGED:
-    "Tệp model đã thay đổi so với SHA-256 đã đăng ký. Hãy kiểm tra artifact và đăng ký phiên bản mới.",
-  MODEL_CLASSES_MISMATCH: "Thứ tự lớp của model không khớp ứng dụng hiện tại.",
-  INVALID_MODEL_METRICS:
-    "Kiểm tra accuracy, F1 trong khoảng 0–1 và số mẫu là số nguyên.",
-  MODEL_ARTIFACT_NOT_FOUND:
-    "Không tìm thấy artifact trong thư mục model máy chủ.",
+const dateFormatter = new Intl.DateTimeFormat("vi-VN", { dateStyle: "short", timeStyle: "short" });
+const numberFormatter = new Intl.NumberFormat("vi-VN");
+const percentFormatter = new Intl.NumberFormat("vi-VN", { style: "percent", maximumFractionDigits: 1 });
+
+const formatDate = value => {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "—" : dateFormatter.format(date);
 };
+const formatWith = (formatter, value) =>
+  value === null || value === undefined || !Number.isFinite(Number(value)) ? "—" : formatter.format(Number(value));
+
+const NOT_READY = "Danh sách phiên bản model chưa sẵn sàng. Hãy tải lại sau khi nâng cấp máy chủ.";
+const errorMessages = {
+  MODEL_VALIDATION_FAILED: "Không chạy được tệp model, hoặc ảnh đầu vào và số lớp không khớp với hệ thống.",
+  MODEL_ARTIFACT_CHANGED: "Tệp model đã thay đổi so với lúc đăng ký. Kiểm tra lại tệp trên máy chủ rồi đăng ký thành phiên bản mới.",
+  MODEL_CLASSES_MISMATCH: "Thứ tự lớp của model không khớp với hệ thống hiện tại.",
+  INVALID_MODEL_METRICS: "Độ chính xác phải nằm trong khoảng 0–1 và số mẫu phải là số nguyên dương.",
+  INVALID_MODEL_ARTIFACT: "Tên tệp model không hợp lệ. Chỉ nhận tệp .h5 hoặc .keras.",
+  MODEL_ARTIFACT_NOT_FOUND: "Không tìm thấy tệp model trên máy chủ.",
+};
+const errorText = error => errorMessages[error.message] || error.message;
+
+const initialForm = { name: "", artifactName: "", evaluationNote: "", accuracy: "", sampleCount: "" };
+
+async function fetchVersions() {
+  const { data } = await requestBackend("/api/admin/models");
+  if (!Array.isArray(data?.classKeys)) throw new Error(NOT_READY);
+  return data;
+}
+
 export default function ModelVersionsPanel() {
-  const [data, setData] = useState(null),
-    [busy, setBusy] = useState(false),
-    [message, setMessage] = useState("");
-  const [form, setForm] = useState({
-    name: "",
-    artifactName: "",
-    evaluationNote: "",
-    accuracy: "",
-    sampleCount: "",
-  });
-  const [note, setNote] = useState("");
+  const [data, setData] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [busy, setBusy] = useState(false);
+  // Lỗi của thao tác đang mở nằm ngay trong hộp thoại để không mất nội dung đã nhập.
+  const [dialogError, setDialogError] = useState("");
+  const [registerOpen, setRegisterOpen] = useState(false);
+  const [form, setForm] = useState(initialForm);
   const [classOrderConfirmed, setClassOrderConfirmed] = useState(false);
-  useEffect(() => {
-    let active = true;
-    requestBackend("/api/admin/models")
-      .then((r) => {
-        if (!Array.isArray(r.data?.classKeys))
-          throw new Error(
-            "Sổ phiên bản model chưa sẵn sàng. Hãy tải lại sau khi nâng cấp máy chủ.",
-          );
-        if (active) setData(r.data);
-      })
-      .catch((e) => {
-        if (active) setMessage(e.message);
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
-  const run = async (action) => {
-    setBusy(true);
-    setMessage("");
+  const [confirmVersion, setConfirmVersion] = useState(null);
+  const [activateNote, setActivateNote] = useState("");
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setLoadError("");
     try {
-      await action();
-      const result = (await requestBackend("/api/admin/models")).data;
-      if (!Array.isArray(result?.classKeys))
-        throw new Error("Sổ phiên bản model chưa sẵn sàng.");
-      setData(result);
-      setMessage(
-        "Đã lưu. Các tiến trình máy chủ dùng cấu hình mới ở lần nhận diện tiếp theo.",
-      );
-    } catch (e) {
-      setMessage(errors[e.message] || e.message);
+      setData(await fetchVersions());
+    } catch (error) {
+      setLoadError(errorText(error));
     } finally {
-      setBusy(false);
+      setLoading(false);
     }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const submit = async (request, onDone, successMessage) => {
+    setBusy(true);
+    setDialogError("");
+    setNotice("");
+    try {
+      await request();
+    } catch (error) {
+      setDialogError(errorText(error));
+      setBusy(false);
+      return;
+    }
+    setBusy(false);
+    onDone();
+    setNotice(successMessage);
+    await load();
   };
+
+  const openRegister = () => {
+    setForm(initialForm);
+    setClassOrderConfirmed(false);
+    setDialogError("");
+    setRegisterOpen(true);
+  };
+
+  const openActivate = version => {
+    setActivateNote("");
+    setDialogError("");
+    setConfirmVersion(version);
+  };
+
+  const handleRegister = event => {
+    event.preventDefault();
+    const metrics = {};
+    if (form.accuracy !== "") metrics.accuracy = Number(form.accuracy);
+    if (form.sampleCount !== "") metrics.sampleCount = Number(form.sampleCount);
+    void submit(
+      () => requestBackend("/api/admin/models/register", {
+        method: "POST",
+        body: {
+          name: form.name,
+          artifactName: form.artifactName,
+          evaluationNote: form.evaluationNote,
+          classKeys: data.classKeys,
+          metrics,
+        },
+      }),
+      () => setRegisterOpen(false),
+      `Đã đăng ký ${form.name}. Phiên bản chỉ được dùng sau khi bạn kích hoạt.`,
+    );
+  };
+
+  const handleActivate = event => {
+    event.preventDefault();
+    const version = confirmVersion;
+    void submit(
+      () => requestBackend(`/api/admin/models/${version.id}/activate`, {
+        method: "POST",
+        body: { note: activateNote.trim() },
+      }),
+      () => setConfirmVersion(null),
+      `Đã kích hoạt ${version.name}. Lượt nhận diện tiếp theo sẽ dùng phiên bản này.`,
+    );
+  };
+
+  const updateForm = updates => setForm(current => ({ ...current, ...updates }));
+  const activeDeployment = data?.deployments.find(item => item.id === data.activeDeploymentId);
+  const activeVersionId = activeDeployment?.versionId ?? data?.serving?.versionId;
+
   return (
-    <section className="eg-card eg-daily-tools">
-      <h2>Phiên bản model và lịch sử kích hoạt</h2>
-      <button
-        disabled={busy}
-        type="button"
-        onClick={() => void run(async () => {})}
-      >
-        Tải lại sổ model
-      </button>
-      <p>
-        Artifact được quản trị viên đặt trong thư mục model máy chủ. Hệ thống
-        kiểm tra SHA-256, đầu vào, đầu ra và chạy thử trước khi kích hoạt.
-      </p>
-      {message && <p role="status">{message}</p>}
-      {!data ? (
-        <p>Đang tải sổ model…</p>
-      ) : (
-        <>
-          <p>Thứ tự lớp · {data.classKeys.join(", ")}</p>
-          <p>
-            Cấu hình kích hoạt ·{" "}
-            {data.activeDeploymentId ?? "Model mặc định khi khởi động"} · Tiến
-            trình hiện tại đã dùng ·{" "}
-            {data.serving?.name || "Chưa nhận diện bằng phiên bản đăng ký"}
-          </p>
-          <form
-            className="eg-form"
-            onSubmit={(e) => {
-              e.preventDefault();
-              void run(async () => {
-                const metrics = {};
-                if (form.accuracy !== "")
-                  metrics.accuracy = Number(form.accuracy);
-                if (form.sampleCount !== "")
-                  metrics.sampleCount = Number(form.sampleCount);
-                await requestBackend("/api/admin/models/register", {
-                  method: "POST",
-                  body: {
-                    name: form.name,
-                    artifactName: form.artifactName,
-                    evaluationNote: form.evaluationNote,
-                    classKeys: data.classKeys,
-                    metrics,
-                  },
-                });
-                setForm({
-                  name: "",
-                  artifactName: "",
-                  evaluationNote: "",
-                  accuracy: "",
-                  sampleCount: "",
-                });
-                setClassOrderConfirmed(false);
-              });
-            }}
-          >
-            <fieldset
-              disabled={busy}
-              style={{ display: "grid", gap: 12, border: 0 }}
-            >
-              <legend>Đăng ký artifact đã đánh giá</legend>
-              <label>
+    <>
+      <section className="eg-card" aria-busy={loading}>
+        <div className="eg-card-head">
+          <div>
+            <h2>Phiên bản model</h2>
+            <p>Hệ thống chạy thử và đối chiếu mã SHA-256 của tệp trước khi cho phép đưa vào dùng.</p>
+          </div>
+          <div className="eg-button-row">
+            <button type="button" className="eg-secondary-btn" disabled={busy || loading} onClick={() => void load()}>
+              <ArrowsClockwise size={16} aria-hidden="true" />
+              Làm mới
+            </button>
+            <button type="button" className="eg-primary-btn" disabled={busy || !data} onClick={openRegister}>
+              <Plus size={16} aria-hidden="true" />
+              Đăng ký phiên bản
+            </button>
+          </div>
+        </div>
+
+        {notice && <div role="status" className="eg-alert is-success eg-model-notice">{notice}</div>}
+        {loadError && (
+          <div role="alert" className="eg-alert has-action eg-model-notice">
+            <span>{loadError}</span>
+            <button type="button" className="eg-small-btn" onClick={() => void load()}>Thử lại</button>
+          </div>
+        )}
+
+        {!data && loading && <div className="eg-muted-block">Đang tải danh sách phiên bản...</div>}
+
+        {data && data.versions.length === 0 && (
+          <div className="eg-empty">
+            <strong>Chưa đăng ký phiên bản nào</strong>
+            <span>Hệ thống đang dùng model cài sẵn trên máy chủ. Đăng ký phiên bản để theo dõi số lượt nhận diện, độ trễ và có thể quay lại bản cũ.</span>
+          </div>
+        )}
+
+        {data && data.versions.length > 0 && (
+          <ul className="eg-version-list">
+            {data.versions.map(version => {
+              const isActive = version.id === activeVersionId;
+              return (
+                <li key={version.id} className={`eg-version-item${isActive ? " is-active" : ""}`}>
+                  <div className="eg-version-head">
+                    <div>
+                      <h3>{version.name}</h3>
+                      {version.evaluationNote && <p>{version.evaluationNote}</p>}
+                    </div>
+                    {isActive ? (
+                      <span className="eg-badge is-active">Đang dùng</span>
+                    ) : (
+                      <button
+                        type="button"
+                        className="eg-small-btn"
+                        disabled={busy}
+                        onClick={() => openActivate(version)}
+                        aria-label={`Kích hoạt ${version.name}`}
+                      >
+                        Kích hoạt
+                      </button>
+                    )}
+                  </div>
+                  <dl className="eg-version-stats">
+                    <div><dt>Lượt nhận diện</dt><dd>{formatWith(numberFormatter, version.inferenceCount)}</dd></div>
+                    <div><dt>Độ tin cậy trung bình</dt><dd>{formatWith(percentFormatter, version.meanConfidence)}</dd></div>
+                    <div><dt>Độ trễ trung bình</dt><dd>{version.meanLatencyMs == null ? "—" : `${numberFormatter.format(Math.round(version.meanLatencyMs))} ms`}</dd></div>
+                    <div><dt>Độ chính xác khai báo</dt><dd>{formatWith(percentFormatter, version.metrics?.accuracy)}</dd></div>
+                    <div><dt>Số mẫu đánh giá</dt><dd>{formatWith(numberFormatter, version.metrics?.sampleCount)}</dd></div>
+                  </dl>
+                  <p className="eg-version-file">
+                    {version.artifactName} · SHA-256 <code>{version.sha256}</code>
+                  </p>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+
+        {data?.deployments.length > 0 && (
+          <div className="eg-deploy-history">
+            <h3>Lịch sử kích hoạt</h3>
+            <ul className="eg-deploy-list">
+              {data.deployments.map(item => (
+                <li key={item.id}>
+                  <div>
+                    <span className="eg-cell-main">{item.name}</span>
+                    {item.note && <span className="eg-cell-sub">{item.note}</span>}
+                  </div>
+                  <time dateTime={item.createdAt}>{formatDate(item.createdAt)}</time>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </section>
+
+      <Modal open={registerOpen} title="Đăng ký phiên bản model" onClose={() => !busy && setRegisterOpen(false)}>
+        {data && (
+          <form className="eg-form" onSubmit={handleRegister}>
+            {dialogError && <div role="alert" className="eg-alert eg-wide-field">{dialogError}</div>}
+            <label>
+              Tên phiên bản
+              <input
+                required
+                maxLength={200}
+                value={form.name}
+                placeholder="Ví dụ: Bản tháng 12"
+                onChange={event => updateForm({ name: event.target.value })}
+              />
+            </label>
+            <label>
+              Tệp model trên máy chủ
+              <select required value={form.artifactName} onChange={event => updateForm({ artifactName: event.target.value })}>
+                <option value="">Chọn tệp</option>
+                {data.artifacts.map(item => (
+                  <option key={item.name} value={item.name}>
+                    {item.name} ({(item.size / 1024 / 1024).toLocaleString("vi-VN", { maximumFractionDigits: 1 })} MB)
+                  </option>
+                ))}
+              </select>
+              {data.artifacts.length === 0 && <small>Chưa có tệp .h5 hoặc .keras nào trong thư mục model của máy chủ.</small>}
+            </label>
+            <label className="eg-wide-field">
+              Căn cứ đánh giá
+              <textarea
+                required
+                maxLength={2000}
+                value={form.evaluationNote}
+                placeholder="Tập ảnh kiểm thử, cách đánh giá và hạn chế đã biết"
+                onChange={event => updateForm({ evaluationNote: event.target.value })}
+              />
+            </label>
+            <label>
+              Độ chính xác (không bắt buộc)
+              <input
+                type="number"
+                min="0"
+                max="1"
+                step="0.0001"
+                value={form.accuracy}
+                placeholder="0,89"
+                onChange={event => updateForm({ accuracy: event.target.value })}
+              />
+              <small>Từ 0 đến 1, do người đánh giá cung cấp.</small>
+            </label>
+            <label>
+              Số mẫu đánh giá (không bắt buộc)
+              <input
+                type="number"
+                min="1"
+                max="1000000000"
+                step="1"
+                value={form.sampleCount}
+                placeholder="500"
+                onChange={event => updateForm({ sampleCount: event.target.value })}
+              />
+            </label>
+            <div className="eg-wide-field eg-class-order">
+              <span>Thứ tự lớp hệ thống đang dùng</span>
+              <ol>
+                {data.classKeys.map(key => <li key={key} title={getWasteLabel(key)}>{key}</li>)}
+              </ol>
+              <label className="eg-switch">
                 <input
                   type="checkbox"
                   required
                   checked={classOrderConfirmed}
-                  onChange={(e) => setClassOrderConfirmed(e.target.checked)}
-                />{" "}
-                Tôi đã đối chiếu thứ tự lớp ở trên với cấu hình huấn luyện của
-                artifact.
-              </label>
-              <label>
-                Tên phiên bản{" "}
-                <input
-                  required
-                  maxLength={200}
-                  value={form.name}
-                  onChange={(e) => setForm({ ...form, name: e.target.value })}
+                  onChange={event => setClassOrderConfirmed(event.target.checked)}
                 />
+                Tệp model được huấn luyện theo đúng thứ tự lớp này
               </label>
-              <label>
-                Artifact trên máy chủ{" "}
-                <select
-                  required
-                  value={form.artifactName}
-                  onChange={(e) =>
-                    setForm({ ...form, artifactName: e.target.value })
-                  }
-                >
-                  <option value="">Chọn artifact…</option>
-                  {data.artifacts.map((a) => (
-                    <option key={a.name} value={a.name}>
-                      {a.name} · {(a.size / 1024 / 1024).toFixed(1)} MB
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                Căn cứ đánh giá, tập dữ liệu và hạn chế{" "}
-                <textarea
-                  required
-                  maxLength={2000}
-                  value={form.evaluationNote}
-                  onChange={(e) =>
-                    setForm({ ...form, evaluationNote: e.target.value })
-                  }
-                />
-              </label>
-              <label>
-                Accuracy do người đánh giá cung cấp (0–1, tùy chọn){" "}
-                <input
-                  type="number"
-                  min="0"
-                  max="1"
-                  step="0.0001"
-                  value={form.accuracy}
-                  onChange={(e) =>
-                    setForm({ ...form, accuracy: e.target.value })
-                  }
-                />
-              </label>
-              <label>
-                Số mẫu đánh giá (tùy chọn){" "}
-                <input
-                  type="number"
-                  min="1"
-                  max="1000000000"
-                  step="1"
-                  value={form.sampleCount}
-                  onChange={(e) =>
-                    setForm({ ...form, sampleCount: e.target.value })
-                  }
-                />
-              </label>
-              <button type="submit">Kiểm tra và đăng ký</button>
-            </fieldset>
+            </div>
+            <div className="eg-form-actions">
+              <button type="button" className="eg-secondary-btn" disabled={busy} onClick={() => setRegisterOpen(false)}>Hủy</button>
+              <button type="submit" className="eg-primary-btn" disabled={busy}>
+                {busy ? "Đang chạy thử tệp..." : "Kiểm tra và đăng ký"}
+              </button>
+            </div>
           </form>
-          <label>
-            Lý do kích hoạt / chuyển lại{" "}
-            <textarea
-              required
-              maxLength={2000}
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-            />
-          </label>
-          <ul>
-            {data.versions.map((v) => (
-              <li key={v.id}>
-                <strong>{v.name}</strong> · {v.artifactName}
-                <p>
-                  SHA-256{" "}
-                  <code style={{ overflowWrap: "anywhere" }}>{v.sha256}</code>
-                </p>
-                <p>{v.evaluationNote}</p>
-                <p>
-                  Accuracy khai báo {v.metrics.accuracy ?? "Chưa có"} · Số mẫu
-                  khai báo {v.metrics.sampleCount ?? "Chưa có"}
-                </p>
-                <p>
-                  {v.inferenceCount} lượt nhận diện bằng phiên bản này ·
-                  Confidence trung bình{" "}
-                  {v.meanConfidence === null
-                    ? "—"
-                    : Number(v.meanConfidence).toFixed(3)}{" "}
-                  · Độ trễ trung bình{" "}
-                  {v.meanLatencyMs === null
-                    ? "—"
-                    : `${Number(v.meanLatencyMs).toFixed(0)} ms`}
-                </p>
-                <button
-                  type="button"
-                  disabled={busy || !note.trim()}
-                  onClick={() =>
-                    void run(() =>
-                      requestBackend(`/api/admin/models/${v.id}/activate`, {
-                        method: "POST",
-                        body: { note },
-                      }),
-                    )
-                  }
-                >
-                  Kích hoạt / chuyển lại {v.name}
-                </button>
-              </li>
-            ))}
-          </ul>
-          <h3>Lịch sử triển khai</h3>
-          <ol>
-            {data.deployments.map((d) => (
-              <li key={d.id}>
-                {d.name} · {new Date(d.createdAt).toLocaleString("vi-VN")} ·{" "}
-                {d.note}
-                {d.id === data.activeDeploymentId ? " · Đang được chọn" : ""}
-              </li>
-            ))}
-          </ol>
-          <p>
-            Confidence trung bình là độ tự tin của model, chưa phải độ chính xác
-            đã kiểm chứng. Model chạy cục bộ trên điện thoại cần phát hành APK
-            riêng.
-          </p>
-        </>
-      )}
-    </section>
+        )}
+      </Modal>
+
+      <Modal open={Boolean(confirmVersion)} title="Kích hoạt phiên bản" onClose={() => !busy && setConfirmVersion(null)}>
+        {confirmVersion && (
+          <form className="eg-form is-single" onSubmit={handleActivate}>
+            {dialogError && <div role="alert" className="eg-alert">{dialogError}</div>}
+            <p>
+              <strong>{confirmVersion.name}</strong> sẽ nhận diện tất cả ảnh gửi lên từ bây giờ.
+              Bạn có thể kích hoạt lại bản cũ bất cứ lúc nào.
+            </p>
+            <label>
+              Lý do kích hoạt
+              <textarea
+                required
+                maxLength={2000}
+                value={activateNote}
+                placeholder="Ví dụ: nhận diện chai nhựa tốt hơn trong đợt đánh giá tháng 12"
+                onChange={event => setActivateNote(event.target.value)}
+              />
+              <small>Được lưu vào lịch sử kích hoạt.</small>
+            </label>
+            <div className="eg-form-actions">
+              <button type="button" className="eg-secondary-btn" disabled={busy} onClick={() => setConfirmVersion(null)}>Hủy</button>
+              <button type="submit" className="eg-primary-btn" disabled={busy || !activateNote.trim()}>
+                {busy ? "Đang kích hoạt..." : "Xác nhận kích hoạt"}
+              </button>
+            </div>
+          </form>
+        )}
+      </Modal>
+    </>
   );
 }

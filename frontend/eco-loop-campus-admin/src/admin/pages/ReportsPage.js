@@ -1,19 +1,28 @@
+import "../styles/reports.css";
 import { DownloadSimple } from "@phosphor-icons/react";
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import ChartPanel from "../components/ChartPanel";
+import ChartPanel, { SINGLE_SERIES_OPTIONS } from "../components/ChartPanel";
 import DataTable from "../components/DataTable";
 import StatCard from "../components/StatCard";
 import StatusBadge from "../components/StatusBadge";
-import { BIN_GROUPS } from "../data/wasteConfig";
+import { BIN_GROUPS, getPredictionGroup } from "../data/wasteConfig";
 import { downloadCsv } from "../services/csv";
-import { buildReportSummary, filterReportData, makeDailyReportData, makeReportCsvRows } from "../services/reportMetrics";
+import { awardedPoints, buildReportSummary, filterReportData, makeDailyReportData, makeReadableReportRows, makeReportCsvRows } from "../services/reportMetrics";
 import { downloadStudentContributionReport, listBins, listFeedback, listPointHistory, listPredictions, listStudentContributionReport } from "../services/supabaseStore";
 
-function countBy(items, getKey) {
+function countByGroup(items, getGroup) {
   return items.reduce((acc, item) => {
-    const key = getKey(item);
+    const key = getGroup(item);
     acc[key] = (acc[key] || 0) + 1;
+    return acc;
+  }, {});
+}
+
+function sumByGroup(items, getGroup, getValue) {
+  return items.reduce((acc, item) => {
+    const key = getGroup(item);
+    acc[key] = (acc[key] || 0) + Number(getValue(item) || 0);
     return acc;
   }, {});
 }
@@ -25,6 +34,15 @@ function uniqueValues(items, key) {
 function safeNumber(value) {
   const number = Number(value);
   return Number.isFinite(number) ? number : 0;
+}
+
+const numberFormat = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 1 });
+
+/** "2026-12-26" -> "26/12/2026" (bảng) hoặc "26/12" (trục biểu đồ). */
+function formatDay(value, withYear = true) {
+  const [year, month, day] = String(value || "").slice(0, 10).split("-");
+  if (!day) return value || "—";
+  return withYear ? `${day}/${month}/${year}` : `${day}/${month}`;
 }
 
 function statusCode(value) {
@@ -39,6 +57,11 @@ function normalizeLabelFilter(value, options) {
   const normalized = labelCode(value);
   if (!normalized) return "";
   return options.find(option => labelCode(option) === normalized) || "";
+}
+
+/** Lấy nhóm thùng chuẩn của một mục lịch sử điểm (dùng resolver như predictions). */
+function getPointGroup(item) {
+  return getPredictionGroup({ binGroup: item?.binGroup, class: item?.class });
 }
 
 export default function ReportsPage() {
@@ -56,11 +79,13 @@ export default function ReportsPage() {
   const [studentReport, setStudentReport] = useState({ summary: {}, dailyRows: [], studentRows: [] });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     let active = true;
     async function loadData() {
       setLoading(true);
+      setError(null);
       const [predictionResult, binResult, feedbackResult, pointResult, studentReportResult] = await Promise.all([
         listPredictions(),
         listBins(),
@@ -81,7 +106,7 @@ export default function ReportsPage() {
     return () => {
       active = false;
     };
-  }, [dateFromFilter, dateToFilter]);
+  }, [dateFromFilter, dateToFilter, reloadKey]);
 
   const buildingOptions = uniqueValues(bins, "building");
   const binGroupOptions = BIN_GROUPS.map(group => group.label);
@@ -102,12 +127,21 @@ export default function ReportsPage() {
   const filtered = filterReportData({ predictions, bins, feedback, pointHistory }, filters);
   const summary = buildReportSummary(filtered);
   const dailyChartData = makeDailyReportData(filtered);
-  const csvRows = makeReportCsvRows(filtered);
-  const groupCounts = countBy(filtered.predictions, item => item.binGroup);
-  const pointCounts = countBy(filtered.pointHistory, item => item.binGroup);
+  const csvRows = makeReadableReportRows(makeReportCsvRows(filtered));
+
+  // Dùng resolver chuẩn để gộp đúng nhóm thùng
+  const groupCounts = countByGroup(filtered.predictions, getPredictionGroup);
+  const pointCounts = sumByGroup(filtered.pointHistory, getPointGroup, awardedPoints);
   const binMap = filtered.bins.reduce((acc, bin) => ({ ...acc, [bin.id]: bin }), {});
-  const feedbackCounts = countBy(filtered.feedback, item => binMap[item.binId]?.binGroup || "Chưa gắn thùng");
-  const fullBinCounts = countBy(filtered.bins.filter(bin => statusCode(bin.status) === "full" || safeNumber(bin.capacity) >= 85), item => item.binGroup);
+  const feedbackCounts = countByGroup(filtered.feedback, item => {
+    const bin = binMap[item.binId];
+    return bin ? getPredictionGroup({ binGroup: bin.binGroup }) : "Còn lại";
+  });
+  const fullBinCounts = countByGroup(
+    filtered.bins.filter(bin => statusCode(bin.status) === "full" || safeNumber(bin.capacity) >= 85),
+    bin => getPredictionGroup({ binGroup: bin.binGroup }),
+  );
+
   const groupRows = BIN_GROUPS.map(group => ({
     id: group.id,
     group: group.label,
@@ -116,100 +150,157 @@ export default function ReportsPage() {
     feedback: feedbackCounts[group.label] || 0,
     fullBins: fullBinCounts[group.label] || 0,
   }));
+
+  const studentSummary = studentReport.summary || {};
+  const dailyRows = Array.isArray(studentReport.dailyRows) ? studentReport.dailyRows : [];
+  const studentRows = Array.isArray(studentReport.studentRows) ? studentReport.studentRows : [];
+
+  // Biểu đồ vận hành theo ngày: mỗi chỉ số một biểu đồ riêng (tránh pha trộn trục)
+  const scanSeries = { labels: dailyChartData.labels, datasets: [{ ...dailyChartData.datasets[0], fill: true }] };
+  const pointSeries = { labels: dailyChartData.labels, datasets: [{ ...dailyChartData.datasets[1], fill: true }] };
+  const feedbackSeries = { labels: dailyChartData.labels, datasets: [{ ...dailyChartData.datasets[2], fill: true }] };
+
+  // Biểu đồ theo nhóm thùng
   const groupChartData = {
     labels: groupRows.map(row => row.group),
     datasets: [{ label: "Lượt quét", data: groupRows.map(row => row.scans), backgroundColor: BIN_GROUPS.map(group => group.color), borderRadius: 8 }],
   };
-  const studentSummary = studentReport.summary || {};
-  const dailyRows = Array.isArray(studentReport.dailyRows) ? studentReport.dailyRows : [];
-  const studentRows = Array.isArray(studentReport.studentRows) ? studentReport.studentRows : [];
-  const studentTrendData = {
-    labels: dailyRows.map(row => row.date),
-    datasets: [
-      { label: "Lượt đóng góp", data: dailyRows.map(row => row.contributions), borderColor: "#2f80ed", backgroundColor: "rgba(47,128,237,0.12)", tension: 0.35, fill: true },
-      { label: "Ecopoint", data: dailyRows.map(row => row.points), borderColor: "#16a34a", backgroundColor: "rgba(22,163,74,0.12)", tension: 0.35, fill: true },
-      { label: "Đổi thưởng", data: dailyRows.map(row => row.rewardRedemptions), borderColor: "#b45309", backgroundColor: "rgba(180,83,9,0.12)", tension: 0.35, fill: true },
-    ],
+
+  // Biểu đồ sinh viên: ba chỉ số tách riêng
+  const contribSeries = {
+    labels: dailyRows.map(row => formatDay(row.date, false)),
+    datasets: [{ label: "Lượt đóng góp", data: dailyRows.map(row => row.contributions), borderColor: "#2f80ed", backgroundColor: "rgba(47,128,237,0.12)", fill: true }],
+  };
+  const pointStudentSeries = {
+    labels: dailyRows.map(row => formatDay(row.date, false)),
+    datasets: [{ label: "Ecopoint", data: dailyRows.map(row => row.points), borderColor: "#16a34a", backgroundColor: "rgba(22,163,74,0.12)", fill: true }],
+  };
+  const rewardSeries = {
+    labels: dailyRows.map(row => formatDay(row.date, false)),
+    datasets: [{ label: "Đổi thưởng", data: dailyRows.map(row => row.rewardRedemptions), borderColor: "#b45309", backgroundColor: "rgba(180,83,9,0.12)", fill: true }],
   };
 
   const columns = [
     { key: "group", label: "Nhóm thùng", render: row => <StatusBadge group={row.group}>{row.group}</StatusBadge> },
-    { key: "scans", label: "Lượt quét" },
-    { key: "points", label: "Ecopoint" },
-    { key: "feedback", label: "Phản hồi" },
-    { key: "fullBins", label: "Thùng đầy" },
+    { key: "scans", label: "Lượt quét", className: "is-right" },
+    { key: "points", label: "Điểm đã cấp", className: "is-right" },
+    { key: "feedback", label: "Phản hồi", className: "is-right" },
+    { key: "fullBins", label: "Thùng đầy", className: "is-right" },
   ];
+  // Trường chưa lưu lớp riêng thì hai cột trùng nhau, bảng chỉ cần giữ cột Khoa.
+  const hasClassColumn = studentRows.some(row => row.group && row.group !== row.faculty);
   const studentColumns = [
     { key: "fullName", label: "Họ tên" },
-    { key: "studentCode", label: "Mã sinh viên" },
+    { key: "studentCode", label: "Mã SV", className: "is-nowrap" },
     { key: "faculty", label: "Khoa" },
-    { key: "group", label: "Lớp" },
-    { key: "contributionCount", label: "Số lần đóng góp" },
-    { key: "totalPoints", label: "Tổng điểm" },
-    { key: "rewardSummary", label: "Phần thưởng", render: row => row.rewardSummary || "-" },
+    ...(hasClassColumn ? [{ key: "group", label: "Lớp" }] : []),
+    { key: "contributionCount", label: "Lượt đóng góp", className: "is-right" },
+    { key: "totalPoints", label: "Tổng điểm", className: "is-right" },
+    { key: "rewardSummary", label: "Phần thưởng", render: row => row.rewardSummary || <span className="eg-cell-none">—</span> },
   ];
   const dailyColumns = [
-    { key: "date", label: "Ngày" },
-    { key: "contributions", label: "Lượt đóng góp" },
-    { key: "activeStudents", label: "Số sinh viên tham gia" },
-    { key: "points", label: "Ecopoint" },
-    { key: "feedback", label: "Phản hồi" },
-    { key: "rewardRedemptions", label: "Đổi thưởng" },
+    { key: "date", label: "Ngày", className: "is-nowrap", render: row => formatDay(row.date) },
+    { key: "contributions", label: "Lượt đóng góp", className: "is-right" },
+    { key: "activeStudents", label: "Số sinh viên tham gia", className: "is-right" },
+    { key: "points", label: "Ecopoint", className: "is-right" },
+    { key: "feedback", label: "Phản hồi", className: "is-right" },
+    { key: "rewardRedemptions", label: "Đổi thưởng", className: "is-right" },
   ];
+
+  const [downloadBusy, setDownloadBusy] = useState(false);
   const downloadStudentReport = async format => {
-    const response = await downloadStudentContributionReport(format, dateFilters);
-    if (response.error || !response.data?.blob) {
-      setError(response.error || new Error("Không xuất được danh sách"));
-      return;
+    setDownloadBusy(true);
+    try {
+      const response = await downloadStudentContributionReport(format, dateFilters);
+      if (response.error || !response.data?.blob) {
+        setError(response.error || new Error("Không xuất được danh sách"));
+        return;
+      }
+      const extension = format === "xlsx" ? "xlsx" : "csv";
+      const url = URL.createObjectURL(response.data.blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `eco-loop-diem-ren-luyen.${extension}`;
+      link.click();
+      URL.revokeObjectURL(url);
+    } finally {
+      setDownloadBusy(false);
     }
-    const extension = format === "xlsx" ? "xlsx" : "csv";
-    const url = URL.createObjectURL(response.data.blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `eco-loop-diem-ren-luyen.${extension}`;
-    link.click();
-    URL.revokeObjectURL(url);
   };
 
   return (
     <div className="eg-page">
       <div className="eg-page-title">
         <div>
-          <span>Tổng hợp vận hành</span>
           <h1>Báo cáo</h1>
+          <p>Tổng hợp lượt quét, điểm và phản hồi theo bộ lọc thời gian và tòa nhà.</p>
         </div>
         <div className="eg-button-row">
-          <button type="button" className="eg-primary-btn" onClick={() => downloadCsv("eco-loop-campus-report.csv", csvRows)}><DownloadSimple size={18} /> Xuất CSV</button>
+          <button type="button" className="eg-secondary-btn" onClick={() => downloadCsv("eco-loop-campus-report.csv", csvRows)} disabled={loading}>
+            <DownloadSimple size={18} aria-hidden="true" /> Xuất CSV
+          </button>
         </div>
       </div>
 
-      {loading && <section className="eg-card eg-state-card">Đang tải báo cáo...</section>}
-      {error && <section className="eg-alert">Không tải được dữ liệu từ backend PostgreSQL. Kiểm tra cấu hình hoặc quyền truy cập.</section>}
+      {error && (
+        <div role="alert" className="eg-alert has-action">
+          <span>Chưa tải được đủ dữ liệu báo cáo. Kiểm tra kết nối rồi thử lại.</span>
+          <button type="button" className="eg-small-btn" onClick={() => setReloadKey(key => key + 1)}>Thử lại</button>
+        </div>
+      )}
 
-      <section className="eg-card eg-filter-panel" aria-label="Bộ lọc báo cáo">
-        <label>Từ ngày<input aria-label="Từ ngày" type="date" value={filters.dateFrom} onChange={event => updateFilter("dateFrom", event.target.value)} /></label>
-        <label>Đến ngày<input aria-label="Đến ngày" type="date" value={filters.dateTo} onChange={event => updateFilter("dateTo", event.target.value)} /></label>
-        <label>Tòa nhà<select aria-label="Tòa nhà" value={filters.building} onChange={event => updateFilter("building", event.target.value)}><option value="">Tất cả</option>{buildingOptions.map(value => <option key={value} value={value}>{value}</option>)}</select></label>
-        <label>Nhóm rác<select aria-label="Nhóm rác" value={filters.binGroup} onChange={event => updateFilter("binGroup", event.target.value)}><option value="">Tất cả</option>{BIN_GROUPS.map(group => <option key={group.id} value={group.label}>{group.label}</option>)}</select></label>
+      {/* Bộ lọc - một hàng ngang */}
+      <section className="eg-card" aria-label="Bộ lọc báo cáo">
+        <div className="eg-filter-row">
+          <label>
+            Từ ngày
+            <input aria-label="Từ ngày" type="date" value={filters.dateFrom} onChange={event => updateFilter("dateFrom", event.target.value)} />
+          </label>
+          <label>
+            Đến ngày
+            <input aria-label="Đến ngày" type="date" value={filters.dateTo} onChange={event => updateFilter("dateTo", event.target.value)} />
+          </label>
+          <label>
+            Tòa nhà
+            <select aria-label="Tòa nhà" value={filters.building} onChange={event => updateFilter("building", event.target.value)}>
+              <option value="">Tất cả tòa nhà</option>
+              {buildingOptions.map(value => <option key={value} value={value}>{value}</option>)}
+            </select>
+          </label>
+          <label>
+            Nhóm rác
+            <select aria-label="Nhóm rác" value={filters.binGroup} onChange={event => updateFilter("binGroup", event.target.value)}>
+              <option value="">Tất cả nhóm</option>
+              {BIN_GROUPS.map(group => <option key={group.id} value={group.label}>{group.label}</option>)}
+            </select>
+          </label>
+        </div>
       </section>
 
       <div className="eg-stat-grid">
         <StatCard title="Lượt quét" value={summary.totalScans} hint="Theo bộ lọc hiện tại" />
-        <StatCard title="Ecopoint đã cấp" value={summary.totalPoints} hint="Từ lịch sử cộng điểm" tone="green" />
+        <StatCard title="Ecopoint đã cấp" value={summary.totalPoints} hint="Chỉ tính lượt cộng điểm" tone="green" />
         <StatCard title="Phản hồi mở" value={summary.openFeedback} hint="Chưa hoàn tất xử lý" tone="orange" />
-        <StatCard title="Thùng đầy" value={summary.fullBins} hint="Sức chứa từ 85% hoặc trạng thái đầy" tone="red" />
+        <StatCard title="Thùng đầy" value={summary.fullBins} hint="Đầy từ 85% hoặc đang báo đầy" tone="red" />
       </div>
 
-      <div className="eg-dashboard-grid">
-        <ChartPanel title="Vận hành theo ngày" subtitle="Lượt quét, điểm và phản hồi theo bộ lọc" type="line" data={dailyChartData} options={{ responsive: true, maintainAspectRatio: false, plugins: { legend: { display: true } } }} />
-        <ChartPanel title="Lượt quét theo nhóm" subtitle="4 nhóm thùng trong trường" type="bar" data={groupChartData} options={{ responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }} />
+      {/* Ba biểu đồ vận hành, mỗi chỉ số một trục riêng */}
+      <div className="eg-reports-charts">
+        <ChartPanel title="Lượt quét theo ngày" type="line" data={scanSeries} options={SINGLE_SERIES_OPTIONS} label="Biểu đồ lượt quét theo ngày" />
+        <ChartPanel title="Ecopoint đã cấp theo ngày" type="line" data={pointSeries} options={SINGLE_SERIES_OPTIONS} label="Biểu đồ Ecopoint theo ngày" />
+        <ChartPanel title="Phản hồi theo ngày" type="line" data={feedbackSeries} options={SINGLE_SERIES_OPTIONS} label="Biểu đồ phản hồi theo ngày" />
       </div>
 
-      <section className="eg-card">
-        <div className="eg-card-head"><h2>Bảng tổng hợp</h2></div>
-        <DataTable columns={columns} rows={groupRows} />
-      </section>
+      <div className="eg-reports-charts-pair">
+        <ChartPanel title="Lượt quét theo nhóm thùng" subtitle="4 nhóm trong toàn trường" type="bar" data={groupChartData} options={{ ...SINGLE_SERIES_OPTIONS, plugins: { legend: { display: false } } }} label="Biểu đồ lượt quét theo nhóm" />
 
+        <section className="eg-card">
+          <div className="eg-card-head compact"><h2>Bảng tổng hợp</h2></div>
+          <DataTable columns={columns} rows={groupRows} />
+        </section>
+      </div>
+
+      {/* Điểm rèn luyện sinh viên */}
       <section className="eg-card">
         <div className="eg-card-head">
           <div>
@@ -217,26 +308,37 @@ export default function ReportsPage() {
             <p>Xuất danh sách sinh viên theo khoảng thời gian đang lọc.</p>
           </div>
           <div className="eg-button-row">
-            <button type="button" className="eg-secondary-btn" onClick={() => void downloadStudentReport("csv")}><DownloadSimple size={18} /> Tải danh sách CSV</button>
-            <button type="button" className="eg-primary-btn" onClick={() => void downloadStudentReport("xlsx")}><DownloadSimple size={18} /> Tải danh sách Excel</button>
+            <button type="button" className="eg-secondary-btn" onClick={() => void downloadStudentReport("csv")} disabled={downloadBusy}>
+              <DownloadSimple size={18} aria-hidden="true" /> Tải danh sách CSV
+            </button>
+            <button type="button" className="eg-primary-btn" onClick={() => void downloadStudentReport("xlsx")} disabled={downloadBusy}>
+              <DownloadSimple size={18} aria-hidden="true" /> Tải danh sách Excel
+            </button>
           </div>
         </div>
-        <div className="eg-stat-grid">
+        <div className="eg-stat-grid eg-report-summary">
           <StatCard title="Lượt đóng góp" value={studentSummary.totalContributions || 0} hint="Lượt nộp rác đã xác nhận" />
           <StatCard title="Sinh viên tham gia" value={studentSummary.activeStudents || 0} hint="Có ít nhất 1 lượt đóng góp" tone="green" />
-          <StatCard title="Tổng điểm" value={studentSummary.totalPoints || 0} hint="Trong khoảng thời gian lọc" tone="orange" />
-          <StatCard title="Trung bình/ngày" value={studentSummary.averageContributionsPerDay || 0} hint="Theo ngày có hoạt động" tone="red" />
+          <StatCard title="Tổng điểm" value={studentSummary.totalPoints || 0} hint="Đã trừ điểm đổi quà và thu hồi" tone="orange" />
+          <StatCard title="Trung bình mỗi ngày" value={numberFormat.format(studentSummary.averageContributionsPerDay || 0)} hint="Tính trên ngày có hoạt động" />
         </div>
-        <DataTable columns={studentColumns} rows={studentRows} emptyText="Chưa có sinh viên đóng góp trong khoảng thời gian này" />
+        <DataTable columns={studentColumns} rows={studentRows} loading={loading} emptyText="Chưa có sinh viên đóng góp trong khoảng thời gian này" />
       </section>
 
+      {/* Biến động sinh viên theo ngày */}
       <section className="eg-card">
-        <div className="eg-card-head"><h2>Biến động theo ngày</h2></div>
-        <DataTable columns={dailyColumns} rows={dailyRows} emptyText="Chưa có dữ liệu theo ngày" />
+        <div className="eg-card-head compact"><h2>Biến động theo ngày</h2></div>
+        <DataTable columns={dailyColumns} rows={dailyRows} loading={loading} emptyText="Chưa có dữ liệu theo ngày" />
       </section>
-      <div className="eg-dashboard-grid">
-        <ChartPanel title="Thống kê theo ngày" subtitle="Lượt đóng góp, Ecopoint và đổi thưởng" type="line" data={studentTrendData} options={{ responsive: true, maintainAspectRatio: false, plugins: { legend: { display: true } } }} />
-      </div>
+
+      {/* Ba biểu đồ sinh viên, mỗi chỉ số một trục */}
+      {dailyRows.length > 0 && (
+        <div className="eg-student-charts">
+          <ChartPanel title="Lượt đóng góp" type="line" data={contribSeries} options={SINGLE_SERIES_OPTIONS} label="Biểu đồ lượt đóng góp sinh viên" />
+          <ChartPanel title="Ecopoint của sinh viên" type="line" data={pointStudentSeries} options={SINGLE_SERIES_OPTIONS} label="Biểu đồ Ecopoint sinh viên" />
+          <ChartPanel title="Lượt đổi thưởng" type="line" data={rewardSeries} options={SINGLE_SERIES_OPTIONS} label="Biểu đồ đổi thưởng sinh viên" />
+        </div>
+      )}
     </div>
   );
 }

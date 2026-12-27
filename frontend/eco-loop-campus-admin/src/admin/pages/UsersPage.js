@@ -3,7 +3,10 @@ import DataTable from "../components/DataTable";
 import Modal from "../components/Modal";
 import StatusBadge from "../components/StatusBadge";
 import Toast from "../components/Toast";
+import useQueryText from "../hooks/useQueryText";
+import { useAdminAuth } from "../services/authContext";
 import { listUsers, saveUser, updateUserStatus } from "../services/supabaseStore";
+import "../styles/users.css";
 
 const ROLE_OPTIONS = [
   { value: "student", label: "Sinh viên", prefix: "SV", aliases: ["student", "sinh viên", "sinh vien"] },
@@ -47,8 +50,9 @@ function groupCode(value) {
 }
 
 export default function UsersPage() {
+  const { profile: signedInUser } = useAdminAuth();
   const [users, setUsers] = useState([]);
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useQueryText("q");
   const [role, setRole] = useState("all");
   const [status, setStatus] = useState("all");
   const [groupFilter, setGroupFilter] = useState("all");
@@ -59,6 +63,8 @@ export default function UsersPage() {
   const [error, setError] = useState(null);
   const [toast, setToast] = useState("");
   const [toastTone, setToastTone] = useState("success");
+  // Xác nhận khóa / mở khóa tài khoản
+  const [confirmLock, setConfirmLock] = useState(null);
 
   const showToast = (message, tone = "success") => {
     setToastTone(tone);
@@ -136,6 +142,19 @@ export default function UsersPage() {
     await changeUserStatus(user, "rejected", "Đã từ chối yêu cầu cấp quyền");
   };
 
+  // Hiển thị hộp thoại xác nhận trước khi khóa/mở khóa
+  const handleLockClick = user => {
+    const current = statusCode(user.status);
+    setConfirmLock({ user, action: current === "locked" ? "unlock" : "lock" });
+  };
+
+  const confirmLockAction = async () => {
+    if (!confirmLock) return;
+    const { user } = confirmLock;
+    setConfirmLock(null);
+    await lockUser(user);
+  };
+
   const saveUserForm = async event => {
     event.preventDefault();
     const normalizedForm = {
@@ -185,12 +204,12 @@ export default function UsersPage() {
   };
 
   const columns = [
-    { key: "name", label: "Người dùng", render: row => <div><strong>{row.name}</strong><span className="eg-muted-block">{row.email}</span></div> },
+    { key: "name", label: "Người dùng", render: row => <div><strong>{row.name}</strong>{row.id === signedInUser?.id && <span className="eg-cell-note"> (bạn)</span>}<span className="eg-cell-sub">{row.email}</span></div> },
     { key: "studentCode", label: "Mã sinh viên", render: row => row.studentCode || "—" },
-    { key: "role", label: "Vai trò", render: row => roleLabel(row.role) },
+    { key: "role", label: "Vai trò", className: "is-nowrap", render: row => roleLabel(row.role) },
     { key: "group", label: "Khoa", render: row => groupLabel(row.group) || "Không rõ" },
     { key: "phoneNumber", label: "Số điện thoại", render: row => row.phoneNumber || "—" },
-    { key: "points", label: "Điểm", render: row => <strong>{pointValue(row.points)}</strong> },
+    { key: "points", label: "Điểm", render: row => <strong>{pointValue(row.points)}</strong>, className: "is-right" },
     { key: "status", label: "Trạng thái", render: row => <StatusBadge status={statusCode(row.status)} /> },
     {
       key: "action",
@@ -199,17 +218,21 @@ export default function UsersPage() {
         const currentStatus = statusCode(row.status);
         if (currentStatus === "pending") {
           return (
-            <div className="eg-button-row">
-              <button type="button" className="eg-small-btn" onClick={() => approveUser(row)}>Duyệt</button>
-              <button type="button" className="eg-small-btn" onClick={() => rejectUser(row)}>Từ chối</button>
+            <div className="eg-table-actions">
+              <button type="button" className="eg-small-btn success" onClick={() => approveUser(row)}>Duyệt</button>
+              <button type="button" className="eg-small-btn danger" onClick={() => rejectUser(row)}>Từ chối</button>
             </div>
           );
         }
         return (
-          <div className="eg-button-row">
+          <div className="eg-table-actions">
             <button type="button" className="eg-small-btn" aria-label={`Sửa ${row.id}`} onClick={() => openEditModal(row)}>Sửa</button>
-            {currentStatus === "rejected" && <button type="button" className="eg-small-btn" onClick={() => approveUser(row)}>Duyệt lại</button>}
-            <button type="button" className="eg-small-btn" onClick={() => lockUser(row)}>{currentStatus === "locked" ? "Mở khóa" : "Khóa"}</button>
+            {currentStatus === "rejected" && <button type="button" className="eg-small-btn success" onClick={() => approveUser(row)}>Duyệt lại</button>}
+            {row.id !== signedInUser?.id && (
+              <button type="button" className={currentStatus === "locked" ? "eg-small-btn success" : "eg-small-btn danger"} onClick={() => handleLockClick(row)}>
+                {currentStatus === "locked" ? "Mở khóa" : "Khóa"}
+              </button>
+            )}
           </div>
         );
       },
@@ -220,17 +243,16 @@ export default function UsersPage() {
     <div className="eg-page">
       <div className="eg-page-title">
         <div>
-          <span>Tài khoản và khoa đào tạo</span>
           <h1>Người dùng / Khoa</h1>
         </div>
       </div>
 
       {loading && <section className="eg-card eg-state-card">Đang tải người dùng...</section>}
-      {error && <section className="eg-alert">Không tải được dữ liệu từ backend PostgreSQL. Kiểm tra cấu hình hoặc quyền truy cập.</section>}
+      {error && !loading && <section className="eg-alert">Không tải được danh sách người dùng. Kiểm tra kết nối và thử lại.</section>}
 
       <section className="eg-card">
         <div className="eg-filter-row">
-          <label>
+          <label className="is-search">
             Tìm kiếm
             <input value={query} onChange={event => setQuery(event.target.value)} placeholder="Mã sinh viên, tên, email, số điện thoại" />
           </label>
@@ -262,15 +284,47 @@ export default function UsersPage() {
         <DataTable columns={columns} rows={filteredUsers} emptyText="Chưa có người dùng." />
       </section>
 
+      {/* Modal sửa thông tin người dùng */}
       <Modal open={modalOpen} title="Sửa người dùng" onClose={closeModal}>
-        <form className="eg-form" onSubmit={saveUserForm}>
+        <form className="eg-form is-single" onSubmit={saveUserForm}>
           <label>Họ tên<input required value={form.name} onChange={event => setForm({ ...form, name: event.target.value })} /></label>
           <label>Email<input required type="email" value={form.email} onChange={event => setForm({ ...form, email: event.target.value })} /></label>
-          <label>Vai trò<select value={form.role} onChange={event => setForm({ ...form, role: event.target.value })}>{ROLE_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>
+          <label>Vai trò<select value={form.role} disabled={Boolean(editingUser) && editingUser.id === signedInUser?.id} onChange={event => setForm({ ...form, role: event.target.value })}>{ROLE_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>
           <label>Khoa<input value={form.group} onChange={event => setForm({ ...form, group: event.target.value })} /></label>
-          <button type="submit" className="eg-primary-btn">Lưu thay đổi</button>
+          <div className="eg-form-actions">
+            <button type="button" className="eg-secondary-btn" onClick={closeModal}>Hủy</button>
+            <button type="submit" className="eg-primary-btn">Lưu thay đổi</button>
+          </div>
         </form>
       </Modal>
+
+      {/* Hộp thoại xác nhận khóa / mở khóa */}
+      <Modal
+        open={Boolean(confirmLock)}
+        title={confirmLock?.action === "lock" ? "Khóa tài khoản" : "Mở khóa tài khoản"}
+        onClose={() => setConfirmLock(null)}
+      >
+        {confirmLock && (
+          <div className="eg-form is-single">
+            <p>
+              {confirmLock.action === "lock"
+                ? `Khóa tài khoản của "${confirmLock.user.name}"? Người dùng sẽ không đăng nhập được cho đến khi mở khóa.`
+                : `Mở khóa tài khoản của "${confirmLock.user.name}"? Người dùng sẽ đăng nhập được lại bình thường.`}
+            </p>
+            <div className="eg-form-actions">
+              <button type="button" className="eg-secondary-btn" onClick={() => setConfirmLock(null)}>Hủy</button>
+              <button
+                type="button"
+                className={confirmLock.action === "lock" ? "eg-danger-btn" : "eg-primary-btn"}
+                onClick={confirmLockAction}
+              >
+                {confirmLock.action === "lock" ? "Khóa tài khoản" : "Mở khóa"}
+              </button>
+            </div>
+          </div>
+        )}
+      </Modal>
+
       <Toast message={toast} tone={toastTone} onClose={() => setToast("")} />
     </div>
   );

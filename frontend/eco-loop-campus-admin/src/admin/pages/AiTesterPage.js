@@ -1,15 +1,18 @@
+import "../styles/ai-tester.css";
 import axios from "axios";
+import { Camera, CloudArrowUp } from "@phosphor-icons/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import StatusBadge from "../components/StatusBadge";
 import Toast from "../components/Toast";
 import { getBinGroup, getWasteLabel } from "../data/wasteConfig";
-import { listBins, savePredictionRecord, uploadPredictionImage } from "../services/supabaseStore";
+import { getModelSettings, listBins, savePredictionRecord, uploadPredictionImage } from "../services/supabaseStore";
 
 const API_URL = process.env.REACT_APP_API_URL || "http://127.0.0.1:8000";
 const AI_QUEUE_POLL_MS = 1000;
 const AI_QUEUE_TIMEOUT_MS = 45000;
-const BACKEND_HEALTH_MESSAGE = "Backend AI public chưa kết nối hoặc tunnel đã hết hạn";
+const BACKEND_HEALTH_MESSAGE = "Chưa kết nối được máy chủ AI. Kiểm tra máy chủ hoặc đường truyền rồi thử lại.";
+const DEFAULT_THRESHOLD = 0.65;
 const formatPercent = value => `${Math.round(Number(value || 0) * 100)}%`;
 const IMAGE_FILE_EXTENSIONS = /\.(avif|bmp|gif|heic|heif|jpe?g|png|webp)$/i;
 const predictionHeaders = { headers: { "Content-Type": "multipart/form-data" } };
@@ -57,9 +60,11 @@ export default function AiTesterPage() {
   const [toastTone, setToastTone] = useState("success");
   const [bins, setBins] = useState([]);
   const [cameraOn, setCameraOn] = useState(false);
+  const [threshold, setThreshold] = useState(DEFAULT_THRESHOLD);
   const videoRef = useRef(null);
   const canvasRef = useRef(null);
   const streamRef = useRef(null);
+  const mountedRef = useRef(true);
   const qrBinId = useMemo(() => new URLSearchParams(location.search).get("binId") || "", [location.search]);
   const selectedBin = useMemo(() => bins.find(bin => bin.id === qrBinId) || null, [bins, qrBinId]);
 
@@ -74,6 +79,31 @@ export default function AiTesterPage() {
       active = false;
     };
   }, [qrBinId]);
+
+  // Dùng đúng ngưỡng đã lưu ở trang Cài đặt model.
+  useEffect(() => {
+    let active = true;
+    getModelSettings().then(response => {
+      if (active && !response.error) setThreshold(response.data.threshold || DEFAULT_THRESHOLD);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Rời trang thì tắt camera, nếu không đèn webcam vẫn sáng.
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      streamRef.current?.getTracks().forEach(track => track.stop());
+      streamRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => () => {
+    if (preview) URL.revokeObjectURL(preview);
+  }, [preview]);
 
   const runPrediction = async (blob, sourceType = "upload") => {
     const formData = new FormData();
@@ -92,8 +122,8 @@ export default function AiTesterPage() {
           const payload = response.data || {};
           if (payload.status === "done") return payload;
           if (payload.status === "failed") throw new Error(payload.error || "AI xử lý ảnh không thành công");
-          setToastTone("success");
-          setToast("AI đang xử lý ảnh...");
+          setToastTone("info");
+          setToast("AI đang xử lý ảnh…");
           await sleep(AI_QUEUE_POLL_MS);
         }
         throw new Error("AI xử lý lâu hơn dự kiến. Vui lòng thử lại sau.");
@@ -104,7 +134,7 @@ export default function AiTesterPage() {
           const payload = response.data || {};
           if (payload.class || payload.error || Object.prototype.hasOwnProperty.call(payload, "confidence")) return payload;
           if (!payload.job_id) return postDirectPrediction();
-          setToastTone("success");
+          setToastTone("info");
           setToast("Đã đưa ảnh vào hàng chờ AI");
           return pollQueuedPrediction(payload.job_id);
         } catch (error) {
@@ -126,14 +156,14 @@ export default function AiTesterPage() {
       if (!className) {
         setResult(null);
         setToastTone("danger");
-        setToast("Backend trả kết quả không hợp lệ");
+        setToast("Máy chủ AI trả về kết quả không hợp lệ");
         return;
       }
       const confidence = Number(prediction.confidence);
       if (!Number.isFinite(confidence) || confidence < 0 || confidence > 1) {
         setResult(null);
         setToastTone("danger");
-        setToast("Backend trả kết quả không hợp lệ");
+        setToast("Máy chủ AI trả về kết quả không hợp lệ");
         return;
       }
       const imageUpload = await uploadPredictionImage(blob);
@@ -149,14 +179,14 @@ export default function AiTesterPage() {
         imageUrl: imageMeta.imageUrl,
         thumbnailUrl: imageMeta.thumbnailUrl,
       });
-      setResult({...record.data,modelVersion:prediction.modelVersion,inferenceId:prediction.inferenceId});
+      setResult({ ...record.data, modelVersion: prediction.modelVersion, inferenceId: prediction.inferenceId });
       setToastTone("success");
-      setToast(imageUpload.error ? "Đã lưu lượt kiểm thử AI, nhưng chưa lưu được ảnh xem trước." : "Đã lưu lượt kiểm thử AI vào backend PostgreSQL.");
+      setToast(imageUpload.error ? "Đã lưu lượt kiểm thử, nhưng chưa lưu được ảnh xem trước." : "Đã lưu lượt kiểm thử AI vào hệ thống.");
     } catch (error) {
       setResult(null);
       setToastTone("danger");
       const message = error?.message || "";
-      const naturalMessages = ["Backend AI", "Hệ thống AI", "AI xử lý", "Model", "Prediction failed", "Image processing failed"];
+      const naturalMessages = ["máy chủ AI", "Hệ thống AI", "AI xử lý", "Model", "Prediction failed", "Image processing failed"];
       setToast(naturalMessages.some(item => message.includes(item)) ? message : BACKEND_HEALTH_MESSAGE);
     } finally {
       setLoading(false);
@@ -171,7 +201,7 @@ export default function AiTesterPage() {
       setFile(null);
       setPreview("");
       setToastTone("danger");
-      setToast("Chỉ chọn file ảnh để kiểm thử AI");
+      setToast("Chỉ chọn tệp ảnh để kiểm thử AI");
       event.target.value = "";
       return;
     }
@@ -188,6 +218,10 @@ export default function AiTesterPage() {
     }
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+      if (!mountedRef.current) {
+        stream.getTracks().forEach(track => track.stop());
+        return;
+      }
       streamRef.current = stream;
       if (videoRef.current) videoRef.current.srcObject = stream;
       setCameraOn(true);
@@ -240,19 +274,22 @@ export default function AiTesterPage() {
     }, "image/jpeg");
   };
 
+  const binGroup = result ? getBinGroup(result.class) : null;
+  const isLow = result ? result.confidence < threshold : false;
+
   return (
     <div className="eg-page">
       <div className="eg-page-title">
         <div>
-          <span>Backend hiện tại: {API_URL}</span>
           <h1>Kiểm thử AI</h1>
+          <p>Thử model đang chạy bằng ảnh có sẵn hoặc camera. Mỗi lần thử được lưu thành một lượt quét chờ duyệt.</p>
         </div>
       </div>
 
       {qrBinId && (
         <section className="eg-card eg-ai-bin-card" aria-label="Trạm QR đang quét">
           <div>
-            <span className="eg-section-kicker">Đang quét cho trạm</span>
+            <span className="eg-cell-sub">Đang quét cho trạm</span>
             <h2>{selectedBin?.name || qrBinId}</h2>
             <p>{selectedBin?.location || "Chưa tìm thấy thông tin trạm trong dữ liệu thùng."}</p>
           </div>
@@ -261,49 +298,89 @@ export default function AiTesterPage() {
       )}
 
       <div className="eg-two-col">
-        <section className="eg-card">
-          <div className="eg-card-head">
-            <div>
-              <h2>Tải ảnh kiểm thử</h2>
-              <p>Gửi ảnh vào model hiện tại và lưu vào hàng chờ duyệt.</p>
-            </div>
-          </div>
-          <label className="eg-file-input">
-            Chọn ảnh kiểm thử
-            <input type="file" accept="image/*" onChange={handleFileChange} />
+        <section className="eg-card eg-ai-source">
+          <h2>Ảnh có sẵn</h2>
+          <label className={`eg-dropzone eg-ai-stage${preview ? " has-image" : ""}`}>
+            {preview && <img src={preview} alt="Ảnh kiểm thử" />}
+            <span className="eg-ai-stage-hint">
+              <CloudArrowUp size={28} weight="light" aria-hidden="true" />
+              <strong>{preview ? "Đổi ảnh kiểm thử" : "Chọn ảnh kiểm thử"}</strong>
+              <span>{file?.name || "Bấm để chọn hoặc kéo ảnh vào đây"}</span>
+            </span>
+            <input type="file" accept="image/*" aria-label="Chọn ảnh kiểm thử" onChange={handleFileChange} />
           </label>
-          {preview && <img className="eg-preview-image" src={preview} alt="Ảnh kiểm thử" />}
-          <button type="button" className="eg-primary-btn" onClick={() => file && runPrediction(file, "upload")} disabled={!file || loading}>
-            {loading ? "Đang nhận diện" : "Nhận diện thử"}
-          </button>
+          <div className="eg-form-actions">
+            <button
+              type="button"
+              className="eg-primary-btn"
+              onClick={() => file && runPrediction(file, "upload")}
+              disabled={!file || loading}
+            >
+              {loading ? "Đang nhận diện..." : "Nhận diện thử"}
+            </button>
+          </div>
         </section>
 
-        <section className="eg-card">
-          <div className="eg-card-head">
-            <div>
-              <h2>Camera kiểm thử</h2>
-              <p>Dùng webcam để chụp nhanh mẫu rác trong khuôn viên.</p>
-            </div>
+        <section className="eg-card eg-ai-source">
+          <h2>Camera</h2>
+          <div className="eg-ai-stage eg-ai-camera">
+            <video ref={videoRef} autoPlay muted playsInline hidden={!cameraOn} />
+            {!cameraOn && (
+              <span className="eg-ai-stage-hint">
+                <Camera size={28} weight="light" aria-hidden="true" />
+                <strong>Camera đang tắt</strong>
+                <span>Trình duyệt sẽ hỏi quyền ở lần mở đầu tiên</span>
+              </span>
+            )}
           </div>
-          <video ref={videoRef} className="eg-camera" autoPlay muted playsInline />
           <canvas ref={canvasRef} hidden />
-          <div className="eg-button-row">
-            <button type="button" className="eg-secondary-btn" onClick={cameraOn ? stopCamera : startCamera}>{cameraOn ? "Tắt camera" : "Mở camera"}</button>
-            <button type="button" className="eg-primary-btn" onClick={captureCamera} disabled={!cameraOn || loading}>Chụp kiểm thử</button>
+          <div className="eg-form-actions">
+            <button type="button" className="eg-secondary-btn" onClick={cameraOn ? stopCamera : startCamera}>
+              {cameraOn ? "Tắt camera" : "Mở camera"}
+            </button>
+            <button type="button" className="eg-primary-btn" onClick={captureCamera} disabled={!cameraOn || loading}>
+              Chụp kiểm thử
+            </button>
           </div>
         </section>
       </div>
 
       {result && (
-        <section className="eg-card eg-result-card">
-          <div>
-            <span>Kết quả</span>
-            <h2>{getWasteLabel(result.class)}</h2>
+        <section className="eg-card eg-result-card" aria-label="Kết quả nhận diện">
+          <div className="eg-result-header">
+            <h2 className="eg-result-title">{getWasteLabel(result.class)}</h2>
+            <div className="eg-result-badges">
+              <StatusBadge group={binGroup}>{binGroup}</StatusBadge>
+              <StatusBadge status={result.status} />
+            </div>
           </div>
-          <StatusBadge group={getBinGroup(result.class)}>{getBinGroup(result.class)}</StatusBadge>
-          <strong>{formatPercent(result.confidence)}</strong>
-          {result.modelVersion && <p>Phiên bản model {result.modelVersion} · Lượt suy luận {result.inferenceId}</p>}
-          <StatusBadge status={result.status} />
+
+          <div className="eg-confidence-block">
+            <div className="eg-confidence-row">
+              <span className={`eg-confidence-value${isLow ? " is-low" : ""}`}>
+                {formatPercent(result.confidence)}
+              </span>
+              <div className="eg-confidence-track">
+                <div className="eg-confidence-labels">
+                  <span>Mức tin cậy</span>
+                  <span>Ngưỡng {formatPercent(threshold)}</span>
+                </div>
+                <div className={`eg-progress${isLow ? " is-warning" : ""}`} style={{ "--threshold": formatPercent(threshold) }}>
+                  <span style={{ width: formatPercent(result.confidence) }} />
+                </div>
+              </div>
+            </div>
+            {isLow && (
+              <p className="eg-inline-error">Mức tin cậy thấp hơn ngưỡng. Nên duyệt lại thủ công tại mục Lượt quét.</p>
+            )}
+          </div>
+
+          <div className="eg-result-next">
+            Lượt quét đã lưu, chờ duyệt tại mục Lượt quét.
+            {result.modelVersion && (
+              <span className="eg-result-meta"> · Phiên bản {result.modelVersion}</span>
+            )}
+          </div>
         </section>
       )}
 

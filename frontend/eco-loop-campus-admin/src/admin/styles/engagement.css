@@ -1,0 +1,114 @@
+/* Trang Tham gia & đo lường */
+
+/* Thẻ thống kê tác động */
+.eg-impact-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+}
+
+.eg-impact-grid + .eg-table-wrap {
+  margin-top: 20px;
+}
+
+.eg-impact-stat {
+  margin: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--eg-line);
+  border-radius: var(--eg-radius);
+  background: var(--eg-surface-sunken);
+}
+
+.eg-impact-stat dt {
+  margin-bottom: 4px;
+  color: var(--eg-ink-3);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.eg-impact-stat dd {
+  margin: 0;
+  color: var(--eg-ink);
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+/* Hiển thị khóa thiết bị mới */
+.eg-device-key {
+  padding: 14px 16px;
+  border: 1px solid var(--eg-ok-line);
+  border-radius: var(--eg-radius);
+  background: var(--eg-ok-soft);
+}
+
+.eg-device-key p {
+  margin-top: 2px;
+  color: var(--eg-ok);
+  font-size: 13px;
+}
+
+.eg-device-key code {
+  display: block;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: var(--eg-radius-sm);
+  background: var(--eg-surface);
+  font-family: ui-monospace, monospace;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}
+
+/* Nội dung bài viết cần duyệt */
+.eg-moderation-content {
+  padding: 10px 12px;
+  border-radius: var(--eg-radius-sm);
+  background: var(--eg-surface-sunken);
+  font-size: 13px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+/* Cảnh báo hệ số CO2 chưa được xác nhận */
+.eg-co2-caveat {
+  padding: 10px 14px;
+  border: 1px solid var(--eg-warn-line);
+  border-radius: var(--eg-radius);
+  background: var(--eg-warn-soft);
+  color: var(--eg-warn);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+/* Dòng tiêu đề trong modal form */
+.eg-modal-body .eg-form.is-single {
+  gap: 14px;
+}
+
+.eg-modal-body fieldset {
+  display: contents;
+}
+
+/* Trống rỗng trong tab */
+.eg-tab-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 48px 24px;
+  color: var(--eg-ink-3);
+  text-align: center;
+}
+
+.eg-tab-empty strong {
+  color: var(--eg-ink-2);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.eg-tab-empty p {
+  max-width: 36ch;
+  font-size: 13.5px;
+}

@@ -1,0 +1,95 @@
+/* Trang vận hành ca trực và thu gom */
+
+.eg-badge.is-checked_in {
+  border-color: var(--eg-warn-line);
+  background: var(--eg-warn-soft);
+  color: var(--eg-warn);
+}
+
+.eg-badge.is-dispatched {
+  border-color: var(--eg-info-line);
+  background: var(--eg-info-soft);
+  color: var(--eg-info);
+}
+
+.eg-badge.is-received {
+  border-color: var(--eg-ok-line);
+  background: var(--eg-ok-soft);
+  color: var(--eg-ok);
+}
+
+/* Thẻ lô bàn giao */
+.eg-batch-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.eg-batch-header h2 {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.eg-batch-meta {
+  color: var(--eg-ink-3);
+  font-size: 13px;
+}
+
+.eg-batch-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* Trường liên kết bàn giao */
+.eg-link-field {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 14px;
+  padding: 14px;
+  border: 1px solid var(--eg-line);
+  border-radius: var(--eg-radius);
+  background: var(--eg-surface-sunken);
+}
+
+.eg-link-field > span {
+  color: var(--eg-ink-2);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.eg-link-field input {
+  background: var(--eg-surface);
+  font-size: 12.5px;
+  font-family: ui-monospace, monospace;
+}
+
+.eg-link-row {
+  display: flex;
+  gap: 8px;
+}
+
+.eg-link-row input {
+  flex: 1;
+  min-width: 0;
+}
+
+.eg-link-note {
+  color: var(--eg-ink-3);
+  font-size: 13px;
+}
+
+/* Màn hình điện thoại */
+@media (max-width: 720px) {
+  .eg-batch-header {
+    flex-direction: column;
+  }
+
+  .eg-batch-actions {
+    width: 100%;
+  }
+}

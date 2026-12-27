@@ -4,8 +4,11 @@ import DataTable from "../components/DataTable";
 import Modal from "../components/Modal";
 import StatusBadge from "../components/StatusBadge";
 import Toast from "../components/Toast";
-import { getBinGroup, getWasteLabel } from "../data/wasteConfig";
+import { getPredictionGroup, getWasteLabel } from "../data/wasteConfig";
+import useQueryText from "../hooks/useQueryText";
 import { correctPrediction, getModelSettings, listPredictions, setPredictionStatus } from "../services/supabaseStore";
+import "../styles/scans.css";
+import { matchesQuery } from "../utils/text";
 
 const formatDate = value => {
   const date = new Date(value);
@@ -22,6 +25,7 @@ const normalizeFilter = (value, allowedValues) => {
 
 export default function ScansPage() {
   const [searchParams, setSearchParams] = useSearchParams();
+  const [query, setQuery] = useQueryText("q");
   const [predictions, setPredictions] = useState([]);
   const [statusFilter, setStatusFilter] = useState(() => normalizeFilter(searchParams.get("status"), ["all", "pending", "approved", "rejected"]));
   const [classFilter, setClassFilter] = useState("all");
@@ -29,9 +33,15 @@ export default function ScansPage() {
   const [threshold, setThreshold] = useState(0.65);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [toast, setToast] = useState("");
+  const [toast, setToast] = useState(null); // { message, tone }
   const [previewRecord, setPreviewRecord] = useState(null);
   const [correctionClass, setCorrectionClass] = useState("");
+
+  // Đồng bộ filter với URL khi điều hướng từ bên ngoài (vd. Dashboard)
+  useEffect(() => {
+    setStatusFilter(normalizeFilter(searchParams.get("status"), ["all", "pending", "approved", "rejected"]));
+    setConfidenceFilter(normalizeFilter(searchParams.get("confidence"), ["all", "low"]));
+  }, [searchParams]);
 
   useEffect(() => {
     let active = true;
@@ -54,8 +64,9 @@ export default function ScansPage() {
     const matchesStatus = statusFilter === "all" || item.status === statusFilter;
     const matchesClass = classFilter === "all" || item.class === classFilter;
     const matchesConfidence = confidenceFilter === "all" || (confidenceFilter === "low" && Number(item.confidence || 0) < threshold);
-    return matchesStatus && matchesClass && matchesConfidence;
-  }), [classFilter, confidenceFilter, predictions, statusFilter, threshold]);
+    const matchesSearch = matchesQuery(query, [item.id, getWasteLabel(item.class), item.source === "camera" ? "Camera" : "Tải ảnh", reviewerNameFor(item)]);
+    return matchesStatus && matchesClass && matchesConfidence && matchesSearch;
+  }), [classFilter, confidenceFilter, predictions, statusFilter, threshold, query]);
 
   const updateQueryFilter = (key, value, setter) => {
     setter(value);
@@ -69,12 +80,12 @@ export default function ScansPage() {
     const response = await setPredictionStatus(record, status);
     if (!response.data) {
       setError(response.error);
-      setToast("Không cập nhật được lượt quét. Kiểm tra backend PostgreSQL và thử lại.");
+      setToast({ message: "Không cập nhật được lượt quét. Thử lại sau.", tone: "danger" });
       return;
     }
     setPredictions(current => current.map(item => item.id === record.id ? response.data : item));
     setError(response.error);
-    setToast(status === "approved" ? "Đã duyệt lượt quét" : "Đã từ chối lượt quét");
+    setToast({ message: status === "approved" ? "Đã duyệt lượt quét" : "Đã từ chối lượt quét" });
     if (previewRecord?.id === record.id) setPreviewRecord(null);
   };
 
@@ -85,7 +96,7 @@ export default function ScansPage() {
     if (!previewRecord || !correctionClass) return;
     const response = await correctPrediction(previewRecord, correctionClass);
     if (!response.data) { setError(response.error); return; }
-    setToast("Đã review và export ảnh vào dataset");
+    setToast({ message: "Đã lưu nhãn đúng và thêm ảnh vào bộ dữ liệu huấn luyện" });
     setCorrectionClass("");
   };
 
@@ -95,7 +106,7 @@ export default function ScansPage() {
       label: "Ảnh",
       render: row => {
         const imageSource = imageSourceFor(row);
-        if (!imageSource && !row.imageUrl) return <span className="eg-muted-block">Chưa có ảnh</span>;
+        if (!imageSource && !row.imageUrl) return <span className="eg-cell-none">Chưa có ảnh</span>;
         if (!imageSource) {
           return <button type="button" className="eg-small-btn" onClick={() => setPreviewRecord(row)} aria-label={`Xem ảnh ${row.id}`}>Xem ảnh</button>;
         }
@@ -108,12 +119,21 @@ export default function ScansPage() {
     },
     { key: "id", label: "Mã", render: row => <strong>{row.id}</strong> },
     { key: "class", label: "Loại AI", render: row => getWasteLabel(row.class) },
-    { key: "binGroup", label: "Nhóm thùng", render: row => <StatusBadge group={getBinGroup(row.class)}>{getBinGroup(row.class)}</StatusBadge> },
-    { key: "confidence", label: "Tin cậy", render: row => <span className={row.confidence < threshold ? "eg-warning-text" : ""}>{formatPercent(row.confidence)}</span> },
+    { key: "binGroup", label: "Nhóm thùng", render: row => <StatusBadge group={getPredictionGroup(row)}>{getPredictionGroup(row)}</StatusBadge> },
+    {
+      key: "confidence",
+      label: "Độ tin cậy",
+      render: row => {
+        const isLow = Number(row.confidence || 0) < threshold;
+        return isLow
+          ? <span className="eg-confidence-warn">{formatPercent(row.confidence)}</span>
+          : <span className="eg-confidence-ok">{formatPercent(row.confidence)}</span>;
+      },
+    },
     { key: "source", label: "Nguồn", render: row => row.source === "camera" ? "Camera" : "Tải ảnh" },
     { key: "status", label: "Trạng thái", render: row => <StatusBadge status={row.status} /> },
-    { key: "reviewerName", label: "Người duyệt", render: row => reviewerNameFor(row) || <span className="eg-muted-block">Chưa duyệt</span> },
-    { key: "timestamp", label: "Thời gian", render: row => formatDate(row.timestamp) },
+    { key: "reviewerName", label: "Người duyệt", render: row => reviewerNameFor(row) || <span className="eg-cell-none">Chưa duyệt</span> },
+    { key: "timestamp", label: "Thời gian", render: row => formatDate(row.timestamp), className: "is-nowrap" },
     {
       key: "actions",
       label: "Thao tác",
@@ -122,7 +142,7 @@ export default function ScansPage() {
           <button type="button" className="eg-small-btn success" onClick={() => updateStatus(row, "approved")} aria-label={`Duyệt ${row.id}`}>Duyệt</button>
           <button type="button" className="eg-small-btn danger" onClick={() => updateStatus(row, "rejected")} aria-label={`Từ chối ${row.id}`}>Từ chối</button>
         </div>
-      ) : <span className="eg-muted-block">Đã xử lý</span>,
+      ) : <span className="eg-cell-none">Đã xử lý</span>,
     },
   ];
 
@@ -130,19 +150,22 @@ export default function ScansPage() {
     <div className="eg-page">
       <div className="eg-page-title">
         <div>
-          <span>Kiểm soát chất lượng AI</span>
           <h1>Duyệt kết quả AI</h1>
         </div>
-        <div className="eg-button-row">
-          <button type="button" className="eg-secondary-btn">Ngưỡng cảnh báo {formatPercent(threshold)}</button>
+        <div className="eg-page-actions">
+          <span className="eg-scan-threshold">Ngưỡng độ tin cậy: {formatPercent(threshold)}</span>
         </div>
       </div>
 
       {loading && <section className="eg-card eg-state-card">Đang tải lượt quét...</section>}
-      {error && <section className="eg-alert">Không tải được dữ liệu từ backend PostgreSQL. Kiểm tra cấu hình hoặc quyền truy cập.</section>}
+      {error && !loading && <section className="eg-alert">Không tải được dữ liệu. Kiểm tra kết nối và thử lại.</section>}
 
       <section className="eg-card">
         <div className="eg-filter-row">
+          <label className="is-search">
+            Tìm kiếm
+            <input value={query} onChange={event => setQuery(event.target.value)} placeholder="Mã lượt quét, loại rác, người duyệt..." />
+          </label>
           <label>
             Trạng thái
             <select value={statusFilter} onChange={event => updateQueryFilter("status", event.target.value, setStatusFilter)}>
@@ -169,6 +192,7 @@ export default function ScansPage() {
         </div>
         <DataTable columns={columns} rows={visibleRows} emptyText="Chưa có lượt quét phù hợp bộ lọc." />
       </section>
+
       <Modal open={Boolean(previewRecord)} title={previewRecord ? `Xem ảnh lượt quét ${previewRecord.id}` : "Xem ảnh lượt quét"} onClose={() => setPreviewRecord(null)}>
         {previewRecord && (
           <div className="eg-scan-preview-modal">
@@ -187,12 +211,20 @@ export default function ScansPage() {
                 <strong>{getWasteLabel(previewRecord.class)}</strong>
               </div>
               <div>
-                <span>Độ tin cậy</span>
-                <strong className={previewRecord.confidence < threshold ? "eg-warning-text" : ""}>{formatPercent(previewRecord.confidence)}</strong>
+                <span>Nhóm thùng</span>
+                <strong>{getPredictionGroup(previewRecord)}</strong>
               </div>
               <div>
-                <span>Tên ảnh</span>
-                <strong>{previewRecord.imageName || "Không rõ"}</strong>
+                <span>Độ tin cậy</span>
+                <strong className={Number(previewRecord.confidence || 0) < threshold ? "eg-warning-text" : ""}>{formatPercent(previewRecord.confidence)}</strong>
+              </div>
+              <div>
+                <span>Nguồn</span>
+                <strong>{previewRecord.source === "camera" ? "Camera" : "Tải ảnh"}</strong>
+              </div>
+              <div>
+                <span>Thời gian</span>
+                <strong>{formatDate(previewRecord.timestamp)}</strong>
               </div>
             </div>
             <div className="eg-scan-correction">
@@ -206,11 +238,11 @@ export default function ScansPage() {
                 <button type="button" className="eg-small-btn success" onClick={() => updateStatus(previewRecord, "approved")} aria-label={`Duyệt ${previewRecord.id} từ ảnh xem trước`}>Duyệt</button>
                 <button type="button" className="eg-small-btn danger" onClick={() => updateStatus(previewRecord, "rejected")} aria-label={`Từ chối ${previewRecord.id} từ ảnh xem trước`}>Từ chối</button>
               </div>
-            ) : <span className="eg-muted-block">Lượt quét này đã được xử lý.</span>}
+            ) : <span className="eg-cell-none">Lượt quét này đã được xử lý.</span>}
           </div>
         )}
       </Modal>
-      <Toast message={toast} onClose={() => setToast("")} />
+      <Toast message={toast?.message} tone={toast?.tone} onClose={() => setToast(null)} />
     </div>
   );
 }

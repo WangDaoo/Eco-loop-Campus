@@ -1,0 +1,403 @@
+/* Styles dành riêng cho EcoPointsPage. Prefix: eg- */
+
+/* ---------- Bộ lọc ---------- */
+
+.eg-filter-panel.eg-card {
+  padding: 14px 20px;
+}
+
+/* ---------- Bảng xếp hạng mini trên Tổng quan ---------- */
+
+.eg-ecopoint-rank-list {
+  display: grid;
+  gap: 0;
+}
+
+.eg-ecopoint-rank-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--eg-line);
+}
+
+.eg-ecopoint-rank-item:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.eg-ecopoint-rank-item:last-child {
+  padding-bottom: 0;
+}
+
+.eg-ecopoint-rank-item > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.eg-ecopoint-rank-item > div strong {
+  display: block;
+  overflow: hidden;
+  font-size: 13.5px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.eg-ecopoint-rank-item > div span {
+  display: block;
+  overflow: hidden;
+  color: var(--eg-ink-3);
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.eg-ecopoint-rank-item > strong:last-child {
+  flex: none;
+  color: var(--eg-forest-600);
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Danh sách việc cần xử lý ---------- */
+
+.eg-ecopoint-action-list {
+  display: grid;
+  gap: 0;
+}
+
+.eg-ecopoint-action-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: calc(100% + 24px);
+  margin: 0 -12px;
+  padding: 10px 12px;
+  border: 0;
+  border-top: 1px solid var(--eg-line);
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  transition: background 0.12s ease;
+  cursor: pointer;
+}
+
+.eg-ecopoint-action-item:first-child {
+  border-top: 0;
+}
+
+.eg-ecopoint-action-item:hover {
+  background: var(--eg-forest-100);
+}
+
+.eg-ecopoint-action-text {
+  display: grid;
+  min-width: 0;
+}
+
+.eg-ecopoint-action-text strong {
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.eg-ecopoint-action-text small {
+  overflow: hidden;
+  color: var(--eg-ink-3);
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.eg-ecopoint-action-item .eg-badge {
+  flex: none;
+}
+
+/* ---------- Số thứ hạng ---------- */
+
+.eg-rank-number {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--eg-forest-100);
+  color: var(--eg-forest-700);
+  font-size: 12.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Ba hạng đầu nổi bật hơn */
+.eg-rank-number.is-top-1 {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.eg-rank-number.is-top-2 {
+  background: #f1f5f9;
+  color: #475569;
+}
+
+.eg-rank-number.is-top-3 {
+  background: #fde8d8;
+  color: #9a3412;
+}
+
+/* ---------- User picker ---------- */
+
+.eg-user-picker {
+  position: relative;
+  display: grid;
+  gap: 6px;
+}
+
+.eg-user-picker-list {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  left: 0;
+  z-index: 20;
+  overflow-y: auto;
+  max-height: 260px;
+  border: 1px solid var(--eg-line);
+  border-radius: var(--eg-radius-lg);
+  background: var(--eg-surface);
+  box-shadow: var(--eg-shadow-pop);
+}
+
+.eg-user-picker-option {
+  display: grid;
+  width: 100%;
+  padding: 9px 14px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 13.5px;
+  text-align: left;
+  transition: background 0.1s ease;
+  cursor: pointer;
+}
+
+.eg-user-picker-option:hover,
+.eg-user-picker-option[aria-selected="true"] {
+  background: var(--eg-forest-100);
+}
+
+.eg-user-picker-option strong {
+  font-weight: 600;
+}
+
+.eg-user-picker-option span {
+  color: var(--eg-ink-3);
+  font-size: 12.5px;
+}
+
+/* ---------- Điều chỉnh điểm thủ công ---------- */
+
+.eg-point-form {
+  display: grid;
+  grid-template-columns: minmax(240px, 1.4fr) 120px minmax(220px, 1.4fr) auto;
+  align-items: start;
+  gap: 16px;
+}
+
+.eg-point-form label {
+  display: grid;
+  gap: 6px;
+  color: var(--eg-ink-2);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+/* Nút thẳng hàng với ô nhập, không thẳng hàng với nhãn */
+.eg-point-form > button {
+  margin-top: 26px;
+}
+
+.eg-points {
+  color: var(--eg-ok);
+  font-variant-numeric: tabular-nums;
+}
+
+.eg-points.is-minus {
+  color: var(--eg-danger);
+}
+
+/* ---------- Quy tắc điểm ---------- */
+
+.eg-rule-points {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--eg-ink-3);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.eg-content .eg-rule-points input[type="number"] {
+  width: 76px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  appearance: textfield;
+}
+
+.eg-content .eg-rule-points input::-webkit-inner-spin-button,
+.eg-content .eg-rule-points input::-webkit-outer-spin-button {
+  margin: 0;
+  appearance: none;
+}
+
+.eg-unsaved-note {
+  color: var(--eg-warn);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+/* ---------- Giao dịch gửi rác ---------- */
+
+.eg-proof-cell {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 190px;
+}
+
+.eg-proof-thumb {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  overflow: hidden;
+  border: 1px solid var(--eg-line);
+  border-radius: var(--eg-radius);
+  background: var(--eg-surface-sunken);
+  color: var(--eg-forest-600);
+}
+
+.eg-proof-thumb.is-empty {
+  border-style: dashed;
+  color: var(--eg-ink-3);
+}
+
+.eg-proof-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+a.eg-proof-thumb:hover {
+  border-color: var(--eg-forest-600);
+}
+
+.eg-status-cell {
+  display: grid;
+  justify-items: start;
+  gap: 5px;
+}
+
+.eg-status-cell .eg-code {
+  color: var(--eg-ink-3);
+  font-size: 11.5px;
+}
+
+.eg-submission-note {
+  display: grid;
+  gap: 2px;
+  min-width: 140px;
+  max-width: 240px;
+  color: var(--eg-ink-2);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.eg-submission-note strong {
+  color: var(--eg-warn);
+  font-weight: 600;
+}
+
+/* ---------- Chi tiết đổi thưởng (Modal) ---------- */
+
+.eg-reward-detail {
+  display: grid;
+  gap: 20px;
+}
+
+.eg-detail-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0;
+  border: 1px solid var(--eg-line);
+  border-radius: var(--eg-radius);
+  overflow: hidden;
+}
+
+.eg-detail-grid > div {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--eg-line);
+}
+
+.eg-detail-grid > div:nth-last-child(-n+2) {
+  border-bottom: 0;
+}
+
+.eg-detail-grid > div span {
+  color: var(--eg-ink-3);
+  font-size: 12px;
+}
+
+.eg-detail-grid > div strong {
+  font-size: 13.5px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.eg-detail-note {
+  padding: 12px 14px;
+  border-radius: var(--eg-radius);
+  background: var(--eg-surface-sunken);
+  color: var(--eg-ink-2);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+/* ---------- Màn hình nhỏ ---------- */
+
+@media (max-width: 1180px) and (min-width: 721px) {
+  .eg-point-form {
+    grid-template-columns: minmax(0, 1fr) 120px;
+  }
+
+  .eg-point-form > button {
+    justify-self: start;
+  }
+}
+
+@media (max-width: 720px) {
+  .eg-point-form {
+    grid-template-columns: 1fr;
+  }
+
+  .eg-point-form > button {
+    margin-top: 0;
+  }
+
+  .eg-detail-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .eg-detail-grid > div:nth-last-child(-n+2) {
+    border-bottom: 1px solid var(--eg-line);
+  }
+
+  .eg-detail-grid > div:last-child {
+    border-bottom: 0;
+  }
+}

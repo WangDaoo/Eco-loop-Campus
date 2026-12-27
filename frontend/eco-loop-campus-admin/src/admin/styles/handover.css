@@ -1,0 +1,251 @@
+/* Trang đối tác xác nhận bàn giao - không có sidebar, ưu tiên điện thoại */
+
+.eg-handover-page {
+  min-height: 100vh;
+  padding: 24px 16px 48px;
+  background: var(--eg-canvas);
+}
+
+.eg-handover-wrap {
+  width: min(600px, 100%);
+  margin: 0 auto;
+  display: grid;
+  gap: 20px;
+}
+
+/* Thương hiệu */
+.eg-handover-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 0 4px;
+}
+
+.eg-handover-brand-mark {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--eg-forest-800);
+  place-items: center;
+  flex: none;
+}
+
+.eg-handover-brand-mark img {
+  width: 24px;
+  height: 24px;
+}
+
+.eg-handover-brand-text strong {
+  display: block;
+  color: var(--eg-forest-900);
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.eg-handover-brand-text span {
+  color: var(--eg-ink-3);
+  font-size: 12.5px;
+}
+
+/* Tiêu đề trang */
+.eg-handover-heading {
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--eg-line);
+}
+
+.eg-handover-heading h2 {
+  margin-top: 6px;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.eg-handover-heading h1 {
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+  color: var(--eg-ink);
+}
+
+.eg-handover-heading p {
+  margin-top: 4px;
+  color: var(--eg-ink-2);
+  font-size: 14px;
+}
+
+.eg-handover-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  color: var(--eg-ink-3);
+}
+
+.eg-handover-meta + p {
+  margin-top: 10px;
+}
+
+/* Ô nhập: dùng nhiều trên điện thoại nên cao và chữ 16px để iOS không tự phóng to */
+.eg-handover-page input,
+.eg-handover-page textarea {
+  width: 100%;
+  min-width: 0;
+  min-height: 46px;
+  padding: 0 12px;
+  border: 1px solid var(--eg-line-strong);
+  border-radius: var(--eg-radius);
+  background-color: var(--eg-surface);
+  color: var(--eg-ink);
+  font-size: 16px;
+  font-weight: 400;
+}
+
+.eg-handover-page textarea {
+  min-height: 88px;
+  padding: 10px 12px;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.eg-handover-page input:focus-visible,
+.eg-handover-page textarea:focus-visible {
+  border-color: var(--eg-forest-500);
+  box-shadow: var(--eg-focus);
+  outline: none;
+}
+
+.eg-handover-page .eg-handover-gap {
+  color: var(--eg-warn);
+  font-weight: 500;
+}
+
+/* Từng vật liệu */
+.eg-handover-item {
+  border: 0;
+  border-top: 1px solid var(--eg-line);
+  margin: 0;
+  padding: 16px 0 0;
+  display: grid;
+  gap: 12px;
+}
+
+.eg-handover-item:first-of-type {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.eg-handover-item legend {
+  float: left;
+  width: 100%;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--eg-ink);
+}
+
+.eg-handover-item legend span {
+  margin-left: 8px;
+  color: var(--eg-ink-3);
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.eg-handover-item legend::after {
+  display: table;
+  clear: both;
+  content: "";
+}
+
+.eg-handover-sent-info {
+  color: var(--eg-ink-2);
+  font-size: 13.5px;
+}
+
+.eg-handover-sent-info strong {
+  color: var(--eg-ink);
+  font-weight: 600;
+}
+
+.eg-handover-fields {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 12px;
+}
+
+/* Thông báo xác nhận thành công */
+.eg-handover-success {
+  display: grid;
+  gap: 10px;
+  padding: 20px;
+  text-align: center;
+  place-items: center;
+}
+
+.eg-handover-success-icon {
+  display: grid;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: var(--eg-ok-soft);
+  color: var(--eg-ok);
+  place-items: center;
+  margin-bottom: 4px;
+}
+
+.eg-handover-success h2 {
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.eg-handover-success p {
+  color: var(--eg-ink-2);
+  font-size: 14px;
+  max-width: 36ch;
+}
+
+/* Trạng thái lỗi / hết hạn */
+.eg-handover-state {
+  display: grid;
+  gap: 12px;
+  padding: 32px 20px;
+  text-align: center;
+  place-items: center;
+}
+
+.eg-handover-state-icon {
+  display: grid;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  place-items: center;
+  margin-bottom: 4px;
+  background: var(--eg-danger-soft);
+  color: var(--eg-danger);
+}
+
+.eg-handover-state h2 {
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.eg-handover-state p {
+  color: var(--eg-ink-2);
+  font-size: 14px;
+  max-width: 36ch;
+}
+
+/* Chú thích cuối trang */
+.eg-handover-footer {
+  text-align: center;
+  color: var(--eg-ink-3);
+  font-size: 12.5px;
+  padding: 8px 0;
+}
+
+/* Màn hình điện thoại */
+@media (max-width: 480px) {
+  .eg-handover-heading h1 {
+    font-size: 20px;
+  }
+}

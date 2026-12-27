@@ -1,70 +1,157 @@
-import { useEffect, useState } from "react";
+import "../styles/integrity.css";
+import { ClockCounterClockwise, ShieldCheck } from "@phosphor-icons/react";
+import { useEffect, useRef, useState } from "react";
 import DataTable from "../components/DataTable";
+import Modal from "../components/Modal";
+import Toast from "../components/Toast";
+import {
+  RESOURCE_LABELS,
+  auditAction,
+  auditChanges,
+  auditObjectName,
+  fieldLabel,
+  formatAuditTime,
+  formatAuditValue,
+  resourceLabel,
+  shortId,
+} from "../services/auditPresentation";
 import {
   loadAuditLog,
   loadRiskSettings,
   saveRiskSettings,
 } from "../services/supabaseStore";
 
-const limits = [
-  ["maxItemQuantity", "Số món tối đa mỗi lượt gửi"],
-  ["maxKgQuantity", "Khối lượng tối đa mỗi lượt gửi (kg)"],
-  ["maxGQuantity", "Khối lượng tối đa mỗi lượt gửi (g)"],
-  ["maxSubmissionsPerHour", "Số lượt gửi tối đa mỗi giờ cho một người"],
+const TABS = [
+  { id: "log", label: "Nhật ký thao tác", Icon: ClockCounterClockwise },
+  { id: "limits", label: "Ngưỡng bất thường", Icon: ShieldCheck },
 ];
 
+const LIMITS = [
+  ["maxItemQuantity", "Số món tối đa mỗi lượt gửi", "1"],
+  ["maxSubmissionsPerHour", "Số lượt gửi tối đa mỗi giờ cho một người", "1"],
+  ["maxKgQuantity", "Khối lượng tối đa mỗi lượt gửi (kg)", "0.01"],
+  ["maxGQuantity", "Khối lượng tối đa mỗi lượt gửi (g)", "0.01"],
+];
+
+const RESOURCE_OPTIONS = Object.entries(RESOURCE_LABELS).sort(([, a], [, b]) => a.localeCompare(b, "vi"));
+
+const PAGE_SIZE = 25;
+
+function AuditDetail({ row }) {
+  const changes = auditChanges(row);
+  const isUpdate = Boolean(row.beforeData && row.afterData);
+  return (
+    <>
+      <dl className="eg-fact-list">
+        <div><dt>Thời gian</dt><dd>{formatAuditTime(row.createdAt)}</dd></div>
+        <div><dt>Người thao tác</dt><dd>{row.actorName || row.actorId || "Hệ thống"}</dd></div>
+        <div><dt>Dữ liệu</dt><dd>{resourceLabel(row.resource)}</dd></div>
+        <div><dt>Mã đối tượng</dt><dd>{row.resourceId || "—"}</dd></div>
+        {row.reason && <div><dt>Lý do</dt><dd>{row.reason}</dd></div>}
+      </dl>
+      {changes.length === 0 ? (
+        <p className="eg-muted-block">Không có trường nào thay đổi ngoài thời điểm cập nhật.</p>
+      ) : (
+        <div className="eg-table-wrap">
+          <table className="eg-table is-compact eg-audit-diff">
+            <thead>
+              <tr>
+                <th scope="col">Trường</th>
+                {isUpdate && <th scope="col">Trước</th>}
+                <th scope="col">{isUpdate ? "Sau" : "Giá trị"}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {changes.map(({ field, before, after }) => (
+                <tr key={field}>
+                  <th scope="row">{fieldLabel(field)}</th>
+                  {isUpdate && <td className="is-before">{formatAuditValue(before, field)}</td>}
+                  <td>{formatAuditValue(row.afterData ? after : before, field)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </>
+  );
+}
+
 export default function IntegrityPage() {
-  const [settings, setSettings] = useState(null);
+  const [tab, setTab] = useState("log");
+  const [toast, setToast] = useState(null);
+
   const [rows, setRows] = useState([]);
   const [resource, setResource] = useState("");
   const [nextId, setNextId] = useState(null);
-  const [message, setMessage] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  const [logLoading, setLogLoading] = useState(true);
+  const [logError, setLogError] = useState("");
+  const [detail, setDetail] = useState(null);
+  const latestLogRequest = useRef(0);
+
+  const [settings, setSettings] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const [settingsError, setSettingsError] = useState("");
+
+  const loadLogs = async (group, beforeId = null) => {
+    const request = ++latestLogRequest.current;
+    setLogLoading(true);
+    setLogError("");
+    try {
+      const result = await loadAuditLog(group, beforeId);
+      if (request !== latestLogRequest.current) return;
+      setRows((current) => (beforeId ? [...current, ...result.data] : result.data));
+      setNextId(result.nextBeforeId);
+      setVisibleCount((current) => (beforeId ? current + PAGE_SIZE : PAGE_SIZE));
+    } catch (error) {
+      if (request === latestLogRequest.current) setLogError(error.message);
+    } finally {
+      if (request === latestLogRequest.current) setLogLoading(false);
+    }
+  };
+
+  const loadSettings = async () => {
+    setSettingsError("");
+    try {
+      setSettings((await loadRiskSettings()).data);
+    } catch (error) {
+      setSettingsError(error.message);
+    }
+  };
 
   useEffect(() => {
-    let active = true;
-    Promise.all([loadRiskSettings(), loadAuditLog()])
-      .then(([risk, audit]) => {
-        if (!active) return;
-        setSettings(risk.data);
-        setRows(audit.data);
-        setNextId(audit.nextBeforeId);
-      })
-      .catch((error) => {
-        if (active) setMessage(error.message);
-      });
+    void loadLogs("");
+    void loadSettings();
     return () => {
-      active = false;
+      latestLogRequest.current = -1;
     };
   }, []);
 
-  const loadLogs = async (append = false) => {
-    setBusy(true);
-    try {
-      const result = await loadAuditLog(resource, append ? nextId : null);
-      setRows((current) =>
-        append ? [...current, ...result.data] : result.data,
-      );
-      setNextId(result.nextBeforeId);
-      setMessage("");
-    } catch (error) {
-      setMessage(error.message);
-    } finally {
-      setBusy(false);
-    }
+  const changeResource = (value) => {
+    setResource(value);
+    setRows([]);
+    setNextId(null);
+    void loadLogs(value);
+  };
+
+  const showOlder = () => {
+    if (visibleCount < rows.length) setVisibleCount((current) => current + PAGE_SIZE);
+    else void loadLogs(resource, nextId);
   };
 
   const save = async (event) => {
     event.preventDefault();
-    setBusy(true);
+    setSaving(true);
+    setSettingsError("");
     try {
       const result = await saveRiskSettings(settings);
       setSettings(result.data);
-      setMessage("Đã lưu ngưỡng kiểm tra giao dịch.");
+      setToast({ message: "Đã lưu ngưỡng kiểm tra giao dịch.", tone: "success" });
     } catch (error) {
-      setMessage(error.message);
+      setSettingsError(error.message);
     } finally {
-      setBusy(false);
+      setSaving(false);
     }
   };
 
@@ -72,164 +159,190 @@ export default function IntegrityPage() {
     {
       key: "createdAt",
       label: "Thời gian",
-      render: (row) => new Date(row.createdAt).toLocaleString("vi-VN"),
+      className: "is-nowrap",
+      render: (row) => formatAuditTime(row.createdAt),
     },
     {
       key: "actorId",
       label: "Người thao tác",
-      render: (row) => row.actorId || "Hệ thống",
+      className: "is-nowrap",
+      render: (row) => row.actorName || row.actorId || <span className="eg-cell-none">Hệ thống</span>,
     },
-    { key: "action", label: "Thao tác" },
-    { key: "resource", label: "Dữ liệu" },
-    { key: "resourceId", label: "Mã đối tượng" },
-    { key: "reason", label: "Lý do" },
+    {
+      key: "action",
+      label: "Thao tác",
+      render: (row) => {
+        const { label, tone } = auditAction(row.action);
+        return <span className={`eg-action-pill ${tone}`}>{label}</span>;
+      },
+    },
+    { key: "resource", label: "Dữ liệu", render: (row) => resourceLabel(row.resource) },
+    {
+      key: "resourceId",
+      label: "Đối tượng",
+      render: (row) => {
+        const name = auditObjectName(row);
+        return (
+          <span title={row.resourceId}>
+            <span className="eg-cell-main">{name || resourceLabel(row.resource)}</span>
+            {row.resourceId && <span className="eg-cell-sub">{shortId(row.resourceId)}</span>}
+          </span>
+        );
+      },
+    },
+    { key: "reason", label: "Lý do", render: (row) => row.reason || <span className="eg-cell-none">—</span> },
     {
       key: "changes",
-      label: "Thay đổi",
-      render: (row) => (
-        <details>
-          <summary>Xem trước và sau</summary>
-          <p>Trước</p>
-          <pre
-            style={{
-              maxWidth: 360,
-              whiteSpace: "pre-wrap",
-              overflowWrap: "anywhere",
-            }}
-          >
-            {JSON.stringify(row.beforeData, null, 2)}
-          </pre>
-          <p>Sau</p>
-          <pre
-            style={{
-              maxWidth: 360,
-              whiteSpace: "pre-wrap",
-              overflowWrap: "anywhere",
-            }}
-          >
-            {JSON.stringify(row.afterData, null, 2)}
-          </pre>
-        </details>
-      ),
+      label: "",
+      className: "is-right is-nowrap",
+      render: (row) => (row.beforeData || row.afterData ? (
+        <button
+          type="button"
+          className="eg-small-btn"
+          aria-label={`Xem thay đổi của ${auditObjectName(row) || row.resourceId}`}
+          onClick={() => setDetail(row)}
+        >
+          Xem thay đổi
+        </button>
+      ) : null),
     },
   ];
 
+  const hasOlder = visibleCount < rows.length || Boolean(nextId);
+
   return (
     <div className="eg-page">
+      {toast && <Toast message={toast.message} tone={toast.tone} onClose={() => setToast(null)} />}
+
       <div className="eg-page-title">
-        <h1>Kiểm soát giao dịch</h1>
+        <div>
+          <h1>Kiểm soát giao dịch</h1>
+          <p>Tra cứu ai đã thay đổi dữ liệu và đặt ngưỡng để hệ thống giữ lại giao dịch bất thường.</p>
+        </div>
       </div>
-      {message && (
-        <p role="status" className="eg-alert">
-          {message}
-        </p>
-      )}
-      <section className="eg-card">
-        <div className="eg-card-head">
-          <h2>Phát hiện bất thường</h2>
-        </div>
-        {settings ? (
-          <form className="eg-form" onSubmit={save}>
-            <label className="eg-switch">
-              <input
-                type="checkbox"
-                checked={settings.duplicateImageEnabled}
-                onChange={(event) =>
-                  setSettings((current) => ({
-                    ...current,
-                    duplicateImageEnabled: event.target.checked,
-                  }))
-                }
-              />
-              Kiểm tra ảnh dùng lại giữa các giao dịch
-            </label>
-            <p>
-              Ngưỡng bằng 0 tắt kiểm tra tương ứng. Giao dịch vượt ngưỡng được
-              chuyển sang chờ admin xem xét.
-            </p>
-            {limits.map(([key, label]) => (
-              <label key={key}>
-                {label}
-                <input
-                  required
-                  type="number"
-                  min="0"
-                  max="1000000"
-                  step={
-                    key === "maxKgQuantity" || key === "maxGQuantity"
-                      ? "0.01"
-                      : "1"
-                  }
-                  value={settings[key]}
-                  onChange={(event) =>
-                    setSettings((current) => ({
-                      ...current,
-                      [key]: Number(event.target.value),
-                    }))
-                  }
-                />
-              </label>
-            ))}
-            <button className="eg-primary-btn" type="submit" disabled={busy}>
-              Lưu ngưỡng
-            </button>
-          </form>
-        ) : (
-          <p>Đang tải cấu hình...</p>
-        )}
-      </section>
-      <section className="eg-card">
-        <div className="eg-card-head">
-          <h2>Nhật ký quản trị</h2>
-        </div>
-        <form
-          className="eg-form eg-inline-form"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void loadLogs();
-          }}
-        >
-          <label>
-            Nhóm dữ liệu
-            <select
-              value={resource}
-              onChange={(event) => {
-                setResource(event.target.value);
-                setRows([]);
-                setNextId(null);
-              }}
-            >
-              <option value="">Tất cả</option>
-              <option value="users">Tài khoản</option>
-              <option value="waste_types">Mức điểm loại rác</option>
-              <option value="recycling_submissions">Giao dịch gửi rác</option>
-              <option value="point_history">Lịch sử điểm</option>
-              <option value="risk_settings">Ngưỡng kiểm tra</option>
-              <option value="rewards">Kho quà</option>
-              <option value="reward_redemption_batches">Đổi thưởng</option>
-              <option value="settings">Cài đặt AI</option>
-            </select>
-          </label>
-          <button className="eg-secondary-btn" type="submit" disabled={busy}>
-            Tải nhật ký
-          </button>
-        </form>
-        <DataTable
-          columns={columns}
-          rows={rows}
-          emptyText="Chưa có nhật ký phù hợp."
-        />
-        {nextId && (
+
+      <div className="eg-tab-list" role="group" aria-label="Phần kiểm soát">
+        {TABS.map(({ id, label, Icon }) => (
           <button
-            className="eg-secondary-btn"
+            key={id}
             type="button"
-            disabled={busy}
-            onClick={() => void loadLogs(true)}
+            aria-pressed={tab === id}
+            className={tab === id ? "eg-tab-button is-active" : "eg-tab-button"}
+            onClick={() => setTab(id)}
           >
-            Xem nhật ký cũ hơn
+            <Icon size={15} weight="bold" aria-hidden="true" />
+            {label}
           </button>
-        )}
-      </section>
+        ))}
+      </div>
+
+      {tab === "log" && (
+        <section className="eg-card" aria-label="Nhật ký thao tác">
+          <div className="eg-audit-filter">
+            <label htmlFor="audit-resource">
+              Nhóm dữ liệu
+              <select
+                id="audit-resource"
+                aria-label="Nhóm dữ liệu"
+                value={resource}
+                onChange={(event) => changeResource(event.target.value)}
+              >
+                <option value="">Tất cả</option>
+                {RESOURCE_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              </select>
+            </label>
+            <button
+              className="eg-secondary-btn"
+              type="button"
+              disabled={logLoading}
+              onClick={() => void loadLogs(resource)}
+            >
+              Làm mới
+            </button>
+          </div>
+
+          {logError && (
+            <div role="alert" className="eg-alert has-action">
+              <span>{logError}</span>
+              <button type="button" className="eg-small-btn" onClick={() => void loadLogs(resource)}>Thử lại</button>
+            </div>
+          )}
+
+          <DataTable
+            columns={columns}
+            rows={rows.slice(0, visibleCount)}
+            loading={logLoading}
+            emptyText={logError ? "Chưa tải được nhật ký." : resource ? "Nhóm dữ liệu này chưa có thay đổi nào." : "Chưa có thao tác nào được ghi lại."}
+          />
+
+          {hasOlder && (
+            <div className="eg-audit-more">
+              <button className="eg-secondary-btn" type="button" disabled={logLoading} onClick={showOlder}>
+                {logLoading ? "Đang tải…" : "Xem nhật ký cũ hơn"}
+              </button>
+            </div>
+          )}
+        </section>
+      )}
+
+      {tab === "limits" && (
+        <section className="eg-card eg-limits-card" aria-label="Ngưỡng bất thường">
+          <div className="eg-card-head">
+            <div>
+              <h2>Ngưỡng bất thường</h2>
+              <p>Lượt gửi vượt ngưỡng được giữ lại chờ quản trị viên xem xét. Nhập 0 để tắt một giới hạn.</p>
+            </div>
+          </div>
+          {settingsError && (
+            <div role="alert" className="eg-alert has-action">
+              <span>{settingsError}</span>
+              {!settings && <button type="button" className="eg-small-btn" onClick={() => void loadSettings()}>Thử lại</button>}
+            </div>
+          )}
+          {settings ? (
+            <form className="eg-form" onSubmit={save}>
+              <label className="eg-switch eg-wide-field">
+                <input
+                  type="checkbox"
+                  checked={settings.duplicateImageEnabled}
+                  onChange={(event) => setSettings((current) => ({ ...current, duplicateImageEnabled: event.target.checked }))}
+                />
+                Giữ lại lượt gửi dùng ảnh đã có trong giao dịch khác
+              </label>
+              {LIMITS.map(([key, label, step]) => (
+                <label key={key} htmlFor={`limit-${key}`}>
+                  {label}
+                  <input
+                    id={`limit-${key}`}
+                    required
+                    type="number"
+                    min="0"
+                    max="1000000"
+                    step={step}
+                    value={settings[key]}
+                    onChange={(event) => setSettings((current) => ({ ...current, [key]: Number(event.target.value) }))}
+                  />
+                </label>
+              ))}
+              <div className="eg-form-actions eg-wide-field">
+                <button className="eg-primary-btn" type="submit" disabled={saving}>
+                  {saving ? "Đang lưu…" : "Lưu ngưỡng"}
+                </button>
+              </div>
+            </form>
+          ) : !settingsError ? (
+            <p className="eg-muted-block">Đang tải cấu hình…</p>
+          ) : null}
+        </section>
+      )}
+
+      <Modal
+        open={Boolean(detail)}
+        title={detail ? `${auditAction(detail.action).label}: ${auditObjectName(detail) || resourceLabel(detail.resource)}` : ""}
+        onClose={() => setDetail(null)}
+      >
+        {detail && <AuditDetail row={detail} />}
+      </Modal>
     </div>
   );
 }

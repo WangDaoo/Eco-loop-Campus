@@ -3,16 +3,10 @@ import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import proj4 from "proj4";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { CAMPUS_FRAME } from "../data/campusFrame";
 import { isOpenFeedback } from "../data/feedbackConfig";
 import { BIN_GROUPS, STATUS_LABELS, getGroupColor, resolveBinGroup } from "../data/wasteConfig";
 import StatusBadge from "./StatusBadge";
-
-const CAMPUS_FRAME = {
-  minX: 609973.5284937217,
-  minY: 2315979.1727699493,
-  maxX: 610853.1673639194,
-  maxY: 2316582.0362756485,
-};
 
 const STATION_FOCUS_ZOOM = 19;
 const FIT_OPTIONS = { padding: [22, 22], maxZoom: 18, animate: true };
@@ -91,7 +85,6 @@ const fallbackPositions = [
 const gisLegend = [
   { id: "buildings", label: "Tòa nhà", className: "is-building" },
   { id: "roads", label: "Đường sá", className: "is-road" },
-  { id: "green", label: "Mảng xanh", className: "is-green" },
   { id: "contours", label: "Địa hình", className: "is-contour" },
   { id: "frame", label: "Ranh giới campus", className: "is-frame" },
 ];
@@ -137,7 +130,7 @@ function createStationTooltip(station, statusText) {
   appendTooltipLine(tooltip, "span", station.zone);
   appendTooltipLine(tooltip, "span", station.location);
   appendTooltipLine(tooltip, "span", `${station.binGroup} - ${statusText}`);
-  appendTooltipLine(tooltip, "span", `Sức chứa ${station.capacity}% - ${capacityTone(station.capacity)}`);
+  appendTooltipLine(tooltip, "span", `Đầy ${station.capacity}% - ${capacityTone(station.capacity)}`);
   if (station.openFeedbackCount) appendTooltipLine(tooltip, "span", `${station.openFeedbackCount} phản hồi mở`);
   appendTooltipLine(tooltip, "span", `QR: ${station.qrCode}`);
   return tooltip;
@@ -524,13 +517,12 @@ export default function CampusMap({ bins = [], feedback = [], onUpdateBinPositio
         {layerPanelOpen && (
           <div id="gis-layer-panel" className="eg-map-layer-toggle" aria-label="Bảng bật tắt lớp GIS">
             <span>Lớp hiển thị</span>
-            {geoJsonLayers.map(layer => (
+            {geoJsonLayers.filter(layer => !layer.countLabel.startsWith("0")).map(layer => (
               <button
                 key={layer.id}
                 type="button"
                 aria-label={`Lớp ${layer.label.toLowerCase()}`}
                 aria-pressed={enabledLayers.has(layer.id)}
-                disabled={layer.countLabel.startsWith("0")}
                 onClick={() => toggleLayer(layer.id)}
               >
                 {layer.label}
@@ -591,7 +583,7 @@ export default function CampusMap({ bins = [], feedback = [], onUpdateBinPositio
                 <div><dt>Vị trí</dt><dd>{selectedStation.location}</dd></div>
                 <div><dt>Khu vực</dt><dd>{selectedStation.zone}</dd></div>
                 <div><dt>Trạng thái</dt><dd>{STATUS_LABELS[selectedStation.status] || selectedStation.status}</dd></div>
-                <div><dt>Mức đầy</dt><dd>Sức chứa {selectedStation.capacity}% - {capacityTone(selectedStation.capacity)}</dd></div>
+                <div><dt>Mức đầy</dt><dd>{selectedStation.capacity}% - {capacityTone(selectedStation.capacity)}</dd></div>
                 <div><dt>Mã QR</dt><dd>{selectedStation.qrCode}</dd></div>
                 <div><dt>Phản hồi</dt><dd>{openSelectedFeedbackCount} phản hồi mở</dd></div>
               </dl>

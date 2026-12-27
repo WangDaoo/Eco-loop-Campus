@@ -1,0 +1,141 @@
+/* Trang duyệt kết quả AI - Scans */
+
+/* Thumbnail trong bảng */
+.eg-scan-thumb-btn {
+  display: inline-flex;
+  padding: 2px;
+  border: 1px solid var(--eg-line);
+  border-radius: var(--eg-radius-sm);
+  background: var(--eg-surface-sunken);
+  cursor: pointer;
+  vertical-align: middle;
+  transition: border-color 0.14s ease;
+}
+
+.eg-scan-thumb-btn:hover {
+  border-color: var(--eg-forest-500);
+}
+
+.eg-scan-thumb-btn:focus-visible {
+  outline: 2px solid var(--eg-forest-500);
+  outline-offset: 2px;
+}
+
+.eg-scan-thumb {
+  display: block;
+  width: 44px;
+  height: 44px;
+  border-radius: 3px;
+  object-fit: cover;
+}
+
+/* Nhãn hiển thị ngưỡng (thay cho nút giả) */
+.eg-scan-threshold {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border: 1px solid var(--eg-warn-line);
+  border-radius: var(--eg-radius);
+  background: var(--eg-warn-soft);
+  color: var(--eg-warn);
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+/* Modal xem ảnh và duyệt */
+.eg-scan-preview-modal {
+  display: grid;
+  gap: 18px;
+}
+
+.eg-scan-preview-image {
+  display: block;
+  width: 100%;
+  max-height: 400px;
+  border-radius: var(--eg-radius);
+  background: var(--eg-surface-sunken);
+  object-fit: contain;
+}
+
+.eg-scan-preview-empty {
+  display: grid;
+  place-items: center;
+  min-height: 180px;
+  border-radius: var(--eg-radius);
+  background: var(--eg-surface-sunken);
+  color: var(--eg-ink-3);
+  font-size: 13px;
+  text-align: center;
+}
+
+.eg-scan-preview-meta {
+  display: grid;
+  gap: 0;
+  border: 1px solid var(--eg-line);
+  border-radius: var(--eg-radius);
+  overflow: hidden;
+}
+
+.eg-scan-preview-meta > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 14px;
+  border-top: 1px solid var(--eg-line);
+  font-size: 13px;
+}
+
+.eg-scan-preview-meta > div:first-child {
+  border-top: 0;
+}
+
+.eg-scan-preview-meta > div > span {
+  color: var(--eg-ink-3);
+}
+
+.eg-scan-preview-meta > div > strong {
+  font-weight: 600;
+  text-align: right;
+}
+
+/* Form nhập nhãn đúng để train */
+.eg-scan-correction {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--eg-line);
+  border-radius: var(--eg-radius);
+  background: var(--eg-surface-sunken);
+}
+
+.eg-scan-correction label {
+  display: grid;
+  gap: 5px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--eg-ink-2);
+}
+
+.eg-scan-preview-actions {
+  justify-content: flex-end;
+}
+
+/* Hàng độ tin cậy thấp - làm nổi bật giá trị */
+.eg-confidence-warn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: var(--eg-warn-soft);
+  color: var(--eg-warn);
+  font-weight: 600;
+  font-size: 12.5px;
+}
+
+.eg-confidence-ok {
+  color: var(--eg-ink);
+  font-weight: 500;
+}

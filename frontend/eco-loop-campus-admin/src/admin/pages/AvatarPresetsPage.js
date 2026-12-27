@@ -1,5 +1,7 @@
-import { useEffect, useState } from "react";
-import DataTable from "../components/DataTable";
+import "../styles/avatars.css";
+import { Plus } from "@phosphor-icons/react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import Modal from "../components/Modal";
 import Toast from "../components/Toast";
 import { deleteAvatarPreset, listAvatarPresets, saveAvatarPreset } from "../services/backendAvatarStore";
 
@@ -28,27 +30,36 @@ export default function AvatarPresetsPage() {
   const [selectedFile, setSelectedFile] = useState(null);
   const [editingKey, setEditingKey] = useState("");
   const [deletingKey, setDeletingKey] = useState("");
+  const [modalOpen, setModalOpen] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(null);
 
   const showToast = (message, tone = "success") => {
     setToastTone(tone);
     setToast(message);
   };
 
-  useEffect(() => {
-    let active = true;
-    async function loadData() {
-      setLoading(true);
-      const response = await listAvatarPresets();
-      if (!active) return;
-      setItems(response.data);
-      setError(response.error);
-      setLoading(false);
-    }
-    loadData();
-    return () => {
-      active = false;
-    };
+  const mountedRef = useRef(true);
+  const loadItems = useCallback(async () => {
+    setLoading(true);
+    const response = await listAvatarPresets();
+    if (!mountedRef.current) return;
+    setItems(response.data);
+    setError(response.error);
+    setLoading(false);
   }, []);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    void loadItems();
+    return () => {
+      mountedRef.current = false;
+    };
+  }, [loadItems]);
+
+  // Ảnh vừa chọn là blob tạm: giải phóng khi đổi ảnh khác hoặc đóng hộp thoại.
+  useEffect(() => () => {
+    if (form.imageUrl.startsWith("blob:")) URL.revokeObjectURL(form.imageUrl);
+  }, [form.imageUrl]);
 
   const updateForm = updates => setForm(current => ({ ...current, ...updates }));
 
@@ -56,6 +67,11 @@ export default function AvatarPresetsPage() {
     setForm(initialForm);
     setSelectedFile(null);
     setEditingKey("");
+  };
+
+  const openAddModal = () => {
+    resetForm();
+    setModalOpen(true);
   };
 
   const openEditForm = row => {
@@ -66,6 +82,12 @@ export default function AvatarPresetsPage() {
       label: row.label || "",
       imageUrl: row.imageUrl || "",
     });
+    setModalOpen(true);
+  };
+
+  const closeModal = () => {
+    setModalOpen(false);
+    resetForm();
   };
 
   const handleFile = event => {
@@ -92,97 +114,172 @@ export default function AvatarPresetsPage() {
     setSaving(true);
     const response = await saveAvatarPreset({ key: form.key, label: form.label, file: selectedFile });
     setSaving(false);
-    setError(response.error);
     if (!response.data) {
-      showToast(response.error?.message || "Chưa lưu được avatar lên backend", "danger");
+      showToast(response.error?.message || "Chưa lưu được avatar lên máy chủ", "danger");
       return;
     }
     setItems(current => [response.data, ...current.filter(item => item.key !== response.data.key)].sort((a, b) => a.label.localeCompare(b.label, "vi")));
-    setForm(initialForm);
-    setSelectedFile(null);
-    setEditingKey("");
+    setModalOpen(false);
+    resetForm();
     showToast(editingKey ? "Đã cập nhật ảnh avatar" : "Đã lưu avatar");
   };
 
-  const deletePreset = async row => {
+  const confirmAndDelete = row => {
     if (!row?.key) return;
-    const confirmed = window.confirm(`Xoá avatar "${row.label || row.key}"?`);
-    if (!confirmed) return;
+    setConfirmDelete(row);
+  };
+
+  const executeDelete = async () => {
+    if (!confirmDelete) return;
+    const row = confirmDelete;
+    setConfirmDelete(null);
     setDeletingKey(row.key);
     const response = await deleteAvatarPreset(row.key);
     setDeletingKey("");
-    setError(response.error);
     if (response.error) {
-      showToast(response.error.message || "Chưa xoá được avatar", "danger");
+      showToast(response.error.message || "Chưa xóa được avatar", "danger");
       return;
     }
     setItems(current => current.filter(item => item.key !== row.key));
-    if (editingKey === row.key) resetForm();
-    showToast("Đã xoá avatar");
+    if (editingKey === row.key) {
+      resetForm();
+      setModalOpen(false);
+    }
+    showToast("Đã xóa avatar");
   };
-
-  const columns = [
-    { key: "preview", label: "Avatar", render: row => <AvatarPreview row={row} /> },
-    { key: "key", label: "Mã avatar" },
-    { key: "label", label: "Tên avatar", render: row => <strong>{row.label}</strong> },
-    { key: "imageUrl", label: "Ảnh", render: row => row.imageUrl ? <a href={row.imageUrl} target="_blank" rel="noreferrer">Mở ảnh</a> : <span className="eg-muted-block">Chưa có ảnh</span> },
-    { key: "edit", label: "", render: row => <button type="button" className="eg-small-btn" onClick={() => openEditForm(row)}>Sửa ảnh</button> },
-    { key: "delete", label: "", render: row => <button type="button" className="eg-small-btn danger" onClick={() => deletePreset(row)} disabled={deletingKey === row.key}>{deletingKey === row.key ? "Đang xoá..." : "Xoá"}</button> },
-  ];
 
   return (
     <div className="eg-page">
       <div className="eg-page-title">
         <div>
-          <span>Danh mục ảnh đại diện</span>
           <h1>Avatar</h1>
+          <p>Ảnh đại diện để sinh viên và tình nguyện viên chọn trong ứng dụng.</p>
         </div>
         <div className="eg-button-row">
-          <button type="button" className="eg-secondary-btn" onClick={resetForm}>Tạo mới</button>
+          <button type="button" className="eg-primary-btn" onClick={openAddModal}>
+            <Plus size={16} aria-hidden="true" />
+            Thêm avatar
+          </button>
         </div>
       </div>
 
-      {loading && <section className="eg-card eg-state-card">Đang tải avatar...</section>}
-      {error && <section className="eg-alert">Không tải được dữ liệu avatar từ backend PostgreSQL. Kiểm tra backend và DATABASE_URL.</section>}
-
-      <section className="eg-command-panel eg-avatar-command">
-        <div>
-          <h2>Avatar dùng chung cho sinh viên</h2>
-          <p>Admin upload ảnh và đặt tên ảnh. Sinh viên chỉ chọn trong danh mục avatar đã lưu trên máy chủ.</p>
+      {loading && items.length === 0 && <section className="eg-card eg-state-card">Đang tải avatar...</section>}
+      {error && !loading && (
+        <div role="alert" className="eg-alert has-action">
+          <span>Không tải được danh sách avatar. Kiểm tra kết nối với máy chủ.</span>
+          <button type="button" className="eg-small-btn" onClick={() => void loadItems()}>Thử lại</button>
         </div>
-        <div className="eg-command-metrics">
-          <article><span>Tổng ảnh</span><strong>{items.length}</strong></article>
-        </div>
-      </section>
+      )}
 
-      <section className="eg-card">
-        <div className="eg-card-head"><h2>{editingKey ? "Sửa ảnh avatar" : "Thêm avatar"}</h2></div>
-        <form className="eg-form eg-avatar-form" onSubmit={submitForm}>
+      {!loading && !error && items.length === 0 && (
+        <section className="eg-card">
+          <div className="eg-empty">
+            <strong>Chưa có avatar nào</strong>
+            <span>Bấm "Thêm avatar" để tải ảnh đại diện đầu tiên lên hệ thống.</span>
+          </div>
+        </section>
+      )}
+
+      {items.length > 0 && (
+        <section className="eg-card">
+          <div className="eg-card-head compact">
+            <h2>Danh sách avatar</h2>
+            <span className="eg-cell-sub">{items.length} ảnh</span>
+          </div>
+          <div className="eg-avatar-grid">
+            {items.map(row => (
+              <div key={row.key} className="eg-avatar-cell">
+                <AvatarPreview row={row} size="lg" />
+                <span className="eg-avatar-cell-name" title={`Mã: ${row.key}`}>{row.label}</span>
+                <div className="eg-avatar-cell-actions">
+                  <button
+                    type="button"
+                    className="eg-small-btn"
+                    onClick={() => openEditForm(row)}
+                    aria-label={`Sửa ảnh ${row.label}`}
+                  >
+                    Sửa ảnh
+                  </button>
+                  <button
+                    type="button"
+                    className="eg-small-btn danger"
+                    onClick={() => confirmAndDelete(row)}
+                    disabled={deletingKey === row.key}
+                    aria-label={`Xóa ${row.label}`}
+                  >
+                    {deletingKey === row.key ? "Đang xóa..." : "Xóa"}
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Modal thêm / sửa avatar */}
+      <Modal
+        open={modalOpen}
+        title={editingKey ? "Sửa ảnh avatar" : "Thêm avatar"}
+        onClose={closeModal}
+      >
+        <form className="eg-form is-single" onSubmit={submitForm}>
           <div className="eg-avatar-form-preview">
             <AvatarPreview row={form} size="lg" />
           </div>
           <label>
-            Mã avatar
-            <input required value={form.key} onChange={event => updateForm({ key: event.target.value })} placeholder="mam-xanh" disabled={Boolean(editingKey)} />
+            Mã avatar (không đổi được sau khi lưu)
+            <input
+              required
+              value={form.key}
+              onChange={event => updateForm({ key: event.target.value })}
+              placeholder="mam-xanh"
+              disabled={Boolean(editingKey)}
+            />
           </label>
           <label>
             Tên avatar
-            <input required value={form.label} onChange={event => updateForm({ label: event.target.value })} placeholder="Mầm xanh" />
+            <input
+              required
+              value={form.label}
+              onChange={event => updateForm({ label: event.target.value })}
+              placeholder="Mầm xanh"
+            />
           </label>
-          <label>
-            Upload ảnh
-            <input type="file" accept="image/*" onChange={handleFile} disabled={saving} />
+          <label className="eg-dropzone">
+            <strong>{selectedFile ? selectedFile.name : editingKey ? "Chọn ảnh mới" : "Chọn ảnh"}</strong>
+            <span>{selectedFile ? "Bấm để đổi ảnh khác" : "Bấm để chọn hoặc kéo ảnh vào đây"}</span>
+            <input
+              type="file"
+              accept="image/*"
+              aria-label={editingKey ? "Ảnh mới" : "Ảnh"}
+              onChange={handleFile}
+              disabled={saving}
+            />
           </label>
           <div className="eg-form-actions">
-            <button type="submit" className="eg-primary-btn" disabled={saving}>{saving ? "Đang lưu..." : editingKey ? "Cập nhật ảnh" : "Lưu avatar"}</button>
+            <button type="button" className="eg-secondary-btn" onClick={closeModal} disabled={saving}>
+              Hủy
+            </button>
+            <button type="submit" className="eg-primary-btn" disabled={saving}>
+              {saving ? "Đang lưu..." : editingKey ? "Cập nhật ảnh" : "Lưu avatar"}
+            </button>
           </div>
         </form>
-      </section>
+      </Modal>
 
-      <section className="eg-card">
-        <div className="eg-card-head"><h2>Danh sách avatar</h2></div>
-        <DataTable columns={columns} rows={items} emptyText="Chưa có avatar preset." />
-      </section>
+      <Modal open={Boolean(confirmDelete)} title="Xóa avatar" onClose={() => setConfirmDelete(null)}>
+        <div className="eg-form is-single">
+          <p>
+            Xóa <strong>{confirmDelete?.label || confirmDelete?.key}</strong>? Người đang dùng ảnh này sẽ mất ảnh đại diện
+            và phải chọn ảnh khác. Không thể hoàn tác.
+          </p>
+          <div className="eg-form-actions">
+            <button type="button" className="eg-secondary-btn" onClick={() => setConfirmDelete(null)}>Hủy</button>
+            <button type="button" className="eg-danger-btn" onClick={executeDelete}>Xóa avatar</button>
+          </div>
+        </div>
+      </Modal>
+
       <Toast message={toast} tone={toastTone} onClose={() => setToast("")} />
     </div>
   );

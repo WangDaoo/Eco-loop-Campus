@@ -18,7 +18,7 @@ test("EcoPointsPage keeps reward catalog and redemption history management", () 
   expect(source).toMatch(/Lưu danh mục quà tặng/);
   expect(source).toMatch(/Lưu sản phẩm đổi thưởng/);
   expect(source).toMatch(/Yêu cầu đổi thưởng/);
-  expect(source).toMatch(/Lịch sử đổi thưởng đã xử lý/);
+  expect(source).toMatch(/Lịch sử đổi thưởng hoàn tất/);
   expect(source).toMatch(/updateRewardRedemption/);
   expect(source).toMatch(/finalizeRewardRedemptionBatch/);
 });
@@ -33,7 +33,7 @@ test("EcoPointsPage fills reward batch requests into the main redemption table",
 test("EcoPointsPage keeps only processed reward batches in the lower history section", () => {
   expect(source).toMatch(/const processedRewardRows = useMemo/);
   expect(source).toMatch(/String\(row\.status \|\| ""\)\.toLowerCase\(\) !== "pending"/);
-  expect(source).toMatch(/processedRewardRows\.map/);
+  expect(source).toMatch(/rows=\{processedRewardRows\}/);
   expect(source).not.toMatch(/rewardBatches\.map\(batch => \(/);
 });
 
@@ -63,4 +63,14 @@ test("EcoPointsPage shows who approved reward redemptions", () => {
   expect(source).toMatch(/const rewardReviewerNameFor = /);
   expect(source).toMatch(/rewardColumns[\s\S]*label: "Người duyệt"/);
   expect(source).toMatch(/rewardColumns[\s\S]*reviewerName/);
+});
+
+test("EcoPointsPage only promises a refund when points were actually taken", () => {
+  const reject = source.slice(source.indexOf("const askRejectBatch"), source.indexOf("const askUndoBatch"));
+  const undo = source.slice(source.indexOf("const askUndoBatch"), source.indexOf("const rejectRecyclingSubmission"));
+  expect(reject).toMatch(/finalizeBatch\(row, "rejected"\)/);
+  expect(reject).toMatch(/giữ nguyên/);
+  expect(reject).not.toMatch(/hoàn lại/);
+  expect(undo).toMatch(/finalizeBatch\(row, "cancelled"\)/);
+  expect(undo).toMatch(/hoàn lại/);
 });

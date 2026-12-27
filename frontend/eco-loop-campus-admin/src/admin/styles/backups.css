@@ -1,0 +1,108 @@
+/* Sao lưu hệ thống - giao diện trang Backups */
+
+.eg-backup-list {
+  display: grid;
+  gap: 1px;
+  margin: 0 -20px -20px;
+  border-top: 1px solid var(--eg-line);
+}
+
+.eg-backup-item {
+  display: flex;
+  align-items: center;
+  gap: 12px 20px;
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--eg-line);
+  transition: background 0.12s ease;
+}
+
+.eg-backup-item:last-child {
+  border-bottom: 0;
+  border-radius: 0 0 var(--eg-radius-lg) var(--eg-radius-lg);
+}
+
+.eg-backup-item:hover {
+  background: #f9fbf8;
+}
+
+.eg-backup-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.eg-backup-name {
+  display: block;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--eg-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.eg-backup-meta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 2px;
+  flex-wrap: wrap;
+}
+
+.eg-backup-meta span {
+  color: var(--eg-ink-3);
+  font-size: 12.5px;
+}
+
+.eg-backup-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  flex-wrap: nowrap;
+}
+
+.eg-backup-interval {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: var(--eg-radius);
+  background: var(--eg-info-soft);
+  border: 1px solid var(--eg-info-line);
+  color: var(--eg-info);
+  font-size: 13px;
+}
+
+.eg-backup-interval.is-warning {
+  background: var(--eg-warn-soft);
+  border-color: var(--eg-warn-line);
+  color: var(--eg-warn);
+}
+
+.eg-confirm-word-field {
+  display: grid;
+  gap: 6px;
+  margin-top: 16px;
+}
+
+.eg-confirm-word-field label {
+  color: var(--eg-ink-2);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.eg-confirm-word-field small {
+  color: var(--eg-ink-3);
+  font-size: 12.5px;
+}
+
+@media (max-width: 600px) {
+  .eg-backup-item {
+    flex-wrap: wrap;
+  }
+
+  .eg-backup-actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+}

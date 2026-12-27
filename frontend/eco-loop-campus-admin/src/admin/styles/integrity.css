@@ -1,0 +1,85 @@
+/* Kiểm soát giao dịch */
+
+.eg-audit-filter {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.eg-audit-filter label {
+  display: grid;
+  flex: 0 1 300px;
+  gap: 5px;
+  color: var(--eg-ink-2);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.eg-audit-filter + .eg-alert {
+  margin-bottom: 16px;
+}
+
+.eg-audit-more {
+  display: flex;
+  justify-content: center;
+  margin-top: 16px;
+}
+
+.eg-action-pill {
+  display: inline-block;
+  padding: 1px 7px;
+  border-radius: 4px;
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.eg-action-pill.is-create {
+  background: var(--eg-ok-soft);
+  color: var(--eg-ok);
+}
+
+.eg-action-pill.is-update {
+  background: var(--eg-info-soft);
+  color: var(--eg-info);
+}
+
+.eg-action-pill.is-delete {
+  background: var(--eg-danger-soft);
+  color: var(--eg-danger);
+}
+
+.eg-action-pill.is-other {
+  background: var(--eg-surface-sunken);
+  color: var(--eg-ink-3);
+}
+
+.eg-fact-list + .eg-table-wrap {
+  margin-top: 18px;
+}
+
+.eg-audit-diff {
+  min-width: 0;
+}
+
+.eg-audit-diff tbody th {
+  width: 34%;
+  color: var(--eg-ink-3);
+  font-weight: 500;
+  text-align: left;
+  vertical-align: top;
+}
+
+.eg-audit-diff td {
+  overflow-wrap: anywhere;
+}
+
+.eg-audit-diff .is-before {
+  color: var(--eg-ink-3);
+}
+
+.eg-limits-card {
+  max-width: 860px;
+}

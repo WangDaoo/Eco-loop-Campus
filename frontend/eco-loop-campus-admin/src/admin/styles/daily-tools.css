@@ -1,0 +1,176 @@
+/* Công cụ hằng ngày */
+
+/* Hộp thông báo */
+.eg-notification-list {
+  display: grid;
+  margin: 0 -20px -20px;
+  padding: 0;
+  list-style: none;
+}
+
+.eg-notification-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 24px;
+  padding: 14px 20px 14px 32px;
+  border-top: 1px solid var(--eg-line);
+}
+
+/* Chấm xanh đánh dấu tin chưa đọc */
+.eg-notification-item.is-unread {
+  background: radial-gradient(circle at 18px 24px, var(--eg-forest-500) 3.5px, transparent 4px);
+}
+
+.eg-notification-item strong {
+  font-weight: 500;
+}
+
+.eg-notification-item.is-unread strong {
+  font-weight: 600;
+}
+
+.eg-notification-item p {
+  margin-top: 2px;
+  color: var(--eg-ink-2);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+.eg-notification-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.eg-notification-side time {
+  color: var(--eg-ink-3);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .eg-notification-item {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .eg-notification-side {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+}
+
+.eg-tab-note {
+  color: var(--eg-ink-2);
+  font-size: 13.5px;
+}
+
+/* Fieldset trong form bên trong card */
+.eg-daily-fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.eg-form.eg-stock-form {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+@media (max-width: 860px) {
+  .eg-form.eg-stock-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Thread trao đổi phản hồi */
+.eg-thread {
+  display: grid;
+  gap: 14px;
+}
+
+.eg-thread .eg-card-head {
+  margin-bottom: 0;
+}
+
+.eg-thread-origin {
+  max-width: 80ch;
+  line-height: 1.55;
+}
+
+.eg-appeal-message {
+  margin-bottom: 16px;
+}
+
+.eg-thread-messages {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.eg-thread-msg {
+  display: grid;
+  gap: 4px;
+  padding: 10px 14px;
+  border-radius: var(--eg-radius);
+  background: var(--eg-surface-sunken);
+}
+
+.eg-thread-msg.is-admin {
+  background: var(--eg-forest-100);
+}
+
+.eg-thread-msg-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--eg-ink-3);
+  font-size: 12.5px;
+}
+
+.eg-thread-msg-meta strong {
+  color: var(--eg-ink);
+  font-weight: 600;
+}
+
+.eg-thread-msg-body {
+  color: var(--eg-ink);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+.eg-thread-note {
+  padding: 10px 14px;
+  border-radius: var(--eg-radius);
+  background: var(--eg-surface-sunken);
+  color: var(--eg-ink-3);
+  font-size: 13px;
+}
+
+.eg-reward-low-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: var(--eg-radius-sm);
+  background: var(--eg-warn-soft);
+  color: var(--eg-warn);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.eg-appeal-adj {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: var(--eg-radius);
+  background: var(--eg-surface-sunken);
+  color: var(--eg-ink-2);
+  font-size: 13.5px;
+}
+
+.eg-appeal-adj strong {
+  color: var(--eg-ink);
+}

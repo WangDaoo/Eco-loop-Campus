@@ -1,0 +1,252 @@
+/* Thùng rác / Trạm QR — style riêng của trang, nhập trong BinsPage.js.
+   Dùng token từ admin.css, prefix eg-bins-* và eg-qr-* và eg-map-picker*. */
+
+/* ---------- Cột mức đầy ---------- */
+
+.eg-bins-fill {
+  display: grid;
+  gap: 3px;
+  min-width: 100px;
+}
+
+.eg-bins-bar {
+  position: relative;
+  overflow: hidden;
+  height: 6px;
+  border-radius: 3px;
+  background: #e4ebe4;
+}
+
+.eg-bins-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--eg-forest-500);
+  transition: width 0.3s ease;
+}
+
+.eg-bins-bar > span.is-warning {
+  background: #d97706;
+}
+
+.eg-bins-pct {
+  color: var(--eg-ink-3);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.eg-bins-warn {
+  color: var(--eg-warn);
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 600;
+}
+
+/* ---------- Mã QR ---------- */
+
+.eg-qr-box {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  padding: 8px 0;
+  text-align: center;
+}
+
+.eg-qr-preview {
+  display: grid;
+  padding: 10px;
+  border: 1px solid var(--eg-line);
+  border-radius: var(--eg-radius);
+  background: #ffffff;
+  place-items: center;
+}
+
+.eg-qr-station {
+  display: grid;
+  gap: 2px;
+}
+
+.eg-qr-station strong {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.eg-qr-station span {
+  color: var(--eg-ink-3);
+  font-size: 13.5px;
+}
+
+.eg-qr-station .eg-qr-code-text {
+  margin-top: 4px;
+  color: var(--eg-ink-2);
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  font-variant-numeric: tabular-nums;
+}
+
+.eg-qr-details {
+  width: 100%;
+  color: var(--eg-ink-3);
+  font-size: 13px;
+  text-align: left;
+}
+
+.eg-qr-details summary {
+  width: max-content;
+  cursor: pointer;
+}
+
+.eg-qr-payload {
+  display: block;
+  overflow-wrap: anywhere;
+  margin-top: 8px;
+  padding: 7px 11px;
+  border-radius: var(--eg-radius-sm);
+  background: var(--eg-surface-sunken);
+  color: var(--eg-ink-3);
+  font-family: ui-monospace, monospace;
+  font-size: 12px;
+}
+
+.eg-qr-box .eg-form-actions {
+  justify-self: stretch;
+}
+
+/* Tờ in: chỉ xuất hiện khi in lúc hộp mã QR đang mở, các trang khác in bình thường. */
+.eg-print-sheet {
+  display: none;
+}
+
+@media print {
+  html:has(body.has-print-sheet),
+  body.has-print-sheet {
+    background: #ffffff !important;
+  }
+
+  body.has-print-sheet > *:not(.eg-print-sheet) {
+    display: none !important;
+  }
+
+  .eg-print-sheet {
+    display: grid;
+    justify-items: center;
+    gap: 6px;
+    padding-top: 24mm;
+    color: #000000;
+    text-align: center;
+  }
+
+  .eg-print-sheet h1 {
+    margin: 10px 0 0;
+    font-size: 28pt;
+    font-weight: 600;
+  }
+
+  .eg-print-sheet p {
+    margin: 0;
+    font-size: 14pt;
+  }
+
+  .eg-print-sheet .eg-print-brand,
+  .eg-print-sheet .eg-print-code {
+    font-weight: 600;
+  }
+
+  .eg-print-sheet .eg-print-hint {
+    margin-top: 12px;
+    font-size: 12pt;
+  }
+}
+
+/* ---------- Form trạm (eg-bin-form) ---------- */
+
+.eg-bin-form .eg-wide-field {
+  grid-column: 1 / -1;
+}
+
+/* ---------- Minimap chọn vị trí ---------- */
+
+.eg-map-field {
+  display: grid;
+  gap: 6px;
+}
+
+.eg-map-field > p {
+  margin: 0;
+  color: var(--eg-ink-2);
+  font-size: 13px;
+}
+
+.eg-map-picker {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--eg-line-strong);
+  border-radius: var(--eg-radius);
+  background: #eef3ef;
+  cursor: crosshair;
+  touch-action: none;
+  user-select: none;
+}
+
+/* Tỉ lệ lấy từ viewBox nên phần trăm trên khung khớp đúng khung bản đồ trường. */
+.eg-map-picker svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.eg-map-picker .is-road {
+  fill: none;
+  stroke: #ffffff;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 6;
+}
+
+.eg-map-picker .is-building {
+  fill: #cbd8ce;
+  stroke: #9fb1a5;
+  stroke-width: 1;
+}
+
+/* Hai mã do hệ thống sinh: chỉ để đối chiếu nên hiển thị phẳng, không giống ô nhập. */
+.eg-bin-codes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 12px;
+  padding-top: 14px;
+  border-top: 1px solid var(--eg-line);
+}
+
+.eg-bin-codes input[readonly] {
+  border-color: transparent;
+  background: var(--eg-surface-sunken);
+  color: var(--eg-ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.eg-map-marker {
+  position: absolute;
+  width: 20px;
+  height: 20px;
+  border: 3px solid #ffffff;
+  border-radius: 50%;
+  background: var(--eg-forest-600);
+  box-shadow: 0 1px 5px rgba(10, 26, 20, 0.5);
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+}
+
+/* ---------- Nội dung thùng ---------- */
+
+.eg-bin-contents {
+  display: grid;
+  gap: 14px;
+}
+
+.eg-bins-subhead {
+  margin: 6px 0 0;
+  font-size: 14.5px;
+  font-weight: 600;
+}

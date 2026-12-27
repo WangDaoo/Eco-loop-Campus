@@ -1,10 +1,11 @@
-import { CheckCircle, Eye, NotePencil, XCircle } from "@phosphor-icons/react";
+import { ArrowCounterClockwise, CheckCircle, Plus, XCircle } from "@phosphor-icons/react";
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import DataTable from "../components/DataTable";
 import Modal from "../components/Modal";
 import StatusBadge from "../components/StatusBadge";
 import Toast from "../components/Toast";
+import "../styles/feedback.css";
 import {
   FEEDBACK_PRIORITIES,
   FEEDBACK_STATUSES,
@@ -61,6 +62,7 @@ export default function FeedbackPage() {
   const [noteDraft, setNoteDraft] = useState("");
   const [createOpen, setCreateOpen] = useState(false);
   const [createForm, setCreateForm] = useState(() => makeCreateForm());
+  const [busy, setBusy] = useState(false);
 
   const showToast = (message, tone = "success") => {
     setToastTone(tone);
@@ -102,14 +104,16 @@ export default function FeedbackPage() {
   };
 
   const counts = useMemo(() => ({
-    open: rows.filter(isOpenFeedback).length,
+    waiting: rows.filter(item => item.status === "unread").length,
     processing: rows.filter(item => item.status === "in_progress").length,
     resolved: rows.filter(item => item.status === "resolved" || item.status === "read").length,
     high: rows.filter(item => isOpenFeedback(item) && item.priority === "high").length,
   }), [rows]);
 
   const patchFeedback = async (item, updates, successMessage) => {
+    setBusy(true);
     const response = await updateFeedbackItem(item, updates);
+    setBusy(false);
     setFeedback(current => current.map(row => row.id === item.id ? response.data : row));
     setError(response.error);
     showToast(successMessage);
@@ -118,7 +122,9 @@ export default function FeedbackPage() {
   };
 
   const changeStatus = async (item, status, message) => {
+    setBusy(true);
     const response = await updateFeedbackStatus(item, status);
+    setBusy(false);
     setFeedback(current => current.map(row => row.id === item.id ? response.data : row));
     setError(response.error);
     showToast(message);
@@ -133,7 +139,7 @@ export default function FeedbackPage() {
   const saveNote = async () => {
     if (!selected) return;
     const updated = await patchFeedback(selected, { adminNote: noteDraft }, "Đã lưu ghi chú phản hồi");
-    setSelected({ ...updated, bin: binMap[updated.binId] || null });
+    setSelected(updated);
   };
 
   const openCreate = () => {
@@ -164,9 +170,19 @@ export default function FeedbackPage() {
     setCreateOpen(false);
   };
 
+  const selectedBin = selected ? binMap[selected.binId] || null : null;
+
   const columns = [
-    { key: "userName", label: "Người gửi", render: row => <strong>{row.userName}</strong> },
-    { key: "category", label: "Loại", render: row => <span className="eg-muted-block">{row.category}</span> },
+    {
+      key: "userName",
+      label: "Người gửi / Loại",
+      render: row => (
+        <div className="eg-sender-cell">
+          <strong>{row.userName}</strong>
+          <span>{row.category}</span>
+        </div>
+      ),
+    },
     {
       key: "bin",
       label: "Thùng liên quan",
@@ -175,7 +191,7 @@ export default function FeedbackPage() {
           <strong>{row.bin.name}</strong>
           <span>{row.bin.location}</span>
         </div>
-      ) : <span className="eg-muted-block">Chưa gắn thùng</span>,
+      ) : <span className="eg-cell-muted">Chưa gắn thùng</span>,
     },
     {
       key: "priority",
@@ -183,35 +199,24 @@ export default function FeedbackPage() {
       render: row => <span className={priorityClass(row.priority)}>{getFeedbackPriorityLabel(row.priority)}</span>,
     },
     { key: "message", label: "Nội dung", render: row => <span className="eg-text-cell">{row.message}</span> },
-    { key: "status", label: "Trạng thái", render: row => <StatusBadge status={row.status}>{FEEDBACK_STATUSES[row.status]}</StatusBadge> },
-    { key: "timestamp", label: "Thời gian", render: row => formatDate(row.timestamp) },
+    {
+      key: "status",
+      label: "Trạng thái",
+      render: row => <StatusBadge status={row.status}>{FEEDBACK_STATUSES[row.status]}</StatusBadge>,
+    },
+    { key: "timestamp", label: "Thời gian", className: "is-nowrap", render: row => formatDate(row.timestamp) },
     {
       key: "action",
-      label: "Thao tác",
+      label: "",
       render: row => (
         <div className="eg-table-actions">
           {row.status === "unread" && (
-            <button type="button" className="eg-small-btn" aria-label={`Nhận xử lý ${row.id}`} onClick={() => changeStatus(row, "in_progress", "Đã nhận xử lý phản hồi")}>
-              <CheckCircle size={15} weight="bold" aria-hidden="true" />
-              Nhận xử lý
-            </button>
+            <button type="button" className="eg-small-btn" disabled={busy} aria-label={`Nhận xử lý ${row.id}`} onClick={() => changeStatus(row, "in_progress", "Đã nhận xử lý phản hồi")}>Nhận xử lý</button>
           )}
-          {row.status !== "resolved" && (
-            <button type="button" className="eg-small-btn success" aria-label={`Hoàn tất ${row.id}`} onClick={() => changeStatus(row, "resolved", "Đã đánh dấu xử lý xong")}>
-              <CheckCircle size={15} weight="bold" aria-hidden="true" />
-              Hoàn tất
-            </button>
+          {row.status === "in_progress" && (
+            <button type="button" className="eg-small-btn success" disabled={busy} aria-label={`Hoàn tất ${row.id}`} onClick={() => changeStatus(row, "resolved", "Đã đánh dấu xử lý xong")}>Hoàn tất</button>
           )}
-          {row.status !== "rejected" && (
-            <button type="button" className="eg-small-btn danger" aria-label={`Từ chối ${row.id}`} onClick={() => changeStatus(row, "rejected", "Đã từ chối phản hồi")}>
-              <XCircle size={15} weight="bold" aria-hidden="true" />
-              Từ chối
-            </button>
-          )}
-          <button type="button" className="eg-small-btn" aria-label={`Mở chi tiết ${row.id}`} onClick={() => openDetail(row)}>
-            <Eye size={15} weight="bold" aria-hidden="true" />
-            Chi tiết
-          </button>
+          <button type="button" className="eg-small-btn" aria-label={`Mở chi tiết ${row.id}`} onClick={() => openDetail(row)}>Chi tiết</button>
         </div>
       ),
     },
@@ -221,34 +226,31 @@ export default function FeedbackPage() {
     <div className="eg-page">
       <div className="eg-page-title">
         <div>
-          <span>Ý kiến vận hành</span>
           <h1>Phản hồi</h1>
+          <p>Tiếp nhận và xử lý ý kiến từ sinh viên về thùng rác và hệ thống.</p>
         </div>
         <div className="eg-button-row">
-          <button type="button" className="eg-primary-btn" onClick={openCreate}>Tạo phản hồi</button>
+          <button type="button" className="eg-primary-btn" onClick={openCreate}><Plus size={16} weight="bold" aria-hidden="true" />Tạo phản hồi</button>
         </div>
       </div>
 
-      {loading && <section className="eg-card eg-state-card">Đang tải phản hồi...</section>}
-      {error && <section className="eg-alert">Không tải được dữ liệu từ backend PostgreSQL. Kiểm tra cấu hình hoặc quyền truy cập.</section>}
+      {error && <section className="eg-alert">Không tải được dữ liệu. Kiểm tra kết nối mạng hoặc liên hệ quản trị hệ thống.</section>}
 
-      <section className="eg-feedback-kpis" aria-label="Tóm tắt phản hồi">
-        <article>
-          <span>Mở</span>
-          <strong>{counts.open}</strong>
-        </article>
-        <article>
-          <span>Đang xử lý</span>
-          <strong>{counts.processing}</strong>
-        </article>
-        <article>
-          <span>Đã xử lý</span>
-          <strong>{counts.resolved}</strong>
-        </article>
-        <article className="is-hot">
-          <span>Ưu tiên cao</span>
-          <strong>{counts.high}</strong>
-        </article>
+      <section className="eg-stat-grid" aria-label="Tóm tắt phản hồi">
+        {[
+          { label: "Chờ tiếp nhận", value: counts.waiting, hint: "Chưa có người nhận xử lý" },
+          { label: "Đang xử lý", value: counts.processing, hint: "Đã nhận, chưa hoàn tất" },
+          { label: "Cần làm gấp", value: counts.high, hint: "Chưa xong và có mức ưu tiên cao" },
+          { label: "Đã xử lý", value: counts.resolved, hint: `Trên tổng số ${rows.length} phản hồi` },
+        ].map(item => (
+          <article className="eg-stat-card" key={item.label}>
+            <div>
+              <span>{item.label}</span>
+              <strong>{loading ? <span className="eg-skeleton is-stat" aria-label="Đang tải" /> : item.value}</strong>
+              <small>{item.hint}</small>
+            </div>
+          </article>
+        ))}
       </section>
 
       <section className="eg-card">
@@ -257,7 +259,7 @@ export default function FeedbackPage() {
             Trạng thái
             <select aria-label="Trạng thái" value={filters.status} onChange={event => updateStatusFilter(event.target.value)}>
               <option value="all">Tất cả</option>
-              <option value="open">Chưa xử lý</option>
+              <option value="open">Chưa xong (chờ hoặc đang xử lý)</option>
               {Object.entries(FEEDBACK_STATUSES).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </select>
           </label>
@@ -276,11 +278,11 @@ export default function FeedbackPage() {
             </select>
           </label>
         </div>
-        <DataTable columns={columns} rows={filteredRows} emptyText="Chưa có phản hồi phù hợp." />
+        <DataTable columns={columns} rows={filteredRows} loading={loading} emptyText={rows.length ? "Không có phản hồi nào khớp bộ lọc." : "Chưa có phản hồi nào."} />
       </section>
 
       <Modal open={createOpen} title="Tạo phản hồi" onClose={() => setCreateOpen(false)}>
-        <form className="eg-form eg-feedback-form" onSubmit={createFeedback}>
+        <form className="eg-form" onSubmit={createFeedback}>
           <label>
             Người gửi
             <input value={createForm.userName} onChange={event => updateCreateForm("userName", event.target.value)} placeholder="Admin Eco-loop Campus" />
@@ -303,13 +305,13 @@ export default function FeedbackPage() {
               {Object.entries(FEEDBACK_PRIORITIES).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </select>
           </label>
-          <label>
+          <label className="eg-wide-field">
             Nội dung phản hồi
             <textarea value={createForm.message} onChange={event => updateCreateForm("message", event.target.value)} rows={4} />
           </label>
-          <div className="eg-button-row">
-            <button type="submit" className="eg-primary-btn">Lưu phản hồi</button>
+          <div className="eg-form-actions">
             <button type="button" className="eg-secondary-btn" onClick={() => setCreateOpen(false)}>Hủy</button>
+            <button type="submit" className="eg-primary-btn">Lưu phản hồi</button>
           </div>
         </form>
       </Modal>
@@ -317,29 +319,42 @@ export default function FeedbackPage() {
       <Modal open={Boolean(selected)} title="Chi tiết phản hồi" onClose={() => setSelected(null)}>
         {selected && (
           <div className="eg-feedback-detail">
-            <div>
-              <span>Người gửi</span>
-              <strong>{selected.userName}</strong>
+            <dl className="eg-fact-list">
+              <div><dt>Người gửi</dt><dd>{selected.userName}</dd></div>
+              <div><dt>Loại</dt><dd>{selected.category}</dd></div>
+              <div><dt>Thời gian</dt><dd>{formatDate(selected.timestamp)}</dd></div>
+              <div><dt>Mức độ</dt><dd><span className={priorityClass(selected.priority)}>{getFeedbackPriorityLabel(selected.priority)}</span></dd></div>
+              <div>
+                <dt>Thùng liên quan</dt>
+                <dd>{selectedBin ? <>{selectedBin.name}<small>{selectedBin.location}</small></> : "Chưa gắn thùng"}</dd>
+              </div>
+              <div><dt>Tình trạng</dt><dd><StatusBadge status={selected.status}>{FEEDBACK_STATUSES[selected.status]}</StatusBadge></dd></div>
+            </dl>
+            <blockquote className="eg-quote">{selected.message}</blockquote>
+            <div className="eg-form is-single">
+              <label>
+                Ghi chú xử lý
+                <textarea value={noteDraft} onChange={event => setNoteDraft(event.target.value)} rows={3} placeholder="Đã làm gì, ai phụ trách, hẹn khi nào xong…" />
+              </label>
             </div>
-            <div>
-              <span>Thùng liên quan</span>
-              <strong>{selected.bin?.name || binMap[selected.binId]?.name || "Chưa gắn thùng"}</strong>
-              <small>{selected.bin?.location || binMap[selected.binId]?.location || ""}</small>
-            </div>
-            <div>
-              <span>Nội dung</span>
-              <p>{selected.message}</p>
-            </div>
-            <label>
-              Ghi chú xử lý
-              <textarea value={noteDraft} onChange={event => setNoteDraft(event.target.value)} rows={4} />
-            </label>
-            <div className="eg-button-row">
-              <button type="button" className="eg-primary-btn" onClick={saveNote}>
-                <NotePencil size={17} weight="bold" aria-hidden="true" />
-                Lưu ghi chú
-              </button>
-              <button type="button" className="eg-secondary-btn" onClick={() => setSelected(null)}>Đóng</button>
+            <div className="eg-form-actions">
+              <div className="eg-actions-start">
+                {isOpenFeedback(selected) ? (
+                  <>
+                    <button type="button" className="eg-secondary-btn" disabled={busy} onClick={() => changeStatus(selected, "resolved", "Đã đánh dấu xử lý xong")}>
+                      <CheckCircle size={17} aria-hidden="true" />Đánh dấu đã xử lý
+                    </button>
+                    <button type="button" className="eg-danger-btn" disabled={busy} onClick={() => changeStatus(selected, "rejected", "Đã từ chối phản hồi")}>
+                      <XCircle size={17} aria-hidden="true" />Từ chối
+                    </button>
+                  </>
+                ) : (
+                  <button type="button" className="eg-secondary-btn" disabled={busy} onClick={() => changeStatus(selected, "in_progress", "Đã mở lại phản hồi")}>
+                    <ArrowCounterClockwise size={17} aria-hidden="true" />Mở lại
+                  </button>
+                )}
+              </div>
+              <button type="button" className="eg-primary-btn" disabled={busy || noteDraft === (selected.adminNote || "")} onClick={saveNote}>Lưu ghi chú</button>
             </div>
           </div>
         )}

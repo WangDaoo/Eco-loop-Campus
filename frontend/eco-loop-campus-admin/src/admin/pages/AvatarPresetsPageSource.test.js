@@ -9,14 +9,14 @@ test('AvatarPresetsPage lets admins manage server-provided avatar presets', () =
   expect(source).toMatch(/saveAvatarPreset/);
   expect(source).not.toMatch(/uploadAvatarPresetImage/);
   expect(source).toMatch(/type="file"/);
-  expect(source).toMatch(/Admin upload ảnh và đặt tên ảnh/);
+  expect(source).toMatch(/Ảnh đại diện để sinh viên và tình nguyện viên chọn/);
   expect(source).not.toMatch(/Supabase/);
 });
 
 test('AvatarPresetsPage keeps avatar management to code, name, and image upload only', () => {
   expect(source).toMatch(/Mã avatar/);
   expect(source).toMatch(/Tên avatar/);
-  expect(source).toMatch(/Upload ảnh/);
+  expect(source).toMatch(/"Ảnh mới" : "Ảnh"/);
   expect(source).not.toMatch(/URL ảnh/);
   expect(source).not.toMatch(/Thứ tự/);
   expect(source).not.toMatch(/Trạng thái/);
@@ -40,7 +40,8 @@ test('AvatarPresetsPage lets admins replace an existing avatar image without res
 
 test('AvatarPresetsPage lets admins delete an avatar preset from the backend', () => {
   expect(source).toMatch(/deleteAvatarPreset/);
-  expect(source).toMatch(/Xoá/);
-  expect(source).toMatch(/window\.confirm/);
-  expect(source).toMatch(/Đã xoá avatar/);
+  expect(source).toMatch(/Xóa/);
+  // Xóa qua modal xác nhận, không dùng window.confirm
+  expect(source).toMatch(/confirmDelete/);
+  expect(source).toMatch(/Đã xóa avatar/);
 });

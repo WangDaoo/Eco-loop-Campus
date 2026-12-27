@@ -1049,7 +1049,7 @@ test("loads dashboard data from PostgreSQL backend for admin users", async () =>
   render(<App />);
 
   expect(await screen.findByRole("heading", { name: /tổng quan quản trị/i })).toBeInTheDocument();
-  expect((await screen.findAllByText(/Dữ liệu PostgreSQL/i)).length).toBeGreaterThan(0);
+  expect(await screen.findByText(/Tất cả lượt quét đã lưu/i)).toBeInTheDocument();
   const adminNav = screen.getByRole("navigation", { name: /menu/i });
   expect(within(adminNav).getByRole("link", { name: /lượt quét/i })).toBeInTheDocument();
   expect(screen.getAllByText("Pin / nguy hại").length).toBeGreaterThan(0);
@@ -1123,7 +1123,7 @@ test("reports page filters real operations data and exports filtered csv", async
   expect(await screen.findByRole("heading", { name: /báo cáo/i })).toBeInTheDocument();
   await waitFor(() => expect(screen.getByLabelText(/tòa nhà/i)).toHaveValue("A1"));
   expect(screen.getByLabelText(/nhóm rác/i)).toHaveValue("Tái chế");
-  expect(await screen.findByText(/ecopoint đã cấp/i)).toBeInTheDocument();
+  expect(await screen.findByText("Ecopoint đã cấp")).toBeInTheDocument();
   expect(screen.getByText(/phản hồi mở/i)).toBeInTheDocument();
 
   fireEvent.click(screen.getByRole("button", { name: /xuất csv/i }));
@@ -1493,11 +1493,13 @@ test("users page locks and unlocks a user account", async () => {
   expect(await screen.findByRole("heading", { name: /người dùng \/ khoa/i })).toBeInTheDocument();
   const studentRow = (await screen.findByText("Nguyễn Minh Anh")).closest("tr");
   fireEvent.click(within(studentRow).getByRole("button", { name: "Khóa" }));
+  fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Khóa tài khoản" }));
 
   await waitFor(() => expect(mockSupabaseUpdate).toHaveBeenCalledWith("users", { status: "locked" }));
   expect(await within(studentRow).findByText("Đã khóa")).toBeInTheDocument();
 
   fireEvent.click(within(studentRow).getByRole("button", { name: "Mở khóa" }));
+  fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Mở khóa" }));
 
   await waitFor(() => expect(mockSupabaseUpdate).toHaveBeenCalledWith("users", { status: "active" }));
   expect(await within(studentRow).findByText("Hoạt động")).toBeInTheDocument();
@@ -1521,6 +1523,7 @@ test("users page resets toast tone after a successful status update", async () =
   fireEvent.click(screen.getByRole("button", { name: /đóng modal/i }));
   const studentRow = (await screen.findByText("Nguyễn Minh Anh")).closest("tr");
   fireEvent.click(within(studentRow).getByRole("button", { name: "Khóa" }));
+  fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Khóa tài khoản" }));
 
   await waitFor(() => expect(mockSupabaseUpdate).toHaveBeenCalledWith("users", { status: "locked" }));
   expect(await screen.findByText(/đã cập nhật trạng thái người dùng/i)).toBeInTheDocument();
@@ -1577,7 +1580,7 @@ test("model settings clamps invalid saved confidence threshold", async () => {
   render(<App />);
 
   expect(await screen.findByRole("heading", { name: /cài đặt model/i })).toBeInTheDocument();
-  expect(await screen.findByText(/ngưỡng cảnh báo confidence: 95%/i)).toBeInTheDocument();
+  await waitFor(() => expect(screen.getByRole("slider", { name: /ngưỡng độ tin cậy/i })).toHaveAttribute("aria-valuetext", "95%"));
 });
 
 test("model settings clamps negative saved threshold to the minimum", async () => {
@@ -1589,7 +1592,7 @@ test("model settings clamps negative saved threshold to the minimum", async () =
   render(<App />);
 
   expect(await screen.findByRole("heading", { name: /cài đặt model/i })).toBeInTheDocument();
-  expect(await screen.findByText(/ngưỡng cảnh báo confidence: 30%/i)).toBeInTheDocument();
+  await waitFor(() => expect(screen.getByRole("slider", { name: /ngưỡng độ tin cậy/i })).toHaveAttribute("aria-valuetext", "30%"));
 });
 
 test("model settings falls back non-numeric saved threshold to default", async () => {
@@ -1601,7 +1604,7 @@ test("model settings falls back non-numeric saved threshold to default", async (
   render(<App />);
 
   expect(await screen.findByRole("heading", { name: /cài đặt model/i })).toBeInTheDocument();
-  expect(await screen.findByText(/ngưỡng cảnh báo confidence: 65%/i)).toBeInTheDocument();
+  await waitFor(() => expect(screen.getByRole("slider", { name: /ngưỡng độ tin cậy/i })).toHaveAttribute("aria-valuetext", "65%"));
 });
 test("model settings writes clamped threshold payload to Supabase", async () => {
   window.location.hash = "#/model";
@@ -1609,7 +1612,9 @@ test("model settings writes clamped threshold payload to Supabase", async () => 
   render(<App />);
 
   expect(await screen.findByRole("heading", { name: /cài đặt model/i })).toBeInTheDocument();
-  fireEvent.change(screen.getByLabelText(/ngưỡng cảnh báo confidence/i), { target: { value: "1.8" } });
+  const slider = screen.getByRole("slider", { name: /ngưỡng độ tin cậy/i });
+  await waitFor(() => expect(slider).toBeEnabled());
+  fireEvent.change(slider, { target: { value: "1.8" } });
   fireEvent.click(screen.getByRole("button", { name: /lưu cài đặt/i }));
 
   await waitFor(() => expect(mockSupabaseUpsert).toHaveBeenCalledWith(expect.objectContaining({
@@ -1621,6 +1626,27 @@ test("model settings writes clamped threshold payload to Supabase", async () => 
   expect(await screen.findByText(/đã lưu cài đặt model/i)).toBeInTheDocument();
 });
 
+test("model settings saves the threshold back to the row it was read from", async () => {
+  mockTables.settings = [
+    { id: "main", threshold: 0.7, model_name: "Bản tháng 12", class_count: 10 },
+  ];
+  window.location.hash = "#/model";
+
+  render(<App />);
+
+  const slider = await screen.findByRole("slider", { name: /ngưỡng độ tin cậy/i });
+  await waitFor(() => expect(slider).toHaveAttribute("aria-valuetext", "70%"));
+  expect(screen.getByRole("button", { name: /lưu cài đặt/i })).toBeDisabled();
+  fireEvent.change(slider, { target: { value: "0.8" } });
+  fireEvent.click(screen.getByRole("button", { name: /lưu cài đặt/i }));
+
+  await waitFor(() => expect(mockSupabaseUpsert).toHaveBeenCalledWith(expect.objectContaining({
+    id: "main",
+    threshold: 0.8,
+    model_name: "Bản tháng 12",
+  })));
+});
+
 test("redesigned admin shell shows grouped navigation and command bar", async () => {
   render(<App />);
 
@@ -1628,7 +1654,7 @@ test("redesigned admin shell shows grouped navigation and command bar", async ()
   expect(screen.getByText("Vận hành")).toBeInTheDocument();
   expect(screen.getByText("Dữ liệu")).toBeInTheDocument();
   expect(screen.getByText("Hệ thống")).toBeInTheDocument();
-  expect(screen.getByText(/trực tuyến/i)).toBeInTheDocument();
+  expect(await screen.findByText(/trực tuyến/i)).toBeInTheDocument();
   expect(screen.getByText(/tình trạng campus/i)).toBeInTheDocument();
 });
 
@@ -1902,7 +1928,7 @@ test("dashboard shows a campus bin map with station details", async () => {
   expect(screen.queryByLabelText(/điểm đặt thùng rác trên bản đồ gis/i)).not.toBeInTheDocument();
   expect(screen.getByLabelText(/chi tiết điểm đặt thùng rác/i)).toBeInTheDocument();
   expect(await screen.findByText(/khu mô phỏng/i)).toBeInTheDocument();
-  expect(await screen.findByText(/sức chứa 54%/i)).toBeInTheDocument();
+  expect(await screen.findByText(/54% - ổn định/i)).toBeInTheDocument();
 });
 
 test("dashboard campus map normalizes malformed bin capacity and map coordinates", async () => {
@@ -1916,7 +1942,7 @@ test("dashboard campus map normalizes malformed bin capacity and map coordinates
 
   expect(await screen.findByRole("heading", { name: /bản đồ gis campus/i })).toBeInTheDocument();
   expect((await screen.findAllByText("Thùng dữ liệu lỗi")).length).toBeGreaterThan(0);
-  expect(await screen.findByText(/sức chứa 0% - ổn định/i)).toBeInTheDocument();
+  expect(await screen.findByText(/0% - ổn định/i)).toBeInTheDocument();
   expect(screen.getByText(/X 43%.*Y 73%/i)).toBeInTheDocument();
   expect(screen.queryByText(/NaN/i)).not.toBeInTheDocument();
   expect(screen.queryByText(/not-a-number/i)).not.toBeInTheDocument();
@@ -1955,7 +1981,7 @@ test("bins page creates a station and exposes QR scan link", async () => {
   fireEvent.change(within(dialog).getByLabelText(/tòa nhà/i), { target: { value: "B2" } });
   fireEvent.change(within(dialog).getByLabelText(/tầng/i), { target: { value: "1" } });
   expect(within(dialog).getByLabelText("Mã QR tự sinh")).toHaveValue(`ECL-ST-${generatedId}`);
-  fireEvent.change(within(dialog).getByLabelText(/sức chứa/i), { target: { value: "21" } });
+  fireEvent.change(within(dialog).getByLabelText(/mức đầy/i), { target: { value: "21" } });
   fireEvent.change(within(dialog).getByLabelText(/tọa độ x/i), { target: { value: "44" } });
   fireEvent.change(within(dialog).getByLabelText(/tọa độ y/i), { target: { value: "68" } });
   fireEvent.click(within(dialog).getByRole("button", { name: /lưu trạm/i }));
@@ -2042,7 +2068,7 @@ test("bins page edits a station without changing its id", async () => {
   fireEvent.change(within(dialog).getByLabelText(/tòa nhà/i), { target: { value: "A1" } });
   fireEvent.change(within(dialog).getByLabelText(/tầng/i), { target: { value: "2" } });
   expect(within(dialog).getByLabelText("Mã QR tự sinh")).toHaveValue("ECL-ST-BIN-A1-RECYCLE");
-  fireEvent.change(within(dialog).getByLabelText(/sức chứa/i), { target: { value: "86" } });
+  fireEvent.change(within(dialog).getByLabelText(/mức đầy/i), { target: { value: "86" } });
   fireEvent.change(within(dialog).getByLabelText(/trạng thái/i), { target: { value: "full" } });
   fireEvent.change(within(dialog).getByLabelText(/tọa độ x/i), { target: { value: "31" } });
   fireEvent.change(within(dialog).getByLabelText(/tọa độ y/i), { target: { value: "79" } });
@@ -2079,7 +2105,7 @@ test("bins page preserves detailed bin groups when editing a station", async () 
 
   const dialog = await screen.findByRole("dialog", { name: /sửa trạm qr/i });
   expect(within(dialog).getByLabelText(/nhóm rác/i)).toHaveValue("Nhựa");
-  fireEvent.change(within(dialog).getByLabelText(/sức chứa/i), { target: { value: "43" } });
+  fireEvent.change(within(dialog).getByLabelText(/mức đầy/i), { target: { value: "43" } });
   fireEvent.click(within(dialog).getByRole("button", { name: /lưu trạm/i }));
 
   await waitFor(() => expect(mockSupabaseUpsert).toHaveBeenCalledWith(expect.objectContaining({
@@ -2146,7 +2172,7 @@ test("bins page allows editing a station while keeping its own QR code", async (
 
   const dialog = await screen.findByRole("dialog", { name: /sửa trạm qr/i });
   expect(within(dialog).getByLabelText("Mã QR tự sinh")).toHaveValue("ECL-ST-BIN-A1-RECYCLE");
-  fireEvent.change(within(dialog).getByLabelText(/sức chứa/i), { target: { value: "64" } });
+  fireEvent.change(within(dialog).getByLabelText(/mức đầy/i), { target: { value: "64" } });
   fireEvent.click(within(dialog).getByRole("button", { name: /lưu trạm/i }));
 
   await waitFor(() => expect(mockSupabaseUpsert).toHaveBeenCalledWith(expect.objectContaining({
@@ -2167,7 +2193,7 @@ test("bins page clamps invalid capacity and map coordinates before saving", asyn
   const generatedId = within(dialog).getByLabelText("Mã thùng tự sinh").value;
   fireEvent.change(within(dialog).getByLabelText(/tên trạm/i), { target: { value: "Thùng kiểm tra biên" } });
   fireEvent.change(within(dialog).getByLabelText("Vị trí"), { target: { value: "Nhà D - tầng 1" } });
-  fireEvent.change(within(dialog).getByLabelText(/sức chứa/i), { target: { value: "150" } });
+  fireEvent.change(within(dialog).getByLabelText(/mức đầy/i), { target: { value: "150" } });
   fireEvent.change(within(dialog).getByLabelText(/tọa độ x/i), { target: { value: "-10" } });
   fireEvent.change(within(dialog).getByLabelText(/tọa độ y/i), { target: { value: "140" } });
   fireEvent.click(within(dialog).getByRole("button", { name: /lưu trạm/i }));
@@ -2468,9 +2494,14 @@ test("feedback page saves admin note and rejects feedback", async () => {
 
   await waitFor(() => expect(mockSupabaseUpdate).toHaveBeenCalledWith("feedback", expect.objectContaining({ admin_note: "Ảnh phản hồi không đủ rõ, cần gửi lại." })));
 
-  fireEvent.click(screen.getByRole("button", { name: /từ chối FB001/i }));
+  const reject = within(screen.getByRole("dialog")).getByRole("button", { name: /^từ chối$/i });
+  await waitFor(() => expect(reject).toBeEnabled());
+  fireEvent.click(reject);
 
-  await waitFor(() => expect(global.fetch).toHaveBeenCalledWith(expect.stringContaining("/api/admin/feedback/FB001"), expect.objectContaining({ method: "PATCH" })));
+  await waitFor(() => expect(global.fetch).toHaveBeenCalledWith(
+    expect.stringContaining("/api/admin/feedback/FB001"),
+    expect.objectContaining({ method: "PATCH", body: expect.stringContaining("\"rejected\"") }),
+  ));
   expect((await screen.findAllByText("Từ chối")).length).toBeGreaterThan(0);
 });
 test("dashboard map highlights bins that have open feedback", async () => {
@@ -2819,7 +2850,7 @@ test("AI tester rejects non-image upload files before calling backend", async ()
   const file = new File(["not image"], "notes.txt", { type: "text/plain" });
   fireEvent.change(document.querySelector('input[type="file"]'), { target: { files: [file] } });
 
-  expect(await screen.findByText(/chỉ chọn file ảnh/i)).toBeInTheDocument();
+  expect(await screen.findByText(/chỉ chọn tệp ảnh/i)).toBeInTheDocument();
   expect(document.querySelector(".eg-preview-image")).toBeNull();
   const predictButton = document.querySelectorAll("button.eg-primary-btn")[0];
   expect(predictButton).toBeDisabled();
@@ -2873,7 +2904,7 @@ test("AI tester rejects malformed backend responses without saving a prediction"
   fireEvent.change(await screen.findByLabelText(/chọn ảnh kiểm thử/i), { target: { files: [file] } });
   fireEvent.click(screen.getByRole("button", { name: /nhận diện thử/i }));
 
-  expect(await screen.findByText(/backend trả kết quả không hợp lệ/i)).toBeInTheDocument();
+  expect(await screen.findByText(/máy chủ AI trả về kết quả không hợp lệ/i)).toBeInTheDocument();
   expect(mockSupabaseUpsert).not.toHaveBeenCalledWith(expect.objectContaining({ status: "pending" }));
 });
 
@@ -2888,7 +2919,7 @@ test("AI tester rejects non-numeric backend confidence without saving a predicti
   fireEvent.change(await screen.findByLabelText(/chọn ảnh kiểm thử/i), { target: { files: [file] } });
   fireEvent.click(screen.getByRole("button", { name: /nhận diện thử/i }));
 
-  expect(await screen.findByText(/backend trả kết quả không hợp lệ/i)).toBeInTheDocument();
+  expect(await screen.findByText(/máy chủ AI trả về kết quả không hợp lệ/i)).toBeInTheDocument();
   expect(mockSupabaseUpsert).not.toHaveBeenCalledWith(expect.objectContaining({ status: "pending" }));
   expect(screen.queryByText("NaN%")).not.toBeInTheDocument();
 });
@@ -2918,7 +2949,7 @@ test("AI tester shows request failures without saving a prediction", async () =>
   fireEvent.change(await screen.findByLabelText(/chọn ảnh kiểm thử/i), { target: { files: [file] } });
   fireEvent.click(screen.getByRole("button", { name: /nhận diện thử/i }));
 
-  expect(await screen.findByText(/Backend AI public chưa kết nối hoặc tunnel đã hết hạn/i)).toBeInTheDocument();
+  expect(await screen.findByText(/chưa kết nối được máy chủ AI/i)).toBeInTheDocument();
   expect(mockSupabaseUpsert).not.toHaveBeenCalledWith(expect.objectContaining({ status: "pending" }));
 });
 test("AI tester reads QR binId and saves predictions against that station", async () => {
@@ -3267,6 +3298,8 @@ test("ecopoints page shows recycling submissions awaiting admin review and lets 
   expect(screen.getByRole("link", { name: /xem ảnh/i })).toHaveAttribute("href", "https://storage.example/proof.jpg");
 
   fireEvent.click(screen.getByRole("button", { name: /từ chối giao dịch eco-review-001/i }));
+  expect(global.fetch).not.toHaveBeenCalledWith(expect.stringContaining("/sub-review/reject"), expect.anything());
+  fireEvent.click(await screen.findByRole("button", { name: /^từ chối giao dịch$/i }));
 
   await waitFor(() => expect(global.fetch).toHaveBeenCalledWith(
     expect.stringContaining("/api/mobile/recycling-submissions/sub-review/reject"),
@@ -3377,8 +3410,8 @@ test("ecopoints page blocks negative point rule values", async () => {
 
   expect(await screen.findByRole("heading", { name: /ecopoint/i })).toBeInTheDocument();
   fireEvent.click(screen.getByRole("tab", { name: /quy tắc điểm/i }));
-  const recycleRuleCard = (await screen.findByRole("heading", { name: /rác tái chế hợp lệ/i })).closest("section");
-  fireEvent.change(within(recycleRuleCard).getByRole("spinbutton"), { target: { value: "-9" } });
+  const recycleRuleRow = (await screen.findByText(/^rác tái chế hợp lệ$/i)).closest("tr");
+  fireEvent.change(within(recycleRuleRow).getByRole("spinbutton"), { target: { value: "-9" } });
   fireEvent.click(screen.getByRole("button", { name: /lưu quy tắc điểm/i }));
 
   expect(await screen.findByText(/điểm quy tắc không được âm/i)).toBeInTheDocument();
@@ -3398,7 +3431,7 @@ test("admins can subtract manual Ecopoint adjustments", async () => {
   fireEvent.change(await screen.findByLabelText(/người nhận điểm/i), { target: { value: "SV001" } });
   fireEvent.change(screen.getByLabelText(/số điểm/i), { target: { value: "-15" } });
   fireEvent.change(screen.getByLabelText(/lý do/i), { target: { value: "Điều chỉnh sai lượt cộng" } });
-  fireEvent.click(screen.getByRole("button", { name: /cộng điểm thủ công/i }));
+  fireEvent.click(screen.getByRole("button", { name: /trừ điểm thủ công/i }));
 
   await waitFor(() => expect(global.fetch).toHaveBeenCalledWith(expect.stringContaining("/api/admin/point-adjustments"), expect.objectContaining({ method: "POST" })));
   expect(mockTables.users.find(user => user.id === "SV001").points).toBe(230);
@@ -3447,6 +3480,8 @@ test("admins can cancel fulfilled reward batches", async () => {
   fireEvent.click(screen.getByRole("tab", { name: /đổi thưởng/i }));
   expect((await screen.findAllByText("BATCH-REJECT")).length).toBeGreaterThan(0);
   fireEvent.click(screen.getByRole("button", { name: /hoàn tác đổi thưởng/i }));
+  expect(global.fetch).not.toHaveBeenCalledWith(expect.stringContaining("/finalize"), expect.anything());
+  fireEvent.click(await screen.findByRole("button", { name: /hoàn tác và hoàn điểm/i }));
 
   await waitFor(() => expect(global.fetch).toHaveBeenCalledWith(expect.stringContaining("/api/admin/reward-redemption-batches/BATCH-REJECT/finalize"), expect.objectContaining({ method: "POST" })));
   expect(await screen.findByText("Đã hủy")).toBeInTheDocument();
@@ -3567,7 +3602,8 @@ test("ecopoints page lets admins manage reward products", async () => {
   expect(await screen.findByRole("heading", { name: /sản phẩm đổi thưởng/i })).toBeInTheDocument();
   expect(await screen.findByText("Cà phê căn tin")).toBeInTheDocument();
 
-  fireEvent.change(screen.getByLabelText(/tên sản phẩm/i), { target: { value: "Bình nước Eco-loop" } });
+  fireEvent.click(screen.getByRole("button", { name: /thêm sản phẩm/i }));
+  fireEvent.change(await screen.findByLabelText(/tên sản phẩm/i), { target: { value: "Bình nước Eco-loop" } });
   fireEvent.change(screen.getByLabelText(/điểm cần đổi/i), { target: { value: "450" } });
   fireEvent.change(screen.getByLabelText(/mô tả sản phẩm/i), { target: { value: "Bình nước dùng nhiều lần" } });
   fireEvent.click(screen.getByRole("button", { name: /lưu sản phẩm đổi thưởng/i }));

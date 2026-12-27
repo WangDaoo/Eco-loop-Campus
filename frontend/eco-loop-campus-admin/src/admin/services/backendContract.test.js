@@ -18,7 +18,13 @@ test("admin adapters consume canonical camelCase payloads and tolerate optional 
 
 test.each(fixtures.errors)("admin surfaces $status $code instead of reporting local success", async error => {
   global.fetch = jest.fn().mockResolvedValue({ ok: false, status: error.status, json: async () => error });
-  await expect(__testing.requestBackend("/contract-error")).rejects.toThrow(error.detail);
+  const sentences = { REWARD_BATCH_NOT_FOUND: "Không tìm thấy mã đổi thưởng.", STUDENT_CODE_EXISTS: "Mã sinh viên này đã được dùng cho tài khoản khác." };
+  await expect(__testing.requestBackend("/contract-error")).rejects.toThrow(sentences[error.code] || error.detail);
+});
+
+test("admin shows a sentence instead of a raw server code", async () => {
+  global.fetch = jest.fn().mockResolvedValue({ ok: false, status: 409, json: async () => ({ detail: "REWARD_OUT_OF_STOCK" }) });
+  await expect(__testing.requestBackend("/contract-error")).rejects.toThrow("Phần thưởng đã hết trong kho.");
 });
 
 test("admin surfaces malformed JSON and offline backend errors", async () => {

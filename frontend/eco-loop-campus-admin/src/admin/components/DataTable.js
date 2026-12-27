@@ -15,13 +15,17 @@ function formatCellValue(value) {
   return value;
 }
 
-export default function DataTable({ columns, rows, emptyText = "Không có dữ liệu" }) {
+/**
+ * Trên điện thoại mỗi dòng gập thành một thẻ, nhãn lấy từ `data-label`.
+ * Bảng ít cột vừa màn hình hẹp thì đặt `compact` để giữ nguyên dạng bảng.
+ */
+export default function DataTable({ columns, rows, emptyText = "Không có dữ liệu", loading = false, compact = false }) {
   const safeColumns = Array.isArray(columns) ? columns : [];
   const safeRows = Array.isArray(rows) ? rows : [];
 
   return (
     <div className="eg-table-wrap">
-      <table className="eg-table">
+      <table className={compact ? "eg-table is-compact" : "eg-table"} aria-busy={loading || undefined}>
         <thead>
           <tr>
             {safeColumns.map(column => (
@@ -33,8 +37,12 @@ export default function DataTable({ columns, rows, emptyText = "Không có dữ 
           {safeRows.length ? safeRows.map((row, rowIndex) => (
             <tr key={row.id || rowIndex}>
               {safeColumns.map(column => (
-                <td key={column.key} className={column.className}>{column.render ? column.render(row) : formatCellValue(row[column.key])}</td>
+                <td key={column.key} className={column.className} data-label={column.label || undefined}>{column.render ? column.render(row) : formatCellValue(row[column.key])}</td>
               ))}
+            </tr>
+          )) : loading ? [0, 1, 2, 3].map(index => (
+            <tr key={`loading-${index}`} aria-hidden="true">
+              {safeColumns.map(column => <td key={column.key}><span className="eg-skeleton" /></td>)}
             </tr>
           )) : (
             <tr>

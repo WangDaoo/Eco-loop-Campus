@@ -51,11 +51,13 @@ test("partner opens only the linked batch and submits actual weights with receiv
   fireEvent.change(screen.getByLabelText("Họ tên người nhận"), {
     target: { value: "Người nhận A" },
   });
-  fireEvent.change(
-    screen.getByLabelText("Ghi chú tiếp nhận và lý do chênh lệch"),
-    { target: { value: "Chênh lệch cân tại điểm nhận" } },
-  );
-  fireEvent.click(screen.getByRole("button", { name: "Xác nhận thực nhận" }));
+  // Cân thiếu 0,2 kg: phải nêu lý do trước khi gửi.
+  expect(screen.getByText("Thiếu 0,2 kg")).toBeInTheDocument();
+  expect(screen.getByLabelText("Lý do chênh lệch")).toBeRequired();
+  fireEvent.change(screen.getByLabelText("Lý do chênh lệch"), {
+    target: { value: "Chênh lệch cân tại điểm nhận" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Xác nhận đã nhận" }));
   await waitFor(() =>
     expect(confirmPartnerHandover).toHaveBeenCalledWith("private-token", {
       receivedBy: "Người nhận A",
@@ -67,6 +69,6 @@ test("partner opens only the linked batch and submits actual weights with receiv
     "Đã ghi nhận xác nhận thực nhận",
   );
   expect(
-    screen.queryByRole("button", { name: "Xác nhận thực nhận" }),
+    screen.queryByRole("button", { name: "Xác nhận đã nhận" }),
   ).not.toBeInTheDocument();
 });

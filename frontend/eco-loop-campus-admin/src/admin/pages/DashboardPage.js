@@ -107,7 +107,7 @@ function makePriorityItems(predictions, bins, feedback, confidenceThreshold = LO
       href: "/bins?status=attention",
       tone: "green",
       title: `${binAlerts.length} thùng cần kiểm tra`,
-      detail: `Bảo trì hoặc sức chứa từ ${BIN_CAPACITY_WARNING}%`,
+      detail: `Bảo trì hoặc đầy từ ${BIN_CAPACITY_WARNING}%`,
       meta: `${first.name} · ${first.location}`,
     });
   }
@@ -328,7 +328,7 @@ export default function DashboardPage() {
       </div>
 
       <div className="eg-stat-grid">
-        <StatCard title="Tổng lượt quét" value={predictions.length} hint="Dữ liệu PostgreSQL" tone="blue" icon={ChartLineUp} />
+        <StatCard title="Tổng lượt quét" value={predictions.length} hint="Tất cả lượt quét đã lưu" tone="blue" icon={ChartLineUp} />
         <StatCard title="Chờ duyệt" value={pendingCount} hint="Cần quản trị viên kiểm tra" tone="orange" icon={Clock} />
         <StatCard title="Thùng cần kiểm tra" value={binAttentionCount} hint={`${bins.length} điểm thu gom`} tone="red" icon={Trash} />
         <StatCard title="Ecopoint đã cấp" value={totalAwardedPoints} hint={`${awards.length} lượt cộng điểm · ${totalUserPoints} điểm người dùng`} tone="green" icon={Coins} />

@@ -1,0 +1,29 @@
+/* Trang Loại rác & nhiệm vụ */
+
+/* Trạng thái tạm ngừng */
+.eg-catalog-inactive td {
+  opacity: 0.6;
+}
+
+/* Nhãn loại hoạt động cho nhiệm vụ */
+.eg-event-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--eg-ink-3);
+  font-size: 12.5px;
+}
+
+/* Hộp cảnh báo khi nhiệm vụ đã có người tham gia */
+.eg-lock-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--eg-warn-line);
+  border-radius: var(--eg-radius);
+  background: var(--eg-warn-soft);
+  color: var(--eg-warn);
+  font-size: 13px;
+  line-height: 1.5;
+}

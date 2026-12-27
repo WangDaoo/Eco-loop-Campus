@@ -15,7 +15,7 @@ test('BinsPage uses generated Eco-loop station codes instead of free-form identi
   expect(source).toMatch(/buildNextStationId/);
   expect(source).toMatch(/Mã thùng tự sinh/);
   expect(source).toMatch(/Mã QR tự sinh/);
-  expect(source).toMatch(/campusTopo/);
+  expect(source).toMatch(/CampusPositionPicker/);
   expect(source).not.toMatch(/<label>Mã QR<input/);
   expect(source).not.toMatch(/`QR-\$\{id\}`/);
 });
@@ -32,4 +32,13 @@ test('BinsPage exposes current contents and collection history for each bin', ()
   expect(source).toMatch(/Đã thu gom/);
   expect(source).toMatch(/Nội dung hiện tại/);
   expect(source).toMatch(/Lịch sử thu gom/);
+});
+
+test('BinsPage prints the station sheet alone and leaves other pages printable', () => {
+  const css = readFileSync(join(__dirname, '../styles/bins.css'), 'utf8');
+
+  expect(source).toMatch(/createPortal\(\s*<div className="eg-print-sheet"/);
+  expect(source).toMatch(/classList\.add\("has-print-sheet"\)/);
+  expect(css).toMatch(/body\.has-print-sheet > \*:not\(\.eg-print-sheet\)/);
+  expect(css).not.toMatch(/^\s*body > \*/m);
 });

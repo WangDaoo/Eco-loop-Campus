@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import IntegrityPage from "./IntegrityPage";
 import {
   loadAuditLog,
@@ -29,6 +29,7 @@ beforeEach(() => {
 
 test("admin can configure quantity limits and retain form values on failure", async () => {
   render(<IntegrityPage />);
+  fireEvent.click(screen.getByRole("button", { name: "Ngưỡng bất thường" }));
   const input = await screen.findByLabelText("Số món tối đa mỗi lượt gửi");
   fireEvent.change(input, { target: { value: "15" } });
   fireEvent.click(screen.getByRole("button", { name: "Lưu ngưỡng" }));
@@ -63,11 +64,25 @@ test("audit supports resource filtering and pagination", async () => {
   });
   render(<IntegrityPage />);
   expect(await screen.findByText("student-1")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Xem thay đổi của student-1" }));
+  const dialog = screen.getByRole("dialog");
+  expect(within(dialog).getByRole("row", { name: "Trạng thái Đang hoạt động Đã khóa" })).toBeInTheDocument();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Đóng modal" }));
   fireEvent.click(screen.getByRole("button", { name: "Xem nhật ký cũ hơn" }));
   await waitFor(() => expect(loadAuditLog).toHaveBeenCalledWith("", 101));
   fireEvent.change(screen.getByLabelText("Nhóm dữ liệu"), {
     target: { value: "users" },
   });
-  fireEvent.click(screen.getByRole("button", { name: "Tải nhật ký" }));
   await waitFor(() => expect(loadAuditLog).toHaveBeenCalledWith("users", null));
+});
+
+test("a failed audit load keeps the limits usable and can be retried", async () => {
+  loadAuditLog.mockRejectedValueOnce(new Error("Mất kết nối"));
+  render(<IntegrityPage />);
+  expect(await screen.findByRole("alert")).toHaveTextContent("Mất kết nối");
+  fireEvent.click(screen.getByRole("button", { name: "Thử lại" }));
+  await waitFor(() => expect(loadAuditLog).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
+  fireEvent.click(screen.getByRole("button", { name: "Ngưỡng bất thường" }));
+  expect(screen.getByLabelText("Số món tối đa mỗi lượt gửi")).toBeInTheDocument();
 });

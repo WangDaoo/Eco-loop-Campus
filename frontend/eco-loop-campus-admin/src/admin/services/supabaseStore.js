@@ -53,17 +53,40 @@ function authHeaders(extra = {}) {
   };
 }
 
+const SERVER_ERROR_MESSAGES = {
+  SESSION_EXPIRED: "Phiên đăng nhập đã hết hiệu lực. Hãy đăng nhập lại.",
+  INVALID_RESET_CODE: "Mã khôi phục không hợp lệ, đã hết hạn hoặc vượt số lần thử.",
+  EMAIL_SERVICE_UNAVAILABLE: "Dịch vụ email chưa sẵn sàng. Hãy liên hệ quản trị viên.",
+  INVALID_RISK_SETTINGS: "Ngưỡng kiểm tra phải nằm trong khoảng 0 đến 1.000.000.",
+  INVALID_POINT_RATES: "Mức điểm phải là số nguyên từ 0 đến 1.000.000 và danh mục loại rác phải có dữ liệu.",
+  REWARD_BATCH_EXPIRED: "Mã đổi thưởng đã hết hạn. Sinh viên cần tạo mã mới.",
+  REWARD_BATCH_ALREADY_PROCESSED: "Mã đổi thưởng này đã được xử lý trước đó.",
+  REWARD_BATCH_NOT_FOUND: "Không tìm thấy mã đổi thưởng.",
+  INVALID_REDEMPTION_STATUS: "Mã đổi thưởng đã đổi trạng thái. Tải lại trang để xem trạng thái mới.",
+  INVALID_REDEMPTION_ACTOR: "Tài khoản này không được duyệt đổi thưởng.",
+  REWARD_OUT_OF_STOCK: "Phần thưởng đã hết trong kho.",
+  INSUFFICIENT_POINTS: "Sinh viên không còn đủ điểm để đổi phần thưởng này.",
+  POINT_BALANCE_WOULD_BE_NEGATIVE: "Không trừ được: số điểm còn lại sẽ âm.",
+  INVALID_MANUAL_POINT: "Số điểm điều chỉnh không hợp lệ.",
+  INVALID_MANUAL_POINT_ACTOR: "Tài khoản này không được điều chỉnh điểm.",
+  USER_NOT_FOUND: "Không tìm thấy người dùng.",
+  STUDENT_CODE_EXISTS: "Mã sinh viên này đã được dùng cho tài khoản khác.",
+  SUBMISSION_NOT_FOUND: "Không tìm thấy giao dịch gửi rác.",
+  INVALID_SUBMISSION_STATUS: "Giao dịch đã đổi trạng thái. Tải lại trang để xem trạng thái mới.",
+  SUBMISSION_ACTOR_MISMATCH: "Giao dịch này đang do người khác xử lý.",
+  PROOF_IMAGE_REQUIRED: "Giao dịch chưa có ảnh minh chứng nên chưa duyệt được.",
+  RISK_REVIEW_REQUIRED: "Giao dịch có cảnh báo. Hãy ghi lý do kiểm tra trước khi duyệt.",
+  REVIEW_REASON_REQUIRED: "Hãy ghi lý do kiểm tra.",
+  INVALID_QUANTITY: "Số lượng phải lớn hơn 0.",
+  MISSION_HAS_PROGRESS: "Nhiệm vụ đã có sinh viên tham gia nên không đổi được phần này.",
+  MISSION_EVENT_REQUIRED: "Hãy chọn hoạt động dùng để tính tiến độ nhiệm vụ.",
+};
+
 async function readError(response) {
   try {
     const payload = await response.json();
-    const messages = {
-      SESSION_EXPIRED: "Phiên đăng nhập đã hết hiệu lực. Hãy đăng nhập lại.",
-      INVALID_RESET_CODE: "Mã khôi phục không hợp lệ, đã hết hạn hoặc vượt số lần thử.",
-      EMAIL_SERVICE_UNAVAILABLE: "Dịch vụ email chưa sẵn sàng. Hãy liên hệ quản trị viên.",
-      INVALID_RISK_SETTINGS: "Ngưỡng kiểm tra phải nằm trong khoảng 0 đến 1.000.000.",
-      INVALID_POINT_RATES: "Mức điểm phải là số nguyên từ 0 đến 1.000.000 và danh mục loại rác phải có dữ liệu.",
-    };
-    if (messages[payload?.code || payload?.detail]) return messages[payload.code || payload.detail];
+    const known = SERVER_ERROR_MESSAGES[payload?.code] || SERVER_ERROR_MESSAGES[payload?.detail];
+    if (known) return known;
     return payload?.detail || payload?.error || payload?.message || `Backend lỗi HTTP ${response.status}`;
   } catch {
     return `Backend lỗi HTTP ${response.status}`;
@@ -904,7 +927,7 @@ function normalizeClassCount(value) {
 
 function toSettings(settings) {
   return {
-    id: "model",
+    id: settings.id || "model",
     threshold: normalizeModelThreshold(settings.threshold),
     model_name: settings.modelName || "MobileNetV2",
     class_count: normalizeClassCount(settings.classCount),
@@ -1398,8 +1421,9 @@ export async function getModelSettings() {
   return result(rows.data[0] || { threshold: 0.65, modelName: "MobileNetV2", classCount: WASTE_CLASSES.length }, BACKEND, rows.error);
 }
 
-export async function saveModelThreshold(threshold) {
-  const payload = { threshold: normalizeModelThreshold(threshold), modelName: "MobileNetV2", classCount: WASTE_CLASSES.length, updatedAt: new Date().toISOString() };
+// `current` là dòng cài đặt đang đọc: phải lưu lại đúng dòng đó, nếu không ngưỡng mới sẽ mất khi tải lại trang.
+export async function saveModelThreshold(threshold, current = {}) {
+  const payload = { id: current.id, threshold: normalizeModelThreshold(threshold), modelName: current.modelName || "MobileNetV2", classCount: WASTE_CLASSES.length, updatedAt: new Date().toISOString() };
   return saveResource("settings", toSettings(payload), fromSettings);
 }
 

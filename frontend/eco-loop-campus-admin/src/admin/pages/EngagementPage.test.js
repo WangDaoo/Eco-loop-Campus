@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import EngagementPage from "./EngagementPage";
 import ModelVersionsPanel from "../components/ModelVersionsPanel";
 import { requestBackend } from "../services/supabaseStore";
@@ -50,6 +50,8 @@ test("funding submits the campaign, evidence reference and actual received amoun
   render(<EngagementPage />);
   await screen.findByRole("button", { name: "Sửa Tuần xanh" });
   fireEvent.click(screen.getByRole("button", { name: "Tài trợ" }));
+  // Form ghi nhận nằm trong modal — cần mở modal trước
+  fireEvent.click(screen.getByRole("button", { name: "Ghi nhận chứng từ mới" }));
   fireEvent.change(screen.getByLabelText("Chiến dịch nhận tài trợ"), {
     target: { value: "c" },
   });
@@ -96,42 +98,42 @@ test("impact report leaves CO2 unestimated when no factor exists", async () => {
   ).toBeInTheDocument();
 });
 
+const modelVersion = (id, name) => ({
+  id,
+  name,
+  artifactName: `${id}.h5`,
+  sha256: "abc",
+  metrics: {},
+  inferenceCount: 0,
+  meanConfidence: null,
+  meanLatencyMs: null,
+});
+
 test("model activation requires a reason and preserves checksum rejection from server", async () => {
   requestBackend.mockResolvedValue({
     data: {
       classKeys: ["paper"],
       artifacts: [],
-      activeDeploymentId: 1,
-      serving: { name: "Bản trước" },
-      deployments: [],
-      versions: [
-        {
-          id: "v2",
-          name: "Bản mới",
-          artifactName: "next.h5",
-          sha256: "abc",
-          metrics: {},
-          inferenceCount: 0,
-          meanConfidence: null,
-          meanLatencyMs: null,
-        },
-      ],
+      activeDeploymentId: 7,
+      serving: { versionId: "v1", name: "Bản trước" },
+      deployments: [{ id: 7, versionId: "v1", name: "Bản trước", note: "", createdAt: "2026-12-01T08:00:00Z" }],
+      versions: [modelVersion("v1", "Bản trước"), modelVersion("v2", "Bản mới")],
     },
   });
   render(<ModelVersionsPanel />);
-  const button = await screen.findByRole("button", {
-    name: "Kích hoạt / chuyển lại Bản mới",
-  });
-  expect(button).toBeDisabled();
-  fireEvent.change(screen.getByLabelText("Lý do kích hoạt / chuyển lại"), {
-    target: { value: "Thử bản đánh giá mới" },
-  });
+  // Bản đang chạy được nhận ra qua lượt kích hoạt, không so trực tiếp hai loại mã.
+  expect(await screen.findByText("Đang dùng")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Kích hoạt Bản trước" })).not.toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: "Kích hoạt Bản mới" }));
+  const dialog = within(screen.getByRole("dialog"));
+  const confirm = dialog.getByRole("button", { name: "Xác nhận kích hoạt" });
+  expect(confirm).toBeDisabled();
+  const reason = dialog.getByLabelText(/Lý do kích hoạt/);
+  fireEvent.change(reason, { target: { value: "Thử bản đánh giá mới" } });
   requestBackend.mockRejectedValueOnce(new Error("MODEL_ARTIFACT_CHANGED"));
-  fireEvent.click(button);
-  expect(await screen.findByRole("status")).toHaveTextContent(
-    "Tệp model đã thay đổi",
-  );
-  expect(screen.getByText(/Tiến trình hiện tại đã dùng/)).toHaveTextContent(
-    "Bản trước",
-  );
+  fireEvent.click(confirm);
+
+  expect(await dialog.findByRole("alert")).toHaveTextContent(/Tệp model đã thay đổi/);
+  expect(reason).toHaveValue("Thử bản đánh giá mới");
 });

@@ -1,10 +1,12 @@
-import { CheckCircle, WarningCircle, X } from "@phosphor-icons/react";
+import { CheckCircle, Info, WarningCircle, X } from "@phosphor-icons/react";
+
+const ICONS = { success: CheckCircle, danger: WarningCircle, info: Info };
 
 export default function Toast({ message, tone = "success", onClose }) {
   if (!message) return null;
   const normalizedTone = String(tone || "success").trim().toLowerCase();
-  const safeTone = normalizedTone === "danger" ? "danger" : "success";
-  const Icon = safeTone === "danger" ? WarningCircle : CheckCircle;
+  const safeTone = ICONS[normalizedTone] ? normalizedTone : "success";
+  const Icon = ICONS[safeTone];
 
   return (
     <div className={`eg-toast tone-${safeTone}`} role="status">
