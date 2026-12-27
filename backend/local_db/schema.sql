@@ -599,10 +599,11 @@ begin
   if v_text like '%cardboard%' or v_text like '%carton%' then return 'cardboard'; end if;
   if v_text like '%clothes%' or v_text like '%vai%' or v_text like '%vải%' or v_text like '%quan_ao%' then return 'clothes'; end if;
   if v_text like '%glass%' or v_text like '%thuy_tinh%' or v_text like '%thủy tinh%' then return 'glass'; end if;
-  if v_text like '%metal%' or v_text like '%kim_loai%' or v_text like '%kim loại%' then return 'metal'; end if;
+  if v_text like '%metal%' or v_text like '%kim_loai%' or v_text like '%kim loại%' or v_text like '%nhôm%' or v_text like '%alumin%' then return 'metal'; end if;
+  -- Xét giày dép trước giấy: "giay_dep" cũng khớp '%giay%'.
+  if v_text like '%shoes%' or v_text like '%giay_dep%' or v_text like '%giày dép%' then return 'shoes'; end if;
   if v_text like '%paper%' or v_text like '%giay%' or v_text like '%giấy%' then return 'paper'; end if;
   if v_text like '%plastic%' or v_text like '%nhua%' or v_text like '%nhựa%' then return 'plastic'; end if;
-  if v_text like '%shoes%' or v_text like '%giay_dep%' or v_text like '%giày dép%' then return 'shoes'; end if;
   return 'trash';
 end;
 $$;

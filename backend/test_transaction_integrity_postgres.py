@@ -80,6 +80,26 @@ def test_legacy_catalog_ids_match_ai_rules_and_show_conflicts(db, api_client):
     assert row["legacyRules"] == [{"id": "TEST-LEGACY", "points": 19, "enabled": True}]
 
 
+@pytest.mark.parametrize(("waste_id", "name", "expected"), [
+    ("UTEHY_WASTE_CAN", "Lon nhôm", "metal"),
+    ("waste-can", "Lon kim loại", "metal"),
+    ("waste-aluminium", "Aluminium can", "metal"),
+    ("giay_dep", "Giày dép cũ", "shoes"),
+    ("waste-paper", "Giấy văn phòng", "paper"),
+    ("waste-other", "Nhóm rác khác", "trash"),
+])
+def test_waste_names_map_to_the_matching_ai_class(db, waste_id, name, expected):
+    assert execute(db, "select ai_training_class_for_waste(%s, %s)", (waste_id, name))[0][0] == expected
+
+
+def test_aluminium_cans_are_reported_as_recyclable(db, api_client):
+    execute(db, "insert into waste_types(id,name,unit,point_per_unit,status) values ('TEST_WASTE_CAN','Lon nhôm','lon',10,'active')")
+    response = api_client.get("/api/admin/integrity/point-rates", headers=api_login(api_client))
+    row = next(item for item in response.json()["data"] if item["id"] == "TEST_WASTE_CAN")
+    assert row["binGroup"] == "Tái chế"
+    assert row["classKeys"] == ["TEST_WASTE_CAN", "metal"]
+
+
 def test_duplicate_image_moves_new_submission_to_review(db):
     submission(db, "same-image")
     duplicate = submission(db, "same-image")
