@@ -6,6 +6,9 @@ import { requestBackend } from "../services/supabaseStore";
 import { dailyRequest } from "../services/dailyStore";
 import "../styles/daily-tools.css";
 
+const SAVED = "Đã lưu.";
+const RELOADED = "Đã tải lại dữ liệu.";
+
 const labels = {
   open: "Chờ xử lý",
   accepted: "Chấp nhận",
@@ -224,14 +227,14 @@ export default function DailyToolsPage() {
     return () => { active = false; };
   }, []);
 
-  const run = async (action) => {
+  const run = async (action, done = SAVED) => {
     setBusy(true);
     setMessage("");
     try {
       await action();
       const r = await dailyRequest();
       setData(r.data);
-      setMessage("Đã lưu.");
+      setMessage(done);
     } catch (e) {
       setMessage(e.message);
     } finally {
@@ -315,7 +318,7 @@ export default function DailyToolsPage() {
             className="eg-secondary-btn"
             disabled={busy || loading}
             aria-label="Tải lại dữ liệu"
-            onClick={() => run(async () => {})}
+            onClick={() => run(async () => {}, RELOADED)}
           >
             <ArrowClockwise size={16} weight="bold" aria-hidden="true" />
             Tải lại
@@ -323,7 +326,7 @@ export default function DailyToolsPage() {
         </div>
       </div>
 
-      {message && <p role="status" className={`eg-alert${message === "Đã lưu." ? " is-success" : ""}`}>{message}</p>}
+      {message && <p role="status" className={`eg-alert${message === SAVED || message === RELOADED ? " is-success" : ""}`}>{message}</p>}
       {error && !loading && (
         <div className="eg-alert has-action">
           <span>{error}</span>

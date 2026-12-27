@@ -81,6 +81,14 @@ test("stock form records a reason and preserves server rejection", async () => {
   });
 });
 
+test("reloading says the data was reloaded, not that something was saved", async () => {
+  render(<DailyToolsPage />);
+  await screen.findByRole("heading", { name: /Công cụ hằng ngày/ });
+  await waitFor(() => expect(screen.getByRole("button", { name: "Tải lại dữ liệu" })).not.toBeDisabled());
+  fireEvent.click(screen.getByRole("button", { name: "Tải lại dữ liệu" }));
+  expect(await screen.findByRole("status")).toHaveTextContent("Đã tải lại dữ liệu.");
+});
+
 test("used missions keep criteria disabled while the title and status can change", async () => {
   dailyRequest.mockResolvedValue({
     data: {

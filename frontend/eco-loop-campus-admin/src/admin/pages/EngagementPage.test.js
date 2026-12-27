@@ -88,6 +88,29 @@ test("funding submits the campaign, evidence reference and actual received amoun
   );
 });
 
+test("moderation sends the choice shown on screen even when the admin changes nothing", async () => {
+  requestBackend.mockResolvedValue({
+    data: {
+      ...data,
+      groups: [{ id: "g", name: "Nhóm xanh", description: "", status: "active" }],
+      messages: [
+        { id: "msg-1", groupId: "g", authorName: "Sinh viên A", message: "Chào cả nhóm", status: "pending", createdAt: "2026-12-08T00:00:00Z" },
+      ],
+    },
+  });
+  render(<EngagementPage />);
+  fireEvent.click(await screen.findByRole("button", { name: "Cộng đồng" }));
+  expect(await screen.findByLabelText("Kết quả duyệt")).toHaveValue("published");
+  fireEvent.click(screen.getByRole("button", { name: "Lưu kiểm duyệt" }));
+  await waitFor(() =>
+    expect(requestBackend).toHaveBeenCalledWith(
+      "/api/admin/engagement/messages/msg-1/moderate",
+      { method: "POST", body: { status: "published", note: "" } },
+    ),
+  );
+  expect(screen.queryByText(/msg-1/)).toBeNull();
+});
+
 test("impact report leaves CO2 unestimated when no factor exists", async () => {
   render(<EngagementPage />);
   await screen.findByRole("button", { name: "Sửa Tuần xanh" });

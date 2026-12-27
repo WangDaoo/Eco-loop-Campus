@@ -74,3 +74,10 @@ test("EcoPointsPage only promises a refund when points were actually taken", () 
   expect(undo).toMatch(/finalizeBatch\(row, "cancelled"\)/);
   expect(undo).toMatch(/hoàn lại/);
 });
+
+test("EcoPointsPage ignores a second click while an approval is still being sent", () => {
+  expect(source).toMatch(/if \(sendingRef\.current\.has\(id\)\) return;/);
+  expect(source).toMatch(/onceAtATime\(row\.id, \(\) => finalizeBatch\(row, "fulfilled"\)\)/);
+  expect(source).toMatch(/onceAtATime\(row\.id, \(\) => reviewReward\(row, "fulfilled"\)\)/);
+  expect(source).toMatch(/onceAtATime\(row\.id, \(\) => approveRecyclingSubmission\(row\)\)/);
+});

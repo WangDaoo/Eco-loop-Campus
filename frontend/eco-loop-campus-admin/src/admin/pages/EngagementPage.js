@@ -35,7 +35,15 @@ const errors = {
   INVALID_FUNDING_ENTRY: "Khoản cam kết và thực nhận cần có nhà tài trợ.",
   IMPACT_FACTOR_EXISTS: "Loại rác đã có phiên bản hệ số tại thời điểm này.",
   INVALID_DEVICE_KEY: "Khóa thiết bị không hợp lệ hoặc đã thu hồi.",
+  INVALID_MODERATION_STATUS: "Chọn kết quả duyệt là xuất bản hoặc ẩn nội dung.",
+  INVALID_OPERATION_INPUT: "Kiểm tra lại các ô đã nhập. Ghi chú hoặc lý do bắt buộc không được để trống.",
 };
+
+// What the moderation form shows is what gets saved, whether or not the admin touched it.
+const moderationDraft = (message, draft = {}) => ({
+  status: draft.status ?? (message.status === "published" ? "hidden" : "published"),
+  note: draft.note ?? (message.moderationNote || ""),
+});
 
 const KIND_LABEL = { pledge: "Cam kết", receipt: "Thực nhận", expense: "Khoản chi" };
 const STATUS_CAMPAIGN = { active: "Đang mở", closed: "Đã đóng" };
@@ -250,10 +258,11 @@ export default function EngagementPage() {
     }
   };
 
-  const handleModerateSave = async (e, msgId) => {
+  const handleModerateSave = async (e, msg) => {
     e.preventDefault();
     try {
-      await run(`/messages/${msgId}/moderate`, moderationForm[msgId] || {});
+      await run(`/messages/${msg.id}/moderate`, moderationDraft(msg, moderationForm[msg.id]));
+      setModerationForm((prev) => ({ ...prev, [msg.id]: undefined }));
       notify("Đã lưu kết quả kiểm duyệt.");
     } catch (err) {
       notify(err.message, "danger");
@@ -695,12 +704,12 @@ export default function EngagementPage() {
                         <div className="eg-moderation-content">{m.message}</div>
                         <form
                           style={{ marginTop: 12, display: "grid", gap: 10 }}
-                          onSubmit={(e) => handleModerateSave(e, m.id)}
+                          onSubmit={(e) => handleModerateSave(e, m)}
                         >
                           <label>
-                            Kết quả duyệt {m.id}
+                            Kết quả duyệt
                             <select
-                              value={(moderationForm[m.id] || {}).status ?? (m.status === "published" ? "hidden" : "published")}
+                              value={moderationDraft(m, moderationForm[m.id]).status}
                               onChange={(e) =>
                                 setModerationForm((prev) => ({
                                   ...prev,
@@ -713,10 +722,11 @@ export default function EngagementPage() {
                             </select>
                           </label>
                           <label>
-                            Ghi chú kiểm duyệt {m.id}
+                            Ghi chú kiểm duyệt {moderationDraft(m, moderationForm[m.id]).status === "hidden" ? "(bắt buộc khi ẩn)" : "(không bắt buộc)"}
                             <textarea
                               maxLength={2000}
-                              value={(moderationForm[m.id] || {}).note ?? (m.moderationNote || "")}
+                              required={moderationDraft(m, moderationForm[m.id]).status === "hidden"}
+                              value={moderationDraft(m, moderationForm[m.id]).note}
                               onChange={(e) =>
                                 setModerationForm((prev) => ({
                                   ...prev,

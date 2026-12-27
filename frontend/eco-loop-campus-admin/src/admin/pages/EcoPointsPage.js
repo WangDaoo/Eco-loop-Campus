@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { ArrowClockwise, CaretRight, Image as ImageIcon } from "@phosphor-icons/react";
 import "../styles/ecopoints.css";
@@ -200,6 +200,8 @@ export default function EcoPointsPage() {
   // Modal: ghi chú kiểm tra rủi ro trước khi duyệt giao dịch
   const [riskModal, setRiskModal] = useState({ open: false, row: null, note: "" });
   const [riskModalBusy, setRiskModalBusy] = useState(false);
+  const sendingRef = useRef(new Set());
+  const [sendingIds, setSendingIds] = useState([]);
   // Modal: xác nhận xóa danh mục quà tặng
   const [deleteCategoryModal, setDeleteCategoryModal] = useState({ open: false, row: null });
   const [deleteCategoryBusy, setDeleteCategoryBusy] = useState(false);
@@ -250,6 +252,19 @@ export default function EcoPointsPage() {
   const refreshData = async () => {
     await loadData(true);
     showToast("Đã tải lại dữ liệu Ecopoint");
+  };
+
+  // A second click before the server answers would be refused and show an error over the success message.
+  const onceAtATime = async (id, action) => {
+    if (sendingRef.current.has(id)) return;
+    sendingRef.current.add(id);
+    setSendingIds([...sendingRef.current]);
+    try {
+      await action();
+    } finally {
+      sendingRef.current.delete(id);
+      setSendingIds([...sendingRef.current]);
+    }
   };
 
   const finalizeBatch = async (batch, status) => {
@@ -601,13 +616,13 @@ export default function EcoPointsPage() {
       label: "Thao tác",
       render: row => row.exchangeType === "batch" ? (
         <div className="eg-table-actions">
-          <button type="button" className="eg-small-btn success" onClick={() => void finalizeBatch(row, "fulfilled")}>Duyệt</button>
-          <button type="button" className="eg-small-btn danger" onClick={() => askRejectBatch(row)}>Từ chối</button>
+          <button type="button" className="eg-small-btn success" disabled={sendingIds.includes(row.id)} onClick={() => void onceAtATime(row.id, () => finalizeBatch(row, "fulfilled"))}>Duyệt</button>
+          <button type="button" className="eg-small-btn danger" disabled={sendingIds.includes(row.id)} onClick={() => askRejectBatch(row)}>Từ chối</button>
         </div>
       ) : (
         <div className="eg-table-actions">
-          <button type="button" className="eg-small-btn success" onClick={() => reviewReward(row, "fulfilled")}>Hoàn tất</button>
-          <button type="button" className="eg-small-btn danger" onClick={() => askRejectReward(row)}>Từ chối</button>
+          <button type="button" className="eg-small-btn success" disabled={sendingIds.includes(row.id)} onClick={() => void onceAtATime(row.id, () => reviewReward(row, "fulfilled"))}>Hoàn tất</button>
+          <button type="button" className="eg-small-btn danger" disabled={sendingIds.includes(row.id)} onClick={() => askRejectReward(row)}>Từ chối</button>
         </div>
       ),
     },
@@ -747,8 +762,8 @@ export default function EcoPointsPage() {
       label: "Thao tác",
       render: row => canApproveSubmission(row) || canRejectSubmission(row) ? (
         <div className="eg-table-actions">
-          {canApproveSubmission(row) && <button type="button" className="eg-small-btn success" aria-label={`Duyệt giao dịch ${row.qrToken}`} onClick={() => void approveRecyclingSubmission(row)}>Duyệt</button>}
-          {canRejectSubmission(row) && <button type="button" className="eg-small-btn danger" aria-label={`Từ chối giao dịch ${row.qrToken}`} onClick={() => askRejectSubmission(row)}>Từ chối</button>}
+          {canApproveSubmission(row) && <button type="button" className="eg-small-btn success" disabled={sendingIds.includes(row.id)} aria-label={`Duyệt giao dịch ${row.qrToken}`} onClick={() => void onceAtATime(row.id, () => approveRecyclingSubmission(row))}>Duyệt</button>}
+          {canRejectSubmission(row) && <button type="button" className="eg-small-btn danger" disabled={sendingIds.includes(row.id)} aria-label={`Từ chối giao dịch ${row.qrToken}`} onClick={() => askRejectSubmission(row)}>Từ chối</button>}
         </div>
       ) : <span className="eg-cell-none">Đã xử lý</span>,
     },
