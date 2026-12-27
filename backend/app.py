@@ -1234,6 +1234,12 @@ def attach_reward_batch_items(rows):
     return rows
 
 
+def reward_item_label(item):
+    title = item.get("rewardTitle") or item.get("rewardId")
+    quantity = int(item.get("quantity") or 1)
+    return f"{title} x{quantity}" if quantity > 1 else title
+
+
 def mobile_reward_batch_row(batch):
     items = batch.get("items") or []
     total_points = int(batch.get("totalCostPoints") or 0) or sum(int(item.get("pointsTotal") or 0) for item in items)
@@ -1241,10 +1247,7 @@ def mobile_reward_batch_row(batch):
         **batch,
         "userId": batch.get("studentId"),
         "rewardId": items[0].get("rewardId") if items else "",
-        "rewardLabel": ", ".join(
-            f"{item.get('rewardTitle') or item.get('rewardId')} x{item.get('quantity')}"
-            for item in items
-        ),
+        "rewardLabel": ", ".join(reward_item_label(item) for item in items),
         "costPoints": total_points,
         "totalPoints": total_points,
         "requestedAt": batch.get("createdAt"),
@@ -2277,7 +2280,7 @@ def cancel_reward_redemption_batch_account(student_id, batch_id, payload):
                 cursor.execute(
                     """
                     update reward_redemption_batches
-                    set status = 'expired', updated_at = now()
+                    set status = 'cancelled', updated_at = now()
                     where id = %s
                     """,
                     (batch_id,),
@@ -2287,7 +2290,7 @@ def cancel_reward_redemption_batch_account(student_id, batch_id, payload):
         raise
     rows = list_mobile_reward_batches(student_id)
     batch = next((row for row in rows if row.get("id") == batch_id), None)
-    return batch or {"id": batch_id, "status": "expired", "studentId": student_id}
+    return batch or {"id": batch_id, "status": "cancelled", "studentId": student_id}
 
 def adjust_manual_points_account(admin_id, payload):
     return call_postgres_json_function("adjust_manual_points", [payload.get("userId") or payload.get("user_id"), admin_id, payload.get("points"), payload.get("reason"), payload.get("referenceType", "manual_point"), payload.get("referenceId", "")])

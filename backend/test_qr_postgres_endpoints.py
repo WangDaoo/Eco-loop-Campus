@@ -88,7 +88,7 @@ def test_student_cancels_reward_batch(client, monkeypatch):
 
     def fake_cancel(user_id, batch_id, payload):
         captured.update(user_id=user_id, batch_id=batch_id, payload=payload)
-        return {"id": batch_id, "status": "expired", "studentId": user_id}
+        return {"id": batch_id, "status": "cancelled", "studentId": user_id}
 
     monkeypatch.setattr(app, "cancel_reward_redemption_batch_account", fake_cancel, raising=False)
     response = client.post(
@@ -98,7 +98,7 @@ def test_student_cancels_reward_batch(client, monkeypatch):
     )
 
     assert response.status_code == 200
-    assert response.json()["data"]["status"] == "expired"
+    assert response.json()["data"]["status"] == "cancelled"
     assert captured["user_id"] == "student-1"
     assert captured["batch_id"] == "batch-1"
 

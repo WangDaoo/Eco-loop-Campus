@@ -441,7 +441,7 @@ def test_admin_can_fulfill_pending_reward_batch_without_volunteer_scan(
     assert stocks[SEED_IDS["reward_voucher"]] == 2
     assert history == [("reward_redemption", -100)]
 
-def test_student_can_cancel_pending_reward_batch_as_expired_without_spending_points(
+def test_student_can_cancel_pending_reward_batch_without_spending_points(
     postgres_test_url, seed_operating_catalog, api_client
 ):
     student = login_headers(api_client, "student.a@hyute.edu.vn")
@@ -454,11 +454,11 @@ def test_student_can_cancel_pending_reward_batch_as_expired_without_spending_poi
     )
 
     assert cancelled.status_code == 200
-    assert cancelled.json()["data"]["status"] == "expired"
+    assert cancelled.json()["data"]["status"] == "cancelled"
     state, points, stocks, history = read_reward_state(
         postgres_test_url, batch["id"]
     )
-    assert state[0] == "expired"
+    assert state[0] == "cancelled"
     assert points[SEED_IDS["student_a"]] == 1000
     assert stocks[SEED_IDS["reward_voucher"]] == 3
     assert history == []

@@ -1915,7 +1915,7 @@ begin
   elsif tg_table_name='reward_redemption_batches' then
     if tg_op='UPDATE' and new.status is not distinct from old.status then return new; end if;
     v_key:=tg_table_name||':'||v_id||':'||new.status;
-    v_user:=new.student_id; v_title:='Cập nhật đổi quà'; v_body:=case new.status when 'fulfilled' then 'Đổi quà thành công.' when 'cancelled' then 'Yêu cầu đổi quà đã hủy.' when 'expired' then 'Mã đổi quà đã hết hạn.' else 'Yêu cầu đổi quà đã được tạo.' end;
+    v_user:=new.student_id; v_title:='Cập nhật đổi quà'; v_body:=case new.status when 'fulfilled' then 'Đổi quà thành công.' when 'cancelled' then 'Yêu cầu đổi quà đã hủy.' when 'rejected' then 'Yêu cầu đổi quà bị từ chối. Điểm của bạn không thay đổi.' when 'expired' then 'Mã đổi quà đã hết hạn.' else 'Yêu cầu đổi quà đã được tạo.' end;
   elsif tg_table_name='feedback' then
     if tg_op='INSERT' then
       perform notify_admins(v_key,v_kind,'Phản hồi mới',left(new.message,160),'feedback',v_id); return new;
