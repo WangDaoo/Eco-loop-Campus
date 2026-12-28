@@ -49,3 +49,55 @@ test('ProfileScreen skips the History row for volunteers who already have it as 
   assert.match(source, /user\.role === 'student'/);
   assert.match(source, /navigate\('History'\)/);
 });
+
+test('ProfileScreen M33: shows "Mã tình nguyện viên" for volunteers not "Mã sinh viên"', () => {
+  assert.match(source, /Mã tình nguyện viên/);
+  assert.match(source, /user\.role === 'volunteer' \? 'Mã tình nguyện viên' : 'Mã sinh viên'/);
+});
+
+test('ProfileScreen M4: clears field-level password errors when user types a correction', () => {
+  assert.match(source, /setCurrentPasswordError\(''\)/);
+  assert.match(source, /setNewPasswordError\(''\)/);
+  assert.match(source, /setConfirmPasswordError\(''\)/);
+});
+
+test('ProfileScreen M3: avatar grid marks selected only when key explicitly matches user.avatarKey', () => {
+  assert.match(source, /option\.key === user\.avatarKey/);
+  assert.doesNotMatch(source, /user\.avatarKey \|\| avatarOptions\[0\]\?\.key/);
+});
+
+test('ProfileScreen: có nút Chụp ảnh và Chọn từ thư viện', () => {
+  assert.match(source, /Chụp ảnh/);
+  assert.match(source, /Chọn từ thư viện/);
+  assert.match(source, /handlePickPhoto/);
+});
+
+test('ProfileScreen: gọi uploadAvatarPhoto và deleteAvatarPhoto từ context', () => {
+  assert.match(source, /uploadAvatarPhoto/);
+  assert.match(source, /deleteAvatarPhoto/);
+});
+
+test('ProfileScreen: nút Gỡ ảnh chỉ hiện khi isOwnAvatarPhoto trả về true', () => {
+  assert.match(source, /isOwnAvatarPhoto/);
+  assert.match(source, /Gỡ ảnh/);
+  assert.match(source, /handleDeletePhoto/);
+});
+
+test('ProfileScreen: preset grid không đánh dấu khi đang dùng ảnh riêng', () => {
+  // Dòng selected phải kiểm tra cả isOwnAvatarPhoto
+  assert.match(source, /!isOwnAvatarPhoto\(user\) && option\.key === user\.avatarKey/);
+});
+
+test('ProfileScreen: nhập từ pickAndResizeAvatarPhoto qua avatarPhoto service', () => {
+  assert.match(source, /pickAndResizeAvatarPhoto/);
+  assert.match(source, /avatarPhoto/);
+});
+
+test('ProfileScreen: guard chống bấm đúp bằng avatarActionRef', () => {
+  assert.match(source, /avatarActionRef/);
+});
+
+test('ProfileScreen: khi quyền bị từ chối hẳn thì đề nghị mở cài đặt', () => {
+  assert.match(source, /canAskAgain/);
+  assert.match(source, /openSettings/);
+});

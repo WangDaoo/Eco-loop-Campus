@@ -5,16 +5,14 @@ import { Ionicons } from '@expo/vector-icons';
 import { AppButton, IconName } from '../components/AppButton';
 import { Strong, Text } from '../components/AppText';
 import { Badge } from '../components/Badge';
-import { Card, SectionHeader } from '../components/Card';
 import { DataEmptyState } from '../components/DataEmptyState';
 import { InboxButton } from '../components/InboxButton';
-import { ListGroup } from '../components/List';
 import { Screen } from '../components/Screen';
 import { ProgressBar } from '../components/SegmentedControl';
 import { UserAvatar } from '../components/UserAvatar';
 import { useAppContext } from '../context/AppContext';
 import { MainTabParamList, Mission, RecyclingSubmission, Reward, RootStackParamList } from '../types';
-import { colors, radius } from '../theme/colors';
+import { colors, EDGE, radius, raised } from '../theme/colors';
 import { typeScale } from '../theme/typography';
 import { getRedeemableRewards, isRewardOutOfStock } from '../services/rewardFlow';
 import { getSubmissionExpiryInfo } from '../services/submissionExpiry';
@@ -72,8 +70,8 @@ export default function HomeScreen({ navigation }: Props) {
     }
   };
 
-  const hero = (
-    <View style={styles.hero}>
+  return (
+    <Screen scroll>
       <View style={styles.greeting}>
         <Pressable
           accessibilityRole="button"
@@ -81,16 +79,16 @@ export default function HomeScreen({ navigation }: Props) {
           onPress={() => navigation.navigate('Profile')}
           style={({ pressed }) => pressed && styles.pressed}
         >
-          <UserAvatar avatarKey={currentUser.avatarKey} avatarUrl={currentUser.avatarUrl} avatarOptions={avatarOptions} size={42} />
+          <UserAvatar avatarKey={currentUser.avatarKey} avatarUrl={currentUser.avatarUrl} avatarOptions={avatarOptions} size={48} />
         </Pressable>
         <View style={styles.greetingText}>
           <Text style={styles.hello}>Xin chào,</Text>
           <Text style={styles.name} numberOfLines={1}>{currentUser.name}</Text>
         </View>
-        <InboxButton onForest onPress={() => navigation.navigate('DailyTools')} />
+        <InboxButton onPress={() => navigation.navigate('DailyTools')} />
       </View>
 
-      <View>
+      <View style={styles.wallet}>
         <Text style={styles.pointsLabel}>Ví Ecopoint</Text>
         <View style={styles.pointsRow} accessible accessibilityLabel={`${formatPoints(points)} điểm`}>
           <Text style={styles.points}>{formatPoints(points)}</Text>
@@ -108,15 +106,11 @@ export default function HomeScreen({ navigation }: Props) {
         ) : null}
       </View>
 
-      <View style={styles.heroActions}>
-        <AppButton title="Gửi rác" icon="camera-outline" variant="lime" style={styles.grow} onPress={() => navigation.navigate('Submit')} />
-        <AppButton title="Đổi quà" icon="gift-outline" variant="onForest" style={styles.grow} onPress={() => navigation.navigate('Rewards')} />
+      <View style={styles.mainActions}>
+        <AppButton title="Gửi rác" icon="camera" style={styles.grow} onPress={() => navigation.navigate('Submit')} />
+        <AppButton title="Đổi quà" icon="gift" variant="light" style={styles.grow} onPress={() => navigation.navigate('Rewards')} />
       </View>
-    </View>
-  );
 
-  return (
-    <Screen scroll tone="forest" hero={hero}>
       {openSubmissions[0] ? (
         <OpenSubmissionCard
           submission={openSubmissions[0]}
@@ -129,28 +123,32 @@ export default function HomeScreen({ navigation }: Props) {
       ) : null}
 
       <View style={styles.shortcuts}>
-        <Shortcut icon="time-outline" label="Lịch sử" onPress={() => navigation.navigate('History')} />
-        <Shortcut icon="people-outline" label="Chiến dịch" onPress={() => navigation.navigate('Engagement')} />
-        <Shortcut icon="podium-outline" label="Xếp hạng" onPress={() => navigation.navigate('Leaderboard')} />
-        <Shortcut icon="chatbox-ellipses-outline" label="Phản hồi" onPress={() => navigation.navigate('Submit', { focusFeedback: true })} />
+        <Shortcut icon="time" label="Lịch sử" onPress={() => navigation.navigate('History')} />
+        <Shortcut icon="people" label="Chiến dịch" onPress={() => navigation.navigate('Engagement')} />
+        <Shortcut icon="podium" label="Xếp hạng" onPress={() => navigation.navigate('Leaderboard')} />
+        <Shortcut icon="chatbox-ellipses" label="Phản hồi" onPress={() => navigation.navigate('Submit', { focusFeedback: true })} />
       </View>
 
-      <View style={styles.section}>
-        <SectionHeader
-          title="Nhiệm vụ"
-          hint="Tự cộng khi lượt gửi được xác nhận hoặc bạn gửi phản hồi."
-          actionLabel={
-            orderedMissions.length > MISSION_PREVIEW ? (showAllMissions ? 'Thu gọn' : `Tất cả (${orderedMissions.length})`) : undefined
-          }
-          onAction={() => setShowAllMissions(value => !value)}
-        />
-        <ListGroup>
-          {visibleMissions.length ? (
-            visibleMissions.map(mission => <MissionRow key={mission.id} mission={mission} onPress={() => openMission(mission)} />)
-          ) : (
-            <DataEmptyState icon="flag-outline" title="Chưa có nhiệm vụ" message="Nhiệm vụ mới sẽ hiện ở đây khi nhà trường mở." />
-          )}
-        </ListGroup>
+      <View style={styles.missions}>
+        <View style={styles.missionsTitle}>
+          <Text accessibilityRole="header" style={styles.missionsTitleText}>Nhiệm vụ</Text>
+        </View>
+        <Text style={styles.missionsHint}>Tự cộng khi lượt gửi được xác nhận hoặc bạn gửi phản hồi.</Text>
+        {visibleMissions.length ? (
+          visibleMissions.map(mission => <MissionRow key={mission.id} mission={mission} onPress={() => openMission(mission)} />)
+        ) : (
+          <DataEmptyState icon="flag-outline" title="Chưa có nhiệm vụ" message="Nhiệm vụ mới sẽ hiện ở đây khi nhà trường mở." />
+        )}
+        {orderedMissions.length > MISSION_PREVIEW ? (
+          <AppButton
+            title={showAllMissions ? 'Thu gọn' : `Tất cả (${orderedMissions.length})`}
+            accessibilityLabel={showAllMissions ? 'Thu gọn danh sách nhiệm vụ' : `Xem tất cả ${orderedMissions.length} nhiệm vụ`}
+            variant="light"
+            size="sm"
+            style={styles.missionsMore}
+            onPress={() => setShowAllMissions(value => !value)}
+          />
+        ) : null}
       </View>
     </Screen>
   );
@@ -173,7 +171,7 @@ function OpenSubmissionCard({
 }) {
   const qrActive = isSubmissionQrActive(submission.status);
   return (
-    <Card>
+    <View style={styles.open}>
       <View style={styles.openHead}>
         <Text style={[typeScale.label, styles.openTitle]}>Lượt gửi đang chờ</Text>
         <Badge label={getSubmissionStatusLabel(submission.status)} tone={getSubmissionStatusTone(submission.status)} />
@@ -182,11 +180,11 @@ function OpenSubmissionCard({
         <Text style={typeScale.bodyStrong}>
           {wasteName} · {submission.quantity} {getWasteUnitDisplayLabel(submission.unit)}
         </Text>
-        <Text style={styles.secondary}>{stationName}</Text>
-        {qrActive ? <Text style={styles.secondary}>Mã QR: <Strong>{getSubmissionExpiryInfo(submission.expiredAt).label.toLowerCase()}</Strong></Text> : null}
+        <Text style={styles.openText}>{stationName}</Text>
+        {qrActive ? <Text style={styles.openText}>Mã QR: <Strong>{getSubmissionExpiryInfo(submission.expiredAt).label.toLowerCase()}</Strong></Text> : null}
       </View>
       <View style={styles.openActions}>
-        {qrActive ? <AppButton title="Mở mã QR" icon="qr-code-outline" size="sm" onPress={onOpenQr} /> : null}
+        {qrActive ? <AppButton title="Mở mã QR" icon="qr-code" variant="light" size="sm" onPress={onOpenQr} /> : null}
         <AppButton
           title={otherCount > 0 ? `Xem cả ${otherCount + 1} lượt` : 'Xem lịch sử'}
           variant="light"
@@ -194,15 +192,26 @@ function OpenSubmissionCard({
           onPress={onOpenHistory}
         />
       </View>
-    </Card>
+    </View>
   );
 }
 
 function Shortcut({ icon, label, onPress }: { icon: IconName; label: string; onPress: () => void }) {
   return (
     <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [styles.shortcut, pressed && styles.shortcutPressed]}>
-      <Ionicons name={icon} size={22} color={colors.forest600} />
-      <Text style={styles.shortcutLabel} numberOfLines={1}>{label}</Text>
+      <View style={styles.shortcutIcon}>
+        <Ionicons name={icon} size={21} color={colors.brand} />
+      </View>
+      {/* M36: cho phép thu nhỏ chữ tự động khi text size hệ thống lớn ở màn hình 360dp */}
+      <Text
+        style={styles.shortcutLabel}
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        minimumFontScale={0.75}
+        maxFontSizeMultiplier={1.2}
+      >
+        {label}
+      </Text>
     </Pressable>
   );
 }
@@ -240,41 +249,86 @@ function MissionRow({ mission, onPress }: { mission: Mission; onPress: () => voi
 const styles = StyleSheet.create({
   grow: { flex: 1 },
   pressed: { opacity: 0.7 },
-  hero: { gap: 20, paddingTop: 4 },
   greeting: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   greetingText: { flex: 1, minWidth: 0 },
-  hello: { ...typeScale.caption, color: colors.onForest2 },
-  name: { ...typeScale.heading, color: colors.onForest },
-  pointsLabel: { ...typeScale.label, color: colors.onForest2 },
-  points: { fontSize: 42, lineHeight: 54, fontWeight: '700', color: colors.onForest, fontVariant: ['tabular-nums'] },
+  hello: { ...typeScale.caption, color: colors.ink2 },
+  name: { ...typeScale.heading, fontSize: 20, lineHeight: 28, fontWeight: '700', color: colors.brand },
+  wallet: {
+    backgroundColor: colors.brand,
+    borderRadius: 22,
+    padding: 18,
+  },
+  pointsLabel: { ...typeScale.label, color: colors.onBrand2 },
+  points: { fontSize: 42, lineHeight: 54, fontWeight: '700', color: colors.onBrand, fontVariant: ['tabular-nums'] },
   pointsRow: { flexDirection: 'row', alignItems: 'baseline', gap: 8 },
-  pointsUnit: { ...typeScale.heading, fontWeight: '500', color: colors.onForest2 },
-  goalTrack: { height: 6, borderRadius: 3, backgroundColor: colors.forest700, overflow: 'hidden', marginTop: 6 },
-  goalFill: { height: '100%', borderRadius: 3, backgroundColor: colors.lime },
-  goalText: { ...typeScale.caption, color: colors.onForest2, marginTop: 6 },
-  heroActions: { flexDirection: 'row', gap: 10 },
-  section: { gap: 10 },
+  pointsUnit: { ...typeScale.heading, fontWeight: '500', color: colors.onBrand2 },
+  goalTrack: { height: 8, borderRadius: 4, backgroundColor: colors.brandEdge, overflow: 'hidden', marginTop: 6 },
+  goalFill: { height: '100%', borderRadius: 4, backgroundColor: colors.sky },
+  goalText: { ...typeScale.caption, color: colors.onBrand2, marginTop: 6 },
+  mainActions: { flexDirection: 'row', gap: 10 },
   secondary: { ...typeScale.caption, color: colors.ink2 },
-  openHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
-  openTitle: { color: colors.ink2, flexShrink: 1 },
+  open: {
+    gap: 12,
+    padding: 16,
+    backgroundColor: colors.accent,
+    borderRadius: 22,
+  },
+  // M37: flexWrap cho phép badge xuống dòng khi không đủ chỗ
+  openHead: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' },
+  openTitle: { fontWeight: '700', color: colors.onAccent, flexShrink: 1, flex: 1, minWidth: 0 },
+  openText: { ...typeScale.caption, color: colors.onAccent },
   openActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   shortcuts: {
     flexDirection: 'row',
     backgroundColor: colors.surface,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.line,
+    borderRadius: 22,
+    ...raised,
     padding: 6,
   },
-  shortcut: { flex: 1, minHeight: 68, alignItems: 'center', justifyContent: 'center', gap: 6, borderRadius: radius.sm },
-  shortcutPressed: { backgroundColor: colors.forest100 },
-  shortcutLabel: { ...typeScale.tiny, color: colors.ink },
-  mission: { gap: 4, paddingHorizontal: 14, paddingVertical: 12 },
-  missionPressed: { backgroundColor: colors.surfaceSunken },
+  shortcut: { flex: 1, minHeight: 78, alignItems: 'center', justifyContent: 'center', gap: 5, borderRadius: radius.md },
+  shortcutPressed: { backgroundColor: colors.skySoft },
+  shortcutIcon: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.skySoft },
+  shortcutLabel: { ...typeScale.tiny, fontWeight: '600', color: colors.ink2 },
+  missions: {
+    // Chừa chỗ cho nhãn tiêu đề nhô lên khỏi mép khối.
+    marginTop: 18,
+    gap: 10,
+    paddingHorizontal: 14,
+    paddingBottom: 16,
+    backgroundColor: colors.sky,
+    borderRadius: 22,
+    borderBottomWidth: EDGE,
+    borderBottomColor: colors.skyEdge,
+  },
+  missionsTitle: {
+    alignSelf: 'center',
+    marginTop: -20,
+    paddingHorizontal: 26,
+    paddingVertical: 5,
+    backgroundColor: colors.surfaceSunken,
+    borderRadius: 30,
+    borderWidth: 3,
+    borderColor: colors.surface,
+    borderBottomWidth: 5,
+    borderBottomColor: colors.line,
+  },
+  missionsTitleText: { ...typeScale.heading, fontWeight: '700', color: colors.brand },
+  missionsHint: { ...typeScale.caption, color: colors.ink2, textAlign: 'center' },
+  missionsMore: { alignSelf: 'center' },
+  mission: {
+    gap: 4,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    backgroundColor: colors.skySoft,
+    borderRadius: 16,
+    borderBottomWidth: EDGE,
+    borderBottomColor: colors.skySoftEdge,
+  },
+  missionPressed: { backgroundColor: colors.surface },
   missionHead: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 },
-  missionTitle: { flex: 1, fontWeight: '600' },
+  missionTitle: { flex: 1, fontWeight: '700', color: colors.brand },
   missionDone: { color: colors.ink3 },
-  missionReward: { ...typeScale.caption, fontWeight: '600', color: colors.forest600 },
+  missionReward: { ...typeScale.caption, fontWeight: '700', color: colors.actionText },
   missionProgress: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 6 },
   missionCount: { ...typeScale.tiny, color: colors.ink2, fontVariant: ['tabular-nums'] },
 });

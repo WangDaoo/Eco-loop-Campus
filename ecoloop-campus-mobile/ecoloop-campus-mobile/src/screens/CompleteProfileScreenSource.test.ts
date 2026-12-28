@@ -58,3 +58,7 @@ test('CompleteProfileScreen pre-fills fields from currentUser', () => {
 test('CompleteProfileScreen calls completeProfile with uppercase student code', () => {
   assert.match(source, /studentCode.*toUpperCase\(\)/);
 });
+
+test('CompleteProfileScreen M1: handleBlur preserves server error when local check passes (nullish coalescing)', () => {
+  assert.match(source, /accountFieldError\(field, values\[field\]\) \?\? prev\[field\]/);
+});

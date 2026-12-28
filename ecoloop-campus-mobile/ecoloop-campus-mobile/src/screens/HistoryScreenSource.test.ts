@@ -12,8 +12,8 @@ test('HistoryScreen renders reward redemption requests from context', () => {
 });
 
 test('HistoryScreen uses a dedicated reward redemption empty state', () => {
-  assert.match(source, /Ionicons/);
-  assert.match(source, /rewardEmptyCard/);
+  assert.match(source, /<EmptyState/);
+  assert.match(source, /Chưa có yêu cầu đổi thưởng/);
   assert.match(source, /gift-outline/);
   assert.match(source, /Khi bạn đổi quà, yêu cầu sẽ xuất hiện tại đây để theo dõi trạng thái\./);
   assert.doesNotMatch(source, /eco_cloud\.png/);

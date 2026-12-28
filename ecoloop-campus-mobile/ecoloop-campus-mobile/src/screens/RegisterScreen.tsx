@@ -25,11 +25,11 @@ const roleOptions: ReadonlyArray<{ id: UserRole; label: string }> = [
 
 type SuccessKind = 'emailConfirmation' | 'volunteerPending';
 
-export default function RegisterScreen({ navigation }: Props) {
+export default function RegisterScreen({ navigation, route }: Props) {
   const { signUp, isLoading, faculties } = useAppContext();
   const { showToast } = useToast();
 
-  const [role, setRole] = useState<UserRole>('student');
+  const [role, setRole] = useState<UserRole>(route.params?.role ?? 'student');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [studentCode, setStudentCode] = useState('');
@@ -76,7 +76,8 @@ export default function RegisterScreen({ navigation }: Props) {
 
   function handleBlur(field: AccountField) {
     markLive(field);
-    setErrors(prev => ({ ...prev, [field]: accountFieldError(field, values[field]) }));
+    // Giữ lỗi từ server khi người dùng chưa thay đổi giá trị; chỉ ghi đè khi có lỗi cục bộ mới.
+    setErrors(prev => ({ ...prev, [field]: accountFieldError(field, values[field]) ?? prev[field] }));
   }
 
   /** Đưa con trỏ tới ô đầu tiên có lỗi. Khoa là danh sách chọn nên không nhận con trỏ. */
@@ -143,7 +144,7 @@ export default function RegisterScreen({ navigation }: Props) {
 
   if (success) {
     return (
-      <Screen title="Tạo tài khoản" tone="canvas" scroll>
+      <Screen title="Tạo tài khoản" scroll>
         <Notice
           tone="success"
           title={success === 'emailConfirmation' ? 'Kiểm tra hộp thư' : 'Yêu cầu đã được gửi'}
@@ -161,7 +162,7 @@ export default function RegisterScreen({ navigation }: Props) {
   return (
     <Screen
       title="Tạo tài khoản"
-      tone="canvas"
+
       scroll
       footer={
         <View>

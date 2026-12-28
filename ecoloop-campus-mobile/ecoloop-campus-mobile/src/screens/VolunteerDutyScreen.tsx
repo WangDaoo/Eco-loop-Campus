@@ -145,7 +145,7 @@ export default function VolunteerDutyScreen() {
     )
     .slice(0, 5);
 
-  const hero = (
+  const header = (
     <View style={styles.hero}>
       {/* Hàng chào */}
       <View style={styles.greeting}>
@@ -168,7 +168,7 @@ export default function VolunteerDutyScreen() {
             {currentUser.name}
           </Text>
         </View>
-        <InboxButton onForest onPress={() => navigation.navigate('DailyTools')} />
+        <InboxButton onPress={() => navigation.navigate('DailyTools')} />
       </View>
 
       {/* Thông tin ca trực tình nguyện viên */}
@@ -176,7 +176,7 @@ export default function VolunteerDutyScreen() {
         <Text style={styles.shiftBlockLabel}>Ca trực tình nguyện viên</Text>
         {heroShift ? (
           <>
-            <Text style={styles.shiftStation} numberOfLines={1}>
+            <Text style={styles.shiftStation} numberOfLines={2}>
               {heroShift.binName ||
                 stations.find((s) => s.id === heroShift.binId)?.name ||
                 heroShift.binId}
@@ -210,13 +210,13 @@ export default function VolunteerDutyScreen() {
               <AppButton
                 title="Mở máy quét"
                 icon="qr-code-outline"
-                variant="lime"
+                variant="light"
                 onPress={() => navigation.navigate('Scanner')}
               />
             ) : checkableShift ? (
               <AppButton
                 title="Check-in ca trực"
-                variant="lime"
+                variant="light"
                 icon="log-in-outline"
                 disabled={busy}
                 onPress={() =>
@@ -237,7 +237,9 @@ export default function VolunteerDutyScreen() {
   );
 
   return (
-    <Screen scroll tone="forest" hero={hero}>
+    <Screen scroll>
+      {header}
+
       {/* Chờ xác nhận */}
       {dutyStationId ? (
         <View style={styles.section}>
@@ -290,8 +292,9 @@ export default function VolunteerDutyScreen() {
                 now >= Date.parse(shift.startsAt) &&
                 now < Date.parse(shift.endsAt);
               const missed = shift.status === 'scheduled' && now >= Date.parse(shift.endsAt);
+              const hasShiftAction = (shift.status === 'scheduled' && !missed) || shift.status === 'checked_in';
               return (
-                <Card key={shift.id} style={[styles.shiftCard, shift.status === 'checked_in' && styles.shiftCardActive]}>
+                <Card key={shift.id} style={[styles.shiftCard, !hasShiftAction && styles.shiftCardNoGap, shift.status === 'checked_in' && styles.shiftCardActive]}>
                   <View style={styles.shiftCardHead}>
                     <View style={styles.shiftCardInfo}>
                       <Text style={typeScale.bodyStrong}>
@@ -334,11 +337,23 @@ export default function VolunteerDutyScreen() {
                         title="Kết thúc ca"
                         variant="light"
                         disabled={busy}
-                        onPress={() =>
-                          void perform(() =>
-                            transitionDutyShift(shift.id, "check-out", handoverNote),
-                          )
-                        }
+                        onPress={() => {
+                          Alert.alert(
+                            'Kết thúc ca trực?',
+                            'Hành động này không thể hoàn tác. Ca trực sẽ được đánh dấu hoàn tất.',
+                            [
+                              { text: 'Để sau', style: 'cancel' },
+                              {
+                                text: 'Kết thúc ca',
+                                style: 'destructive',
+                                onPress: () =>
+                                  void perform(() =>
+                                    transitionDutyShift(shift.id, "check-out", handoverNote),
+                                  ),
+                              },
+                            ]
+                          );
+                        }}
                       />
                     </>
                   ) : null}
@@ -360,8 +375,10 @@ export default function VolunteerDutyScreen() {
           />
         ) : (
           <>
-            {collectionTasks.map((task) => (
-              <Card key={task.id} style={styles.shiftCard}>
+            {collectionTasks.map((task) => {
+              const hasTaskAction = task.status === 'scheduled' || task.status === 'in_progress';
+              return (
+              <Card key={task.id} style={[styles.shiftCard, !hasTaskAction && styles.shiftCardNoGap]}>
                 <View style={styles.shiftCardHead}>
                   <View style={styles.shiftCardInfo}>
                     <Text style={typeScale.bodyStrong}>
@@ -422,7 +439,8 @@ export default function VolunteerDutyScreen() {
                   </>
                 ) : null}
               </Card>
-            ))}
+              );
+            })}
           </>
         )}
       </View>
@@ -490,31 +508,38 @@ export default function VolunteerDutyScreen() {
 }
 
 const styles = StyleSheet.create({
-  // Hero
-  hero: { gap: 20, paddingTop: 4 },
+  // Phần đầu: lời chào và thẻ ca trực
+  hero: { gap: 16, paddingTop: 4 },
   greeting: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   greetingText: { flex: 1, minWidth: 0 },
-  hello: { ...typeScale.caption, color: colors.onForest2 },
-  name: { ...typeScale.heading, color: colors.onForest },
+  hello: { ...typeScale.caption, color: colors.ink2 },
+  name: { ...typeScale.heading, fontWeight: '700', color: colors.ink2 },
   pressed: { opacity: 0.7 },
-  shiftBlock: { gap: 8 },
-  shiftBlockLabel: { ...typeScale.label, color: colors.onForest2 },
-  shiftStation: { ...typeScale.title, color: colors.onForest },
-  shiftTime: { ...typeScale.caption, color: colors.onForest2 },
-  shiftHint: { ...typeScale.caption, color: colors.onForest2 },
-  shiftWarn: { ...typeScale.caption, color: colors.lime },
+  shiftBlock: {
+    gap: 8,
+    padding: 18,
+    borderRadius: 22,
+    backgroundColor: colors.brand,
+  },
+  shiftBlockLabel: { ...typeScale.label, color: colors.onBrand2 },
+  shiftStation: { ...typeScale.title, color: colors.onBrand },
+  shiftTime: { ...typeScale.caption, color: colors.onBrand2 },
+  shiftHint: { ...typeScale.caption, color: colors.onBrand2 },
+  shiftWarn: { ...typeScale.caption, fontWeight: '600', color: colors.warnSoft },
   // Canvas
   section: { gap: 10 },
   centeredCaption: { color: colors.ink3, textAlign: 'center' },
   shiftCard: { gap: 12 },
-  shiftCardActive: { borderColor: colors.forest500, borderWidth: 2 },
+  // M31: không có khoảng cách thừa ở cuối thẻ khi không có nút hành động.
+  shiftCardNoGap: { gap: 0 },
+  shiftCardActive: { borderColor: colors.leafStrong },
   shiftCardHead: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
   shiftCardInfo: { flex: 1, minWidth: 0, gap: 4 },
   cardCaption: { ...typeScale.caption, color: colors.ink2 },
   noteInput: {
-    borderWidth: 1,
+    borderWidth: 2,
     borderColor: colors.lineStrong,
-    borderRadius: radius.sm,
+    borderRadius: radius.md,
     paddingHorizontal: 12,
     paddingVertical: 10,
     minHeight: TOUCH_TARGET,

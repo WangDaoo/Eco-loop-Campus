@@ -47,3 +47,18 @@ test('RewardsScreen shows pending codes past their deadline as expired in histor
   assert.match(source, /getRedemptionDisplayStatus\(item, now\)/);
   assert.match(source, /redemptionStatusLabel\(displayStatus\)/);
 });
+
+// --- M7a: sắp xếp lịch sử và đếm mã active đúng ---
+
+test('RewardsScreen M7a: sortedRedemptions sorted newest first within each group', () => {
+  assert.match(source, /byDate/);
+  assert.match(source, /requestedAt.*getTime\(\)|getTime\(\).*requestedAt/);
+  assert.match(source, /\.sort\(byDate\)/);
+});
+
+test('RewardsScreen M7a: activeCodeCount excludes expired pending codes', () => {
+  // Filter must check expiresAt in addition to status
+  assert.match(source, /isUsableCode[\s\S]{1,300}expiresAt\.getTime\(\) > now/);
+  assert.match(source, /activeRedemption = rewardRedemptions\.find\(isUsableCode\)/);
+  assert.match(source, /activeCodeCount = rewardRedemptions\.filter\(isUsableCode\)\.length/);
+});

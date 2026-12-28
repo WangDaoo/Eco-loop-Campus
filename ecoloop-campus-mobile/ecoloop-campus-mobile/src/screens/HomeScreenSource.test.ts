@@ -12,7 +12,7 @@ test('HomeScreen does not let students manually advance mission progress', () =>
 
 test('HomeScreen uses the refreshed campus task frame', () => {
   assert.doesNotMatch(source, /Ã|Â|Ä/);
-  assert.match(source, /title="Nhiệm vụ"/);
+  assert.match(source, />Nhiệm vụ<\/Text>/);
   assert.match(source, /navigation\.navigate\('Submit'\)/);
 });
 
@@ -34,4 +34,19 @@ test('HomeScreen links to history, campaigns, ranking and the inbox', () => {
   for (const route of ['History', 'Engagement', 'Leaderboard', 'DailyTools']) {
     assert.match(source, new RegExp(`navigate\\('${route}'\\)`));
   }
+});
+
+// --- M36: auto-shrink shortcut label ---
+
+test('HomeScreen M36: Shortcut label uses adjustsFontSizeToFit and maxFontSizeMultiplier', () => {
+  assert.match(source, /adjustsFontSizeToFit/);
+  assert.match(source, /minimumFontScale/);
+  assert.match(source, /maxFontSizeMultiplier/);
+});
+
+// --- M37: open submission card badge wrap ---
+
+test('HomeScreen M37: openHead allows flexWrap for badge to wrap below title', () => {
+  assert.match(source, /openHead[\s\S]{1,200}flexWrap: 'wrap'/);
+  assert.match(source, /openTitle[\s\S]{1,100}flexShrink: 1/);
 });

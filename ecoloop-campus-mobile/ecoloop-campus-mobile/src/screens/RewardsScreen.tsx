@@ -8,7 +8,7 @@ import { Badge } from '../components/Badge';
 import type { Tone } from '../components/Badge';
 import { DataEmptyState } from '../components/DataEmptyState';
 import { KeyValue } from '../components/List';
-import { Notice } from '../components/Notice';
+import { MascotImage, Notice } from '../components/Notice';
 import { Screen } from '../components/Screen';
 import { SegmentedControl } from '../components/SegmentedControl';
 import { Sheet } from '../components/Sheet';
@@ -17,7 +17,7 @@ import { useAppContext } from '../context/AppContext';
 import { getRedeemBlockReason, getRedeemableRewards, getRedemptionDisplayStatus, isRewardOutOfStock } from '../services/rewardFlow';
 import { Reward, RewardRedemption } from '../types';
 import { formatDate } from '../services/dateLabels';
-import { colors, radius } from '../theme/colors';
+import { colors, radius, raised } from '../theme/colors';
 import { typeScale } from '../theme/typography';
 
 function messageOf(error: unknown) {
@@ -56,9 +56,10 @@ export default function RewardsScreen() {
   const cancellingRef = useRef(false);
   const redeemableRewards = useMemo(() => getRedeemableRewards(rewards), [rewards]);
 
-  const activeRedemption = rewardRedemptions.find(item =>
-    (item.status === 'pending' || item.status === 'requested') && item.qrToken && item.expiresAt && item.expiresAt.getTime() > now
-  );
+  // Một mã chỉ tính là đang dùng được khi hiện được QR và còn hạn; số đếm trên tab dùng chung điều kiện này.
+  const isUsableCode = (item: (typeof rewardRedemptions)[0]) =>
+    (item.status === 'pending' || item.status === 'requested') && Boolean(item.qrToken) && Boolean(item.expiresAt && item.expiresAt.getTime() > now);
+  const activeRedemption = rewardRedemptions.find(isUsableCode);
   const secondsLeft = activeRedemption?.expiresAt
     ? Math.max(0, Math.ceil((activeRedemption.expiresAt.getTime() - now) / 1000))
     : 0;
@@ -69,13 +70,18 @@ export default function RewardsScreen() {
     return () => clearInterval(timer);
   }, [activeRedemption?.id]);
 
-  const activeCodeCount = rewardRedemptions.filter(
-    item => item.status === 'pending' || item.status === 'requested'
-  ).length;
+  const activeCodeCount = rewardRedemptions.filter(isUsableCode).length;
 
+  // M7a: sắp xếp lịch sử mới nhất trước trong mỗi nhóm
   const sortedRedemptions = useMemo(() => {
-    const active = rewardRedemptions.filter(item => item.status === 'pending' || item.status === 'requested');
-    const other = rewardRedemptions.filter(item => item.status !== 'pending' && item.status !== 'requested');
+    const byDate = (a: (typeof rewardRedemptions)[0], b: (typeof rewardRedemptions)[0]) =>
+      (b.requestedAt?.getTime() ?? 0) - (a.requestedAt?.getTime() ?? 0);
+    const active = rewardRedemptions
+      .filter(item => item.status === 'pending' || item.status === 'requested')
+      .sort(byDate);
+    const other = rewardRedemptions
+      .filter(item => item.status !== 'pending' && item.status !== 'requested')
+      .sort(byDate);
     return [...active, ...other];
   }, [rewardRedemptions]);
 
@@ -165,12 +171,15 @@ export default function RewardsScreen() {
     >
       {/* Số dư ví hiển thị trên cùng */}
       <View style={styles.balanceRow}>
-        <Ionicons name="wallet-outline" size={18} color={colors.forest600} />
-        <Text style={styles.balanceLabel}>Ví Ecopoint</Text>
-        <View style={styles.balanceSpacer} />
-        <View style={styles.balanceValueRow} accessible accessibilityLabel={`${points.toLocaleString('vi-VN')} điểm`}>
-          <Text style={styles.balanceNumber}>{points.toLocaleString('vi-VN')}</Text>
-          <Text style={styles.balanceUnit}>điểm</Text>
+        <View style={styles.balanceText}>
+          <Text style={styles.balanceLabel}>Ví Ecopoint</Text>
+          <View style={styles.balanceValueRow} accessible accessibilityLabel={`${points.toLocaleString('vi-VN')} điểm`}>
+            <Text style={styles.balanceNumber}>{points.toLocaleString('vi-VN')}</Text>
+            <Text style={styles.balanceUnit}>điểm</Text>
+          </View>
+        </View>
+        <View style={styles.balanceIcon}>
+          <Ionicons name="wallet" size={26} color={colors.brand} />
         </View>
       </View>
 
@@ -185,6 +194,7 @@ export default function RewardsScreen() {
         redeemableRewards.length === 0 ? (
           <DataEmptyState
             icon="gift-outline"
+            mascot="recycle"
             title="Chưa có quà tặng nào"
             message="Danh sách quà đang được cập nhật. Hãy quay lại sau."
           />
@@ -207,7 +217,7 @@ export default function RewardsScreen() {
                   accessibilityLabel={`${reward.title}, ${reward.costPoints.toLocaleString('vi-VN')} điểm`}
                 >
                   <View style={styles.rewardCardIcon}>
-                    <Ionicons name="gift-outline" size={20} color={colors.forest600} />
+                    <Ionicons name="gift" size={22} color={colors.brand} />
                   </View>
                   <Text style={styles.rewardCardTitle} numberOfLines={2}>{reward.title}</Text>
                   {reward.categoryName ? (
@@ -215,6 +225,7 @@ export default function RewardsScreen() {
                   ) : null}
                   <Text style={styles.rewardCardDesc} numberOfLines={2}>{reward.description}</Text>
                   <View style={styles.rewardCardFooter}>
+                    <View style={styles.pointBadge}><Text style={styles.pointBadgeText}>E</Text></View>
                     <Text style={styles.rewardCardCost}>{reward.costPoints.toLocaleString('vi-VN')} điểm</Text>
                   </View>
                   {soldOut ? (
@@ -233,7 +244,7 @@ export default function RewardsScreen() {
       ) : (
         rewardRedemptions.length === 0 ? (
           <View style={styles.myCodEmptyState}>
-            <Ionicons name="gift-outline" size={24} color={colors.forest600} />
+            <MascotImage name="recycle" />
             <Text style={[typeScale.bodyStrong, styles.textCenter]}>Chưa có mã nào</Text>
             <Text style={[typeScale.caption, styles.textCenter, { color: colors.ink3 }]}>
               Đổi quà trong mục "Quà" để nhận mã đổi thưởng.
@@ -244,7 +255,7 @@ export default function RewardsScreen() {
             {activeRedemption ? (
               <View style={styles.activeQrBlock}>
                 <View style={styles.activeQrHeader}>
-                  <Ionicons name="qr-code-outline" size={18} color={colors.forest600} />
+                  <Ionicons name="qr-code" size={18} color={colors.brand} />
                   <Text style={typeScale.bodyStrong}>{activeRedemption.rewardLabel}</Text>
                 </View>
                 <View style={styles.activeQrCenter}>
@@ -318,7 +329,7 @@ export default function RewardsScreen() {
           <>
             <View style={styles.sheetIconRow}>
               <View style={styles.sheetIcon}>
-                <Ionicons name="gift-outline" size={28} color={colors.forest600} />
+                <Ionicons name="gift" size={28} color={colors.brand} />
               </View>
               <View style={styles.sheetTitleBlock}>
                 <Text style={typeScale.heading}>{selectedVoucher.title}</Text>
@@ -361,20 +372,29 @@ const styles = StyleSheet.create({
   balanceRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.line,
-    borderRadius: radius.md,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
+    gap: 12,
+    backgroundColor: colors.sky,
+    borderRadius: 24,
+    paddingHorizontal: 18,
+    paddingVertical: 14,
+  },
+  balanceText: {
+    flex: 1,
+    minWidth: 0,
+  },
+  balanceIcon: {
+    width: 58,
+    height: 58,
+    borderRadius: 29,
+    borderWidth: 3,
+    borderColor: colors.surface,
+    backgroundColor: colors.surfaceSunken,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   balanceLabel: {
     ...typeScale.label,
     color: colors.ink2,
-  },
-  balanceSpacer: {
-    flex: 1,
   },
   balanceValueRow: {
     flexDirection: 'row',
@@ -382,14 +402,14 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   balanceNumber: {
-    fontSize: 22,
-    lineHeight: 28,
+    fontSize: 30,
+    lineHeight: 40,
     fontWeight: '700',
-    color: colors.ink,
+    color: colors.ink2,
   },
   balanceUnit: {
-    ...typeScale.caption,
-    color: colors.ink3,
+    ...typeScale.label,
+    color: colors.ink2,
   },
   grid: {
     flexDirection: 'row',
@@ -399,8 +419,7 @@ const styles = StyleSheet.create({
   rewardCard: {
     width: '48%',
     backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.line,
+    ...raised,
     borderRadius: radius.md,
     padding: 12,
     gap: 4,
@@ -409,10 +428,10 @@ const styles = StyleSheet.create({
     opacity: 0.5,
   },
   rewardCardIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: radius.sm,
-    backgroundColor: colors.forest100,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: colors.skySoft,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 4,
@@ -422,7 +441,7 @@ const styles = StyleSheet.create({
   },
   rewardCardCategory: {
     ...typeScale.tiny,
-    color: colors.forest600,
+    color: colors.brand,
   },
   rewardCardDesc: {
     ...typeScale.caption,
@@ -431,11 +450,29 @@ const styles = StyleSheet.create({
   rewardCardFooter: {
     marginTop: 'auto',
     paddingTop: 4,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  pointBadge: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    backgroundColor: colors.accent,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pointBadgeText: {
+    fontSize: 12,
+    lineHeight: 17,
+    fontWeight: '700',
+    color: colors.onAccent,
   },
   rewardCardCost: {
     ...typeScale.label,
-    fontWeight: '600',
-    color: colors.ink,
+    fontWeight: '700',
+    color: colors.actionText,
+    flexShrink: 1,
   },
   rewardCardSoldOut: {
     ...typeScale.tiny,
@@ -455,15 +492,18 @@ const styles = StyleSheet.create({
   myCodEmptyState: {
     alignItems: 'center',
     gap: 8,
-    paddingVertical: 32,
+    backgroundColor: colors.surface,
+    borderRadius: radius.md,
+    ...raised,
+    paddingHorizontal: 16,
+    paddingVertical: 24,
   },
   textCenter: {
     textAlign: 'center',
   },
   activeQrBlock: {
     backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.line,
+    ...raised,
     borderRadius: radius.md,
     padding: 16,
     gap: 12,
@@ -493,8 +533,7 @@ const styles = StyleSheet.create({
   },
   redemptionList: {
     backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.line,
+    ...raised,
     borderRadius: radius.md,
     overflow: 'hidden',
   },
@@ -528,8 +567,8 @@ const styles = StyleSheet.create({
   sheetIcon: {
     width: 48,
     height: 48,
-    borderRadius: radius.md,
-    backgroundColor: colors.forest100,
+    borderRadius: 24,
+    backgroundColor: colors.skySoft,
     alignItems: 'center',
     justifyContent: 'center',
   },

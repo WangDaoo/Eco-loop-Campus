@@ -67,6 +67,11 @@ test('RegisterScreen uses TextField and SelectField components', () => {
   assert.match(source, /SelectField/);
 });
 
+test('RegisterScreen M1: handleBlur preserves server error when local check passes (nullish coalescing)', () => {
+  // Lỗi từ server không được xóa khi người dùng chưa thay đổi giá trị ô nhập.
+  assert.match(source, /accountFieldError\(field, values\[field\]\) \?\? prev\[field\]/);
+});
+
 test('RegisterScreen password field uses built-in show/hide from TextField component', () => {
   // password prop trên TextField kích hoạt nút hiện/ẩn.
   assert.match(source, /password/);
@@ -84,4 +89,10 @@ test('RegisterScreen lets the open session switch screens after a student signs 
   const submit = source.slice(source.indexOf('const handleSubmit'), source.indexOf('if (success)'));
   assert.doesNotMatch(submit, /navigate\('Login'\)/);
   assert.match(submit, /showToast/);
+});
+
+test('RegisterScreen mở với đúng vai trò đang chọn ở màn đăng nhập', () => {
+  const login = readFileSync(join(__dirname, 'LoginScreen.tsx'), 'utf8');
+  assert.match(login, /navigate\('Register', \{ role \}\)/);
+  assert.match(source, /useState<UserRole>\(route\.params\?\.role \?\? 'student'\)/);
 });

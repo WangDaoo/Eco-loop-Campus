@@ -1,5 +1,6 @@
 <resources>
-  <color name="splashscreen_background">#0d2119</color>
-  <color name="colorPrimary">#1b5e45</color>
-  <color name="colorPrimaryDark">#0d2119</color>
+  <color name="splashscreen_background">#F9D8CF</color>
+  <color name="navigation_bar">#F7A293</color>
+  <color name="colorPrimary">#3B6C7A</color>
+  <color name="colorPrimaryDark">#F9D8CF</color>
 </resources>

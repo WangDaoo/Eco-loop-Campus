@@ -5,8 +5,8 @@ import test from 'node:test';
 
 const source = readFileSync(join(__dirname, 'SplashScreen.tsx'), 'utf8');
 
-test('SplashScreen shows the brand mark with a Vietnamese tagline', () => {
-  assert.match(source, /<BrandMark/);
+test('SplashScreen shows the mascot with a Vietnamese tagline', () => {
+  assert.match(source, /<MascotImage name="recycle"/);
   assert.match(source, /Tái chế thông minh\. Sống xanh hơn\./);
   assert.doesNotMatch(source, /Recycle smarter\. Earn greener\./);
 });

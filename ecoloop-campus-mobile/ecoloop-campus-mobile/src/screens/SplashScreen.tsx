@@ -1,9 +1,10 @@
 import React, { useEffect, useRef } from 'react';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { LinearGradient } from 'expo-linear-gradient';
 import { StatusBar } from 'expo-status-bar';
-import { Animated, Easing, StyleSheet, View } from 'react-native';
+import { Animated, Easing, StyleSheet } from 'react-native';
 import { Text } from '../components/AppText';
-import { BrandMark } from '../components/BrandMark';
+import { MascotImage } from '../components/Notice';
 import { useAppContext } from '../context/AppContext';
 import { RootStackParamList } from '../types';
 import { colors } from '../theme/colors';
@@ -30,25 +31,25 @@ export default function SplashScreen({ navigation }: Props) {
   }, [isLoading, navigation]);
 
   return (
-    <View style={styles.container}>
-      <StatusBar style="light" />
+    <LinearGradient colors={[colors.splash, colors.panel, colors.okSoft]} style={styles.container}>
+      <StatusBar style="dark" />
       <Animated.View
         style={[
           styles.brand,
           { opacity: enter, transform: [{ translateY: enter.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }) }] },
         ]}
       >
-        <BrandMark size={76} />
+        <MascotImage name="recycle" size={168} />
         <Text style={styles.title}>Eco-loop Campus</Text>
         <Text style={styles.subtitle}>Tái chế thông minh. Sống xanh hơn.</Text>
       </Animated.View>
-    </View>
+    </LinearGradient>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.forest900, padding: 24 },
+  container: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
   brand: { alignItems: 'center' },
-  title: { ...typeScale.title, fontSize: 26, lineHeight: 36, color: colors.onForest, marginTop: 20 },
-  subtitle: { ...typeScale.body, color: colors.onForest2, marginTop: 4, textAlign: 'center' },
+  title: { ...typeScale.title, fontSize: 28, lineHeight: 38, color: colors.brand, marginTop: 12 },
+  subtitle: { ...typeScale.body, color: colors.ink2, marginTop: 4, textAlign: 'center' },
 });

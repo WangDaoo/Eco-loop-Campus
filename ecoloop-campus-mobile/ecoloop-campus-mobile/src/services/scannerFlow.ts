@@ -1,4 +1,4 @@
-import type { RecyclingSubmission, SubmissionStatus, UserProfile } from '../types';
+import type { RecyclingSubmission, RewardScanResult, SubmissionStatus, UserProfile } from '../types';
 
 type SubmissionLike = Pick<RecyclingSubmission, 'binId' | 'status' | 'expiredAt' | 'verifiedBy'>;
 
@@ -73,4 +73,21 @@ export function displaySubmissionStatus(
 export function isWaitingForVolunteer(submission: Pick<RecyclingSubmission, 'status' | 'expiredAt'>, now = new Date()) {
   const status = displaySubmissionStatus(submission, now);
   return status === 'CREATED' || status === 'QR_SCANNED';
+}
+
+/**
+ * Giới hạn số lượng tối đa mỗi lần gửi, theo đơn vị.
+ * Đơn vị gram (g) cho phép số lớn hơn vì một lần có thể gửi hàng chục nghìn gram.
+ * Các đơn vị còn lại (cái, kg, …) giới hạn ở 999 để tránh nhập nhầm.
+ */
+export function quantityMax(unit: string | undefined): number {
+  return unit === 'g' ? 99999 : 999;
+}
+
+/** Lời nhắc sau khi quét mã đổi thưởng: trao quà gì, cho ai, đã trừ bao nhiêu điểm. */
+export function rewardHandoverMessage(result: RewardScanResult) {
+  const gifts = (result.items ?? []).map(item => `${item.title} (${item.quantity})`).join(', ');
+  const points = result.pointsSpent ? `Đã trừ ${result.pointsSpent.toLocaleString('vi-VN')} điểm.` : 'Điểm đã được trừ.';
+  if (!gifts) return `${points} Yêu cầu đổi thưởng đã được xác nhận.`;
+  return `Trao cho ${result.studentName || 'sinh viên'}: ${gifts}.\n${points}`;
 }

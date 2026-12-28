@@ -1,6 +1,6 @@
 import React from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { colors, radius } from '../theme/colors';
+import { colors, radius, raised } from '../theme/colors';
 import { Text } from './AppText';
 
 type Option<T extends string> = { id: T; label: string; count?: number };
@@ -29,7 +29,13 @@ export function SegmentedControl<T extends string>({
             onPress={() => onChange(option.id)}
             style={[styles.segment, active && styles.segmentActive]}
           >
-            <Text style={[styles.text, active && styles.textActive]} numberOfLines={1}>
+            <Text
+              style={[styles.text, active && styles.textActive]}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.75}
+              maxFontSizeMultiplier={1.15}
+            >
               {option.label}
               {option.count ? ` (${option.count})` : ''}
             </Text>
@@ -83,7 +89,7 @@ export function ChipGroup<T extends string>({
 
 export function ProgressBar({ value, label, tone = 'ok' }: { value: number; label: string; tone?: 'ok' | 'warn' | 'danger' }) {
   const percent = Math.max(0, Math.min(100, Math.round(Number.isFinite(value) ? value : 0)));
-  const color = tone === 'danger' ? colors.danger : tone === 'warn' ? '#c97a00' : colors.forest500;
+  const color = tone === 'danger' ? colors.danger : tone === 'warn' ? colors.warn : colors.leafStrong;
   return (
     <View
       accessibilityRole="progressbar"
@@ -97,11 +103,11 @@ export function ProgressBar({ value, label, tone = 'ok' }: { value: number; labe
 }
 
 const styles = StyleSheet.create({
-  track: { flexDirection: 'row', gap: 4, padding: 4, borderRadius: radius.md, backgroundColor: '#e5ebe5' },
-  segment: { flex: 1, minHeight: 38, alignItems: 'center', justifyContent: 'center', borderRadius: radius.sm, paddingHorizontal: 6 },
-  segmentActive: { backgroundColor: colors.surface },
+  track: { flexDirection: 'row', gap: 4, padding: 4, borderRadius: 24, backgroundColor: colors.surface, ...raised },
+  segment: { flex: 1, minHeight: 40, alignItems: 'center', justifyContent: 'center', borderRadius: radius.md, paddingHorizontal: 4 },
+  segmentActive: { backgroundColor: colors.leafStrong },
   text: { fontSize: 13, lineHeight: 19, fontWeight: '500', color: colors.ink2 },
-  textActive: { fontWeight: '600', color: colors.ink },
+  textActive: { fontWeight: '700', color: '#ffffff' },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   scroller: { marginHorizontal: -16, flexGrow: 0 },
   scrollContent: { paddingHorizontal: 16, gap: 8 },
@@ -109,15 +115,15 @@ const styles = StyleSheet.create({
     minHeight: 38,
     justifyContent: 'center',
     borderRadius: radius.pill,
-    borderWidth: 1,
-    borderColor: colors.lineStrong,
+    borderWidth: 2,
+    borderColor: colors.skySoftEdge,
     backgroundColor: colors.surface,
     paddingHorizontal: 14,
   },
-  chipActive: { backgroundColor: colors.forest800, borderColor: colors.forest800 },
-  chipPressed: { backgroundColor: colors.surfaceSunken },
-  chipText: { fontSize: 13, lineHeight: 19, fontWeight: '500', color: colors.ink },
+  chipActive: { backgroundColor: colors.brand, borderColor: colors.brand },
+  chipPressed: { backgroundColor: colors.skySoft },
+  chipText: { fontSize: 13, lineHeight: 19, fontWeight: '600', color: colors.ink2 },
   chipTextActive: { color: '#ffffff', fontWeight: '600' },
-  progressTrack: { height: 8, borderRadius: 4, backgroundColor: '#e5ebe5', overflow: 'hidden' },
+  progressTrack: { height: 8, borderRadius: 4, backgroundColor: '#c3dfe9', overflow: 'hidden' },
   progressFill: { height: '100%', borderRadius: 4 },
 });

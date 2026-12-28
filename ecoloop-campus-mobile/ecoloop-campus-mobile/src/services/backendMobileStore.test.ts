@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createBackendMobileStore, isSessionExpiredError } from './backendMobileStore';
+import {
+  BackendRequestError,
+  SessionExpiredError,
+  createBackendMobileStore,
+  isConnectionError,
+  isSessionExpiredError,
+} from './backendMobileStore';
 
 function memoryStorage() {
   const values = new Map<string, string>();
@@ -438,7 +444,7 @@ test('backend mobile store surfaces backend errors without Supabase fallback wor
   );
 });
 
-test('backend mobile store hides role mismatch behind generic login failure', async () => {
+test('backend mobile store shows role hint in login failure message (M25)', async () => {
   const store = createBackendMobileStore({
     baseUrl: 'https://api.example.test',
     storage: memoryStorage(),
@@ -450,7 +456,7 @@ test('backend mobile store hides role mismatch behind generic login failure', as
 
   await assert.rejects(
     () => store.signIn('student', 'volunteer@school.edu.vn', '123456'),
-    /Sai tài khoản hoặc mật khẩu/
+    /Sai tài khoản, mật khẩu hoặc vai trò/
   );
 });
 
@@ -580,4 +586,89 @@ test('backend mobile store uploads a submission photo without requiring an AI pr
 
   assert.equal(imageUrl, '/uploads/predictions/2026-11-26/can.jpg');
   assert.deepEqual(calls, ['https://api.example.test/api/uploads/predictions']);
+});
+
+// M29: isConnectionError phân biệt lỗi kết nối/mạng với lỗi nghiệp vụ
+test('isConnectionError returns true for network errors (wrapped with cause)', () => {
+  const networkErr = Object.assign(new Error('Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.'), { cause: new Error('fetch failed') });
+  assert.equal(isConnectionError(networkErr), true);
+});
+
+test('isConnectionError returns true for timeout errors', () => {
+  const timeoutErr = new Error('Máy chủ phản hồi quá lâu. Kiểm tra kết nối mạng rồi thử lại.');
+  assert.equal(isConnectionError(timeoutErr), true);
+});
+
+test('isConnectionError returns true for 5xx BackendRequestError (server down)', () => {
+  const serverErr = new BackendRequestError('Backend chưa sẵn sàng (503)', '', 503);
+  assert.equal(isConnectionError(serverErr), true);
+});
+
+test('isConnectionError returns false for 4xx business errors (should NOT pollute sync bar)', () => {
+  const businessErr = new BackendRequestError('Hãy xử lý các QR đã nhận trước khi kết thúc ca.', 'SHIFT_PENDING_SUBMISSIONS', 400);
+  assert.equal(isConnectionError(businessErr), false);
+});
+
+test('isConnectionError returns false for session expired errors', () => {
+  assert.equal(isConnectionError(new SessionExpiredError()), false);
+});
+
+test('isConnectionError returns false for plain business errors (non-network, non-timeout)', () => {
+  const bizErr = new Error('Phần thưởng đã hết hàng.');
+  assert.equal(isConnectionError(bizErr), false);
+});
+
+test('uploadAvatarPhoto posts multipart to /api/mobile/users/me/avatar/photo and returns normalised user', async () => {
+  const calls: Array<{ url: string; init: any }> = [];
+  const store = createBackendMobileStore({
+    baseUrl: 'https://api.example.test',
+    initialToken: 'tok',
+    storage: memoryStorage(),
+    fetcher: async (url, init) => {
+      calls.push({ url, init });
+      return response({ user: { id: 'u1', name: 'An', email: 'an@hyute.edu.vn', role: 'student', status: 'active', points: 0, avatar_key: null, avatar_url: '/uploads/profile-photos/abc.jpg' } });
+    },
+  });
+  const user = await store.uploadAvatarPhoto('file:///tmp/avatar.jpg');
+  assert.ok(calls[0].url.endsWith('/api/mobile/users/me/avatar/photo'));
+  assert.equal(calls[0].init.method, 'POST');
+  // body phải là FormData (không có Content-Type json)
+  assert.ok(calls[0].init.body instanceof FormData || typeof calls[0].init.body?.append === 'function');
+  // URL ảnh được ghép thành URL đầy đủ
+  assert.ok(user.avatarUrl?.includes('/uploads/profile-photos/abc.jpg'));
+});
+
+test('deleteAvatarPhoto sends DELETE to /api/mobile/users/me/avatar/photo and returns normalised user', async () => {
+  const calls: Array<{ url: string; init: any }> = [];
+  const store = createBackendMobileStore({
+    baseUrl: 'https://api.example.test',
+    initialToken: 'tok',
+    storage: memoryStorage(),
+    fetcher: async (url, init) => {
+      calls.push({ url, init });
+      return response({ user: { id: 'u1', name: 'An', email: 'an@hyute.edu.vn', role: 'student', status: 'active', points: 0, avatar_key: null, avatar_url: null } });
+    },
+  });
+  const user = await store.deleteAvatarPhoto();
+  assert.ok(calls[0].url.endsWith('/api/mobile/users/me/avatar/photo'));
+  assert.equal(calls[0].init.method, 'DELETE');
+  assert.equal(user.avatarUrl, undefined);
+});
+
+test('uploadAvatarPhoto maps INVALID_AVATAR_IMAGE error to Vietnamese message', async () => {
+  const store = createBackendMobileStore({
+    initialToken: 'tok',
+    storage: memoryStorage(),
+    fetcher: async () => response({ detail: 'INVALID_AVATAR_IMAGE' }, false, 400),
+  });
+  await assert.rejects(() => store.uploadAvatarPhoto('file:///tmp/x.jpg'), /JPEG|PNG|WEBP/);
+});
+
+test('uploadAvatarPhoto maps AVATAR_IMAGE_TOO_LARGE error to Vietnamese message', async () => {
+  const store = createBackendMobileStore({
+    initialToken: 'tok',
+    storage: memoryStorage(),
+    fetcher: async () => response({ detail: 'AVATAR_IMAGE_TOO_LARGE' }, false, 413),
+  });
+  await assert.rejects(() => store.uploadAvatarPhoto('file:///tmp/big.jpg'), /lớn/);
 });

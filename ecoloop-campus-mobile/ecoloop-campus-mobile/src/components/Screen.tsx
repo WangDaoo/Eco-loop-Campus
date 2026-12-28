@@ -22,10 +22,6 @@ interface ScreenProps extends ViewProps {
   headerRight?: React.ReactNode;
   /** Tắt nút quay lại tự động, dùng cho đăng nhập. */
   back?: boolean;
-  /** forest: đầu trang nền xanh đậm, chữ sáng. Chỉ dùng cho Trang chủ, Ca trực và đăng nhập. */
-  tone?: 'canvas' | 'forest';
-  /** Nội dung nền xanh đậm liền dưới tiêu đề và cuộn cùng trang. Chỉ có tác dụng khi tone là forest. */
-  hero?: React.ReactNode;
   /** Nút hành động chính, luôn nằm trong tầm ngón tay ở đáy màn hình. */
   footer?: React.ReactNode;
   /** Kéo xuống để tải lại. Mặc định bật cho màn hình cuộn khi đã đăng nhập. */
@@ -46,8 +42,6 @@ export function Screen({
   subtitle,
   headerRight,
   back = true,
-  tone = 'canvas',
-  hero,
   footer,
   refreshable = true,
   onRefresh,
@@ -68,7 +62,6 @@ export function Screen({
   // Chạm lại tab đang mở thì cuộn về đầu trang.
   useScrollToTop(activeScrollRef);
 
-  const onForest = tone === 'forest';
   // Thanh tab đã tự chừa vùng an toàn dưới đáy, màn hình trong tab không cộng thêm lần nữa.
   const insideTabs = useContext(BottomTabBarHeightContext) !== undefined;
   const bottomInset = insideTabs || footer ? 0 : insets.bottom;
@@ -92,11 +85,11 @@ export function Screen({
 
   return (
     <View style={styles.safeArea}>
-      {isFocused ? <StatusBar style={onForest ? 'light' : 'dark'} /> : null}
+      {isFocused ? <StatusBar style="dark" /> : null}
       {title ? (
-        <ScreenHeader title={title} subtitle={subtitle} right={headerRight} back={back} onForest={onForest} topInset={insets.top} />
+        <ScreenHeader title={title} subtitle={subtitle} right={headerRight} back={back} topInset={insets.top} />
       ) : (
-        <View style={{ height: insets.top, backgroundColor: onForest ? colors.forest900 : colors.canvas }} />
+        <View style={{ height: insets.top, backgroundColor: colors.canvas }} />
       )}
       {isAuthenticated ? <SyncStatusBadge syncSource={syncSource} syncError={syncError} onRetry={refresh} /> : null}
       {scroll ? (
@@ -113,13 +106,12 @@ export function Screen({
               <RefreshControl
                 refreshing={refreshing}
                 onRefresh={() => void handleRefresh()}
-                colors={[colors.forest600]}
-                tintColor={onForest ? colors.lime : colors.forest600}
+                colors={[colors.brand]}
+                tintColor={colors.brand}
               />
             ) : undefined
           }
         >
-          {onForest && hero ? <View style={styles.hero}>{hero}</View> : null}
           {content}
         </ScrollView>
       ) : (
@@ -137,14 +129,12 @@ function ScreenHeader({
   subtitle,
   right,
   back,
-  onForest,
   topInset,
 }: {
   title: string;
   subtitle?: string;
   right?: React.ReactNode;
   back: boolean;
-  onForest: boolean;
   topInset: number;
 }) {
   const navigation = useNavigation();
@@ -153,18 +143,18 @@ function ScreenHeader({
   const showBack = back && isPushed;
 
   return (
-    <View style={[styles.header, onForest && styles.headerOnForest, { paddingTop: topInset }]}>
+    <View style={[styles.header, { paddingTop: topInset }]}>
       <View style={[styles.headerRow, showBack && styles.headerRowWithBack]}>
-        {showBack ? <IconButton icon="arrow-back" label="Quay lại" onForest={onForest} onPress={() => navigation.goBack()} /> : null}
+        {showBack ? <IconButton icon="arrow-back" label="Quay lại" onPress={() => navigation.goBack()} /> : null}
         <View style={styles.headerText}>
           <Text
             accessibilityRole="header"
             numberOfLines={1}
-            style={[showBack ? typeScale.heading : typeScale.title, onForest && styles.titleOnForest]}
+            style={[showBack ? typeScale.heading : typeScale.title, styles.title]}
           >
             {title}
           </Text>
-          {subtitle ? <Text numberOfLines={1} style={[styles.subtitle, onForest && styles.subtitleOnForest]}>{subtitle}</Text> : null}
+          {subtitle ? <Text numberOfLines={1} style={styles.subtitle}>{subtitle}</Text> : null}
         </View>
         {right ? <View style={styles.headerRight}>{right}</View> : null}
       </View>
@@ -187,7 +177,7 @@ const styles = StyleSheet.create({
   },
   padding: {
     paddingHorizontal: 16,
-    paddingTop: 16,
+    paddingTop: 10,
     gap: 16,
   },
   scrollContent: {
@@ -195,12 +185,6 @@ const styles = StyleSheet.create({
   },
   header: {
     backgroundColor: colors.canvas,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.line,
-  },
-  headerOnForest: {
-    backgroundColor: colors.forest900,
-    borderBottomColor: colors.forest900,
   },
   headerRow: {
     minHeight: 56,
@@ -224,28 +208,19 @@ const styles = StyleSheet.create({
     gap: 6,
     paddingRight: 8,
   },
-  titleOnForest: {
-    color: colors.onForest,
+  title: {
+    color: colors.brand,
   },
   subtitle: {
     ...typeScale.caption,
     color: colors.ink3,
-  },
-  subtitleOnForest: {
-    color: colors.onForest2,
-  },
-  hero: {
-    backgroundColor: colors.forest900,
-    paddingHorizontal: 16,
-    paddingTop: 8,
-    paddingBottom: 24,
   },
   footer: {
     gap: 10,
     paddingHorizontal: 16,
     paddingTop: 12,
     backgroundColor: colors.surface,
-    borderTopWidth: 1,
+    borderTopWidth: 2,
     borderTopColor: colors.line,
   },
 });

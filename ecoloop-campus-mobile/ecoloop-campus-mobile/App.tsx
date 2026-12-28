@@ -6,6 +6,7 @@ import { BeVietnamPro_400Regular } from '@expo-google-fonts/be-vietnam-pro/400Re
 import { BeVietnamPro_500Medium } from '@expo-google-fonts/be-vietnam-pro/500Medium';
 import { BeVietnamPro_600SemiBold } from '@expo-google-fonts/be-vietnam-pro/600SemiBold';
 import { BeVietnamPro_700Bold } from '@expo-google-fonts/be-vietnam-pro/700Bold';
+import { BeVietnamPro_800ExtraBold } from '@expo-google-fonts/be-vietnam-pro/800ExtraBold';
 import { DefaultTheme, NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
@@ -35,7 +36,7 @@ import { colors } from './src/theme/colors';
 /** Nền điều hướng cùng màu với trang để không nháy trắng khi chuyển màn hình. */
 const navigationTheme = {
   ...DefaultTheme,
-  colors: { ...DefaultTheme.colors, background: colors.canvas, card: colors.surface, text: colors.ink, border: colors.line, primary: colors.forest600 },
+  colors: { ...DefaultTheme.colors, background: colors.canvas, card: colors.surface, text: colors.ink, border: colors.line, primary: colors.brand },
 };
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -117,10 +118,11 @@ export default function App() {
     BeVietnamPro_500Medium,
     BeVietnamPro_600SemiBold,
     BeVietnamPro_700Bold,
+    BeVietnamPro_800ExtraBold,
   });
 
   // Giữ đúng màu màn hình chờ của hệ điều hành trong lúc nạp phông. Phông lỗi thì vẫn mở app bằng phông hệ thống.
-  if (!fontsLoaded && !fontError) return <View style={{ flex: 1, backgroundColor: colors.forest900 }} />;
+  if (!fontsLoaded && !fontError) return <View style={{ flex: 1, backgroundColor: colors.splash }} />;
 
   return (
     <SafeAreaProvider>

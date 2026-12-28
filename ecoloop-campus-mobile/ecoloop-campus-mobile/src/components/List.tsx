@@ -1,14 +1,21 @@
 import React from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { colors, radius, TOUCH_TARGET } from '../theme/colors';
+import { colors, radius, raised, TOUCH_TARGET } from '../theme/colors';
 import { typeScale } from '../theme/typography';
 import { Text } from './AppText';
 import type { IconName } from './AppButton';
 
-/** Khung danh sách: các ListRow con cách nhau bằng một đường kẻ. */
-export function ListGroup({ children }: { children: React.ReactNode }) {
+/** Khung danh sách. card: các ListRow con cách nhau bằng một đường kẻ. pills: mỗi hàng là một nút bạc hà riêng. */
+export function ListGroup({ children, variant = 'card' }: { children: React.ReactNode; variant?: 'card' | 'pills' }) {
   const rows = React.Children.toArray(children);
+  if (variant === 'pills') {
+    return (
+      <View style={styles.pills}>
+        {rows.map((row, index) => <View key={index} style={styles.pill}>{row}</View>)}
+      </View>
+    );
+  }
   return (
     <View style={styles.group}>
       {rows.map((row, index) => (
@@ -55,7 +62,7 @@ export function ListRow({
     <>
       {leading ?? (icon ? (
         <View style={[styles.icon, danger && styles.iconDanger]}>
-          <Ionicons name={icon} size={19} color={danger ? colors.danger : colors.forest600} />
+          <Ionicons name={icon} size={19} color={danger ? colors.danger : colors.brand} />
         </View>
       ) : null)}
       <View style={styles.body}>
@@ -64,7 +71,7 @@ export function ListRow({
         {meta ? <Text style={styles.meta} numberOfLines={1}>{meta}</Text> : null}
       </View>
       {trailing ? <View style={styles.trailing}>{trailing}</View> : null}
-      {selected ? <Ionicons name="checkmark" size={20} color={colors.forest600} /> : null}
+      {selected ? <Ionicons name="checkmark-circle" size={22} color={colors.leafStrong} /> : null}
       {showChevron ? <Ionicons name="chevron-forward" size={17} color={colors.ink3} /> : null}
     </>
   );
@@ -98,8 +105,13 @@ const styles = StyleSheet.create({
   group: {
     backgroundColor: colors.surface,
     borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.line,
+    ...raised,
+    overflow: 'hidden',
+  },
+  pills: { gap: 10 },
+  pill: {
+    backgroundColor: colors.fresh,
+    borderRadius: radius.xl,
     overflow: 'hidden',
   },
   divided: { borderTopWidth: 1, borderTopColor: colors.line },
@@ -111,14 +123,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 11,
   },
-  selected: { backgroundColor: colors.forest100 },
-  pressed: { backgroundColor: colors.surfaceSunken },
+  selected: { backgroundColor: colors.skySoft },
+  pressed: { backgroundColor: colors.skySoft },
   disabled: { opacity: 0.5 },
   icon: {
     width: 36,
     height: 36,
-    borderRadius: radius.sm,
-    backgroundColor: colors.forest100,
+    borderRadius: 18,
+    backgroundColor: colors.surfaceSunken,
     alignItems: 'center',
     justifyContent: 'center',
   },

@@ -19,6 +19,7 @@ import {
   RecyclingSubmission,
   Reward,
   RewardRedemption,
+  RewardScanResult,
   SavePredictionInput,
   StudentProfileInput,
   UserProfile,
@@ -101,6 +102,8 @@ export type BackendMobileStore = {
   loadSessionProfile(): Promise<UserProfile | undefined>;
   loadInitialData(profile: UserProfile): Promise<MobileInitialData>;
   updateAvatar(userId: string, avatarKey: string): Promise<UserProfile>;
+  uploadAvatarPhoto(imageUri: string): Promise<UserProfile>;
+  deleteAvatarPhoto(): Promise<UserProfile>;
   createSubmission(userId: string, input: CreateSubmissionInput, wasteTypes: WasteType[]): Promise<RecyclingSubmission>;
   saveAiPrediction(userId: string, input: SavePredictionInput): Promise<PredictionRecord>;
   uploadSubmissionPhoto(input: { imageUri: string; imageName?: string; mimeType?: string }): Promise<string>;
@@ -118,12 +121,12 @@ export type BackendMobileStore = {
   submitFeedback(user: UserProfile, input: CreateFeedbackInput): Promise<Feedback>;
   requestReward(userId: string, reward: Reward): Promise<RewardRedemption>;
   requestRewardBatch(userId: string, items: Array<{ rewardId: string; quantity: number }>, rewards: Reward[]): Promise<RewardRedemption>;
-  scanRewardRedemption(qrToken: string): Promise<{ id: string; status: string; pointsSpent: number; studentId: string }>;
+  scanRewardRedemption(qrToken: string): Promise<RewardScanResult>;
   cancelRewardRedemption(batchId: string): Promise<RewardRedemption>;
 };
 
 const DEFAULT_API_URL = 'http://10.0.2.2:8000';
-const LOGIN_FAILURE_MESSAGE = 'Sai tài khoản hoặc mật khẩu';
+const LOGIN_FAILURE_MESSAGE = 'Sai tài khoản, mật khẩu hoặc vai trò';
 const LAST_USER_KEY = 'ecoloop_last_verified_user';
 export function isTemporaryFailure(error: unknown) {
   const status = Number((error as { status?: number })?.status || 0);
@@ -203,6 +206,8 @@ const BACKEND_ERROR_MESSAGES: Record<string, string> = {
   INVALID_REDEMPTION_STATUS: 'Mã đổi thưởng không còn ở trạng thái chờ.',
   USER_NOT_FOUND: 'Không tìm thấy tài khoản.',
   POINT_BALANCE_WOULD_BE_NEGATIVE: 'Số dư Ecopoint không đủ.',
+  INVALID_AVATAR_IMAGE: 'Ảnh không hợp lệ. Hãy chọn ảnh JPEG, PNG hoặc WEBP.',
+  AVATAR_IMAGE_TOO_LARGE: 'Ảnh quá lớn. Hãy chọn ảnh nhỏ hơn.',
 };
 
 const DEFAULT_REQUEST_TIMEOUT_MS = 20000;
@@ -244,6 +249,23 @@ export class BackendRequestError extends Error {
 
 export function isSessionExpiredError(error: unknown) {
   return error instanceof SessionExpiredError || (error as { code?: string } | null)?.code === 'SESSION_EXPIRED';
+}
+
+/**
+ * Trả về true nếu lỗi là do kết nối mạng, timeout hoặc lỗi phía máy chủ (5xx/408/429) —
+ * những lỗi này cần hiển thị trong thanh trạng thái đồng bộ. Lỗi nghiệp vụ (4xx) không
+ * được đặt vào thanh trạng thái mà phải ném thẳng để màn hình hiện thông báo tại chỗ.
+ */
+export function isConnectionError(error: unknown): boolean {
+  if (isSessionExpiredError(error)) return false;
+  if (error instanceof BackendRequestError) return isTemporaryFailure(error);
+  if (error instanceof Error) {
+    // Lỗi mạng được tạo bằng Object.assign(new Error(NETWORK_MESSAGE), { cause }) nên có thuộc tính cause.
+    if (Object.prototype.hasOwnProperty.call(error, 'cause')) return true;
+    // Lỗi timeout: Error đơn giản với TIMEOUT_MESSAGE.
+    return error.message === TIMEOUT_MESSAGE;
+  }
+  return false;
 }
 
 export function toBackendRelativeAssetPath(url: string | undefined, baseUrl: string) {
@@ -576,6 +598,18 @@ export function createBackendMobileStore({
     async updateAvatar(_userId, avatarKey) {
       const payload = await request('/api/mobile/users/me/avatar', { method: 'PATCH', body: { avatarKey } });
       return normalizeUser(payload.user ?? payload.data ?? {}, endpointBaseUrl);
+    },
+
+    async uploadAvatarPhoto(imageUri) {
+      const formData = new FormData();
+      formData.append('file', { uri: imageUri, name: 'avatar.jpg', type: 'image/jpeg' } as any);
+      const payload = await request('/api/mobile/users/me/avatar/photo', { method: 'POST', body: formData });
+      return normalizeUser(payload.user ?? {}, endpointBaseUrl);
+    },
+
+    async deleteAvatarPhoto() {
+      const payload = await request('/api/mobile/users/me/avatar/photo', { method: 'DELETE' });
+      return normalizeUser(payload.user ?? {}, endpointBaseUrl);
     },
 
     async createSubmission(_userId, input) {

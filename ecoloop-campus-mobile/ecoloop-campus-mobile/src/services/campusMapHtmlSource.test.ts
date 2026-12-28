@@ -80,7 +80,7 @@ test('campusMapHtml makes full and unavailable stations visually distinct', () =
 });
 
 test('campusMapHtml fits the campus frame and escapes names typed by admins', () => {
-  assert.match(source, /map\.fitBounds\(campusBounds,FIT\)/);
+  assert.match(source, /map\.fitBounds\(campusBounds,\{padding:FIT\.padding,maxZoom:FIT\.maxZoom,animate:false\}\)/);
   assert.doesNotMatch(source, /layerGroup\.getBounds\(\)/);
   assert.match(source, /esc\(s\.name\)/);
   assert.match(source, /esc\(s\.location\)/);

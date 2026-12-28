@@ -65,7 +65,8 @@ export default function CompleteProfileScreen() {
 
   function handleBlur(field: ProfileField) {
     markLive(field);
-    setErrors(prev => ({ ...prev, [field]: accountFieldError(field, values[field]) }));
+    // Giữ lỗi từ server khi người dùng chưa thay đổi giá trị; chỉ ghi đè khi có lỗi cục bộ mới.
+    setErrors(prev => ({ ...prev, [field]: accountFieldError(field, values[field]) ?? prev[field] }));
   }
 
   function markLive(field: ProfileField) {
@@ -107,7 +108,6 @@ export default function CompleteProfileScreen() {
   return (
     <Screen
       title="Hoàn tất hồ sơ"
-      tone="canvas"
       scroll
       headerRight={
         <AppButton title="Đăng xuất" variant="ghost" size="sm" onPress={() => void signOut()} />

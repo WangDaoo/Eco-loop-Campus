@@ -121,3 +121,22 @@ test('MapScreen station rows show BinGroupMark and Badge instead of raw colour d
 test('MapScreen uses no legacy colour tokens', () => {
   assert.doesNotMatch(source, /colors\.(bgPink|coralDark|cream|muted|white|green|mint|leaf|pink|coral|ecoPink|ecoNav|ecoBlue|ecoCardShadow|ecoDarkBlue|ecoPill|ecoWhite)\b/);
 });
+
+// --- M15: bản đồ hiện trạm đã lọc ---
+
+test('MapScreen M15: CampusLeafletMap receives filtered stations not all stations', () => {
+  assert.match(source, /mapStations/);
+  assert.match(source, /stations=\{mapStations\}/);
+  assert.doesNotMatch(source, /stations=\{stations\}/);
+});
+
+test('MapScreen M15: selected station stays visible when not in filter', () => {
+  assert.match(source, /filteredStations\.some[\s\S]*?selected\.id/);
+  assert.match(source, /\[\.\.\.filteredStations, selected\]/);
+});
+
+// --- M38: tên trạm 2 dòng ---
+
+test('MapScreen M38: station list row name allows 2 lines', () => {
+  assert.match(source, /numberOfLines=\{2\}/);
+});

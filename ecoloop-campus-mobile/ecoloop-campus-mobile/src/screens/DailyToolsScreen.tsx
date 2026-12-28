@@ -1,12 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Alert, Pressable, StyleSheet, View } from 'react-native';
+import { Alert, StyleSheet, View } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import QRCode from 'react-native-qrcode-svg';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useIsFocused } from '@react-navigation/native';
 import { AppButton } from '../components/AppButton';
 import { Badge } from '../components/Badge';
-import { Card, SectionHeader } from '../components/Card';
+import { SectionHeader } from '../components/Card';
 import { EmptyState, Notice } from '../components/Notice';
 import { ListGroup, ListRow } from '../components/List';
 import { Screen } from '../components/Screen';
@@ -21,7 +21,7 @@ import { submissionShortCode } from '../services/scannerFlow';
 import { formatDate, formatDateTime } from '../services/dateLabels';
 import { getWasteTypeDisplayName, getWasteUnitDisplayLabel } from '../services/submissionPresentation';
 import { enablePushNotifications } from '../services/pushNotifications';
-import { colors, radius } from '../theme/colors';
+import { colors, radius, raised } from '../theme/colors';
 import { typeScale } from '../theme/typography';
 import { CreateSubmissionInput, RootStackParamList } from '../types';
 
@@ -34,6 +34,9 @@ type NotificationRow = {
   body: string;
   createdAt: string;
   readAt: string | null;
+  /** resource_type từ DB, ví dụ 'recycling_submissions', 'feedback', 'submission_appeals', … */
+  resourceType?: string;
+  resourceId?: string;
 };
 type AppealRow = {
   id: string;
@@ -162,7 +165,11 @@ function ThreadSheet({
         <Text style={[typeScale.tiny, { color: colors.ink3 }]}>Bạn đã gửi</Text>
         <Text style={typeScale.body}>{feedback.message}</Text>
       </View>
-      {!messages.length && feedback.adminNote ? (
+      {/* M12: hiện adminNote trừ khi đã có tin nhắn admin với nội dung giống hệt */}
+      {feedback.adminNote &&
+      !messages.some(
+        (m) => m.authorRole === 'admin' && m.message === feedback.adminNote,
+      ) ? (
         <View style={[styles.bubble, styles.bubbleAdminSide]}>
           <Text style={styles.bubbleAdmin}>Quản trị viên</Text>
           <Text style={typeScale.body}>{feedback.adminNote}</Text>
@@ -281,7 +288,7 @@ function AppealSheet({
   );
 }
 
-export default function DailyToolsScreen({ route }: Props) {
+export default function DailyToolsScreen({ route, navigation }: Props) {
   const {
     currentUser,
     dailyRequest,
@@ -338,13 +345,16 @@ export default function DailyToolsScreen({ route }: Props) {
       }
     : null;
 
-  // Mở form khiếu nại khi submissionId có mặt
+  // M19: chỉ mở sheet một lần cho mỗi submissionId; các lần refresh sau không mở lại
+  const lastOpenedAppealIdRef = useRef<string | null>(null);
   useEffect(() => {
-    if (selectedSubmission) {
+    const openKey = `${currentUser.id}:${submissionId ?? ''}`;
+    if (selectedSubmission && lastOpenedAppealIdRef.current !== openKey) {
+      lastOpenedAppealIdRef.current = openKey;
       setSegment('exchange');
       setAppealSheetVisible(true);
     }
-  }, [selectedSubmission]);
+  }, [currentUser.id, selectedSubmission, submissionId]);
 
   // Kiểm tra quyền push một lần khi mount
   useEffect(() => {
@@ -371,6 +381,8 @@ export default function DailyToolsScreen({ route }: Props) {
         .then((r) => {
           if (isMountedRef.current && userIdRef.current === currentUser.id) {
             setData((current) => mergeInbox(current, r.data as InboxData));
+            // M11: kết nối thành công → xóa lỗi poll cũ
+            setPollError('');
           }
         })
         .catch((e) => {
@@ -417,6 +429,41 @@ export default function DailyToolsScreen({ route }: Props) {
     } finally {
       if (isMountedRef.current) setBusy(false);
     }
+  };
+
+  // --- M13: điều hướng từ thông báo ---
+  /**
+   * Trả về hàm điều hướng nếu thông báo có màn hình đích; undefined nếu không.
+   * resource_type khớp với tên bảng trong DB (snake_case).
+   */
+  const getNotificationNavigate = (n: NotificationRow): (() => void) | undefined => {
+    const rt = n.resourceType;
+    if (!rt) return undefined;
+    if (rt === 'recycling_submissions' || rt === 'point_history') {
+      return () => navigation.navigate('History');
+    }
+    if (rt === 'reward_redemption_batches') {
+      return () => navigation.navigate('Rewards');
+    }
+    if (rt === 'feedback') {
+      // Điều hướng sang tab trao đổi; mở thread nếu tìm thấy feedback
+      return () => {
+        setSegment('exchange');
+        if (n.resourceId) {
+          const fb = feedbacks.find((f) => f.id === n.resourceId);
+          if (fb) setOpenThreadId(n.resourceId);
+        }
+      };
+    }
+    if (rt === 'submission_appeals') {
+      return () => setSegment('exchange');
+    }
+    if (rt === 'duty_shifts' || rt === 'collection_tasks') {
+      // Ca trực và việc thu gom nằm ở tab Ca trực, tab này chỉ có trong ứng dụng của tình nguyện viên.
+      if (currentUser.role !== 'volunteer') return undefined;
+      return () => navigation.navigate('MainTabs', { screen: 'Duty' });
+    }
+    return undefined;
   };
 
   // --- Phần Thông báo ---
@@ -507,24 +554,33 @@ export default function DailyToolsScreen({ route }: Props) {
         />
       ) : (
         <ListGroup>
-          {data.notifications.map((n) => (
-            <ListRow
-              key={n.id}
-              title={n.title}
-              subtitle={n.body}
-              meta={formatDateTime(n.createdAt)}
-              leading={
-                !n.readAt ? (
-                  <View style={styles.unreadDot} />
-                ) : undefined
-              }
-              onPress={
-                !n.readAt
-                  ? () => void markRead(n)
-                  : undefined
-              }
-            />
-          ))}
+          {data.notifications.map((n) => {
+            const navigate = getNotificationNavigate(n);
+            const hasTarget = Boolean(navigate);
+            return (
+              <ListRow
+                key={n.id}
+                title={n.title}
+                subtitle={n.body}
+                meta={formatDateTime(n.createdAt)}
+                leading={
+                  /* M13: giữ chỗ dot để text không dịch chuyển khi row đã đọc */
+                  !n.readAt
+                    ? <View style={styles.unreadDot} />
+                    : <View style={styles.unreadDotPlaceholder} />
+                }
+                // M13: chỉ hiện ">" khi có màn hình đích
+                chevron={hasTarget}
+                onPress={
+                  navigate
+                    ? () => { if (!n.readAt) void markRead(n); navigate(); }
+                    : !n.readAt
+                    ? () => void markRead(n)
+                    : undefined
+                }
+              />
+            );
+          })}
         </ListGroup>
       )}
       {unreadNotifications.length > 0 && unreadNotifications.length <= 10 && (
@@ -560,29 +616,42 @@ export default function DailyToolsScreen({ route }: Props) {
         <>
           <SectionHeader title="Khiếu nại" />
           <ListGroup>
-            {myAppeals.map((a) => (
-              <ListRow
-                key={a.id}
-                title={a.message}
-                subtitle={
-                  a.adminResponse
-                    ? `Phản hồi: ${a.adminResponse}${a.pointAdjustment ? ` · Điều chỉnh ${a.pointAdjustment} điểm` : ''}`
-                    : undefined
-                }
-                trailing={
-                  <Badge
-                    label={APPEAL_STATUS_LABEL[a.status] ?? a.status}
-                    tone={
-                      a.status === 'accepted'
-                        ? 'success'
-                        : a.status === 'rejected'
-                        ? 'danger'
-                        : 'warning'
-                    }
-                  />
-                }
-              />
-            ))}
+            {myAppeals.map((a) => {
+              // M20: hiện thông tin lượt gửi liên quan khi có submissionId
+              const relatedSubmission = a.submissionId
+                ? submissions.find((s) => s.id === a.submissionId)
+                : undefined;
+              const appealMeta = relatedSubmission
+                ? [
+                    getWasteTypeDisplayName(wasteTypes, relatedSubmission.wasteTypeId),
+                    formatDate(relatedSubmission.createdAt),
+                  ].join(' · ')
+                : undefined;
+              return (
+                <ListRow
+                  key={a.id}
+                  title={a.message}
+                  subtitle={
+                    a.adminResponse
+                      ? `Phản hồi: ${a.adminResponse}${a.pointAdjustment ? ` · Điều chỉnh ${a.pointAdjustment} điểm` : ''}`
+                      : appealMeta
+                  }
+                  meta={appealMeta && a.adminResponse ? appealMeta : undefined}
+                  trailing={
+                    <Badge
+                      label={APPEAL_STATUS_LABEL[a.status] ?? a.status}
+                      tone={
+                        a.status === 'accepted'
+                          ? 'success'
+                          : a.status === 'rejected'
+                          ? 'danger'
+                          : 'warning'
+                      }
+                    />
+                  }
+                />
+              );
+            })}
           </ListGroup>
         </>
       )}
@@ -813,7 +882,13 @@ const styles = StyleSheet.create({
     width: 10,
     height: 10,
     borderRadius: 5,
-    backgroundColor: colors.forest600,
+    backgroundColor: colors.actionText,
+    marginLeft: 4,
+  },
+  // M13: giữ chỗ cho dot để text không dịch chuyển khi row đã đọc
+  unreadDotPlaceholder: {
+    width: 10,
+    height: 10,
     marginLeft: 4,
   },
   trailingStack: {
@@ -846,8 +921,7 @@ const styles = StyleSheet.create({
   draftRow: {
     backgroundColor: colors.surface,
     borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.line,
+    ...raised,
     overflow: 'hidden',
     gap: 0,
   },

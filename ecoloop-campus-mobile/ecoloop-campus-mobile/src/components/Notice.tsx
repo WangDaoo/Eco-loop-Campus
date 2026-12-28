@@ -1,11 +1,12 @@
 import React from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { colors, radius } from '../theme/colors';
+import { colors, radius, raised } from '../theme/colors';
 import { typeScale } from '../theme/typography';
 import { AppButton, IconName } from './AppButton';
 import { Text } from './AppText';
 import { Tone, toneLooks } from './Badge';
+import { Mascot } from './Mascot';
 
 /** Thông báo nằm trong trang: nói chuyện gì xảy ra và làm gì tiếp theo. */
 export function Notice({
@@ -41,15 +42,31 @@ export function Notice({
   );
 }
 
+const mascots = {
+  /** Vẫy tay chào. */
+  wave: { arms: 'wave', eyes: 'open', mouth: 'smile' },
+  /** Giơ hai tay reo vui. */
+  recycle: { arms: 'cheer', eyes: 'happy', mouth: 'open' },
+} as const;
+export type MascotName = keyof typeof mascots;
+
+/** Linh vật của app. Chỉ để trang trí nên trình đọc màn hình bỏ qua. */
+export function MascotImage({ name, size = 132 }: { name: MascotName; size?: number }) {
+  return <Mascot size={size} {...mascots[name]} />;
+}
+
 /** Danh sách trống: nói vì sao trống và mở đường làm việc tiếp theo. */
 export function EmptyState({
   icon,
+  mascot,
   title,
   message,
   actionLabel,
   onAction,
 }: {
   icon: IconName;
+  /** Hiện linh vật thay cho biểu tượng. */
+  mascot?: MascotName;
   title: string;
   message?: string;
   actionLabel?: string;
@@ -57,9 +74,13 @@ export function EmptyState({
 }) {
   return (
     <View style={styles.empty}>
-      <View style={styles.emptyIcon}>
-        <Ionicons name={icon} size={24} color={colors.forest600} />
-      </View>
+      {mascot ? (
+        <MascotImage name={mascot} />
+      ) : (
+        <View style={styles.emptyIcon}>
+          <Ionicons name={icon} size={24} color={colors.brand} />
+        </View>
+      )}
       <Text style={[typeScale.bodyStrong, styles.center]}>{title}</Text>
       {message ? <Text style={[typeScale.caption, styles.center, styles.emptyMessage]}>{message}</Text> : null}
       {actionLabel && onAction ? <AppButton title={actionLabel} onPress={onAction} variant="light" size="sm" style={styles.emptyAction} /> : null}
@@ -70,7 +91,7 @@ export function EmptyState({
 export function LoadingState({ label = 'Đang tải dữ liệu…' }: { label?: string }) {
   return (
     <View style={styles.loading} accessibilityRole="progressbar" accessibilityLabel={label}>
-      <ActivityIndicator size="small" color={colors.forest600} />
+      <ActivityIndicator size="small" color={colors.brand} />
       <Text style={[typeScale.caption, { color: colors.ink3 }]}>{label}</Text>
     </View>
   );
@@ -82,12 +103,19 @@ const styles = StyleSheet.create({
   noticeBody: { flex: 1, minWidth: 0, gap: 2 },
   noticeTitle: { fontWeight: '600' },
   noticeAction: { alignSelf: 'flex-start', marginTop: 8 },
-  empty: { alignItems: 'center', paddingVertical: 24, paddingHorizontal: 16 },
+  empty: {
+    alignItems: 'center',
+    backgroundColor: colors.surface,
+    borderRadius: radius.md,
+    ...raised,
+    paddingVertical: 22,
+    paddingHorizontal: 16,
+  },
   emptyIcon: {
     width: 48,
     height: 48,
-    borderRadius: radius.md,
-    backgroundColor: colors.forest100,
+    borderRadius: 24,
+    backgroundColor: colors.skySoft,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 12,

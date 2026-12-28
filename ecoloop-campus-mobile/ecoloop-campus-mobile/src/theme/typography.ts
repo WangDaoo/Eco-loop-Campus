@@ -5,6 +5,8 @@ export const fontFamilies = {
   medium: 'BeVietnamPro_500Medium',
   semibold: 'BeVietnamPro_600SemiBold',
   bold: 'BeVietnamPro_700Bold',
+  /** Chỉ dùng cho khẩu hiệu ở màn đăng nhập. */
+  extrabold: 'BeVietnamPro_800ExtraBold',
 } as const;
 
 /**

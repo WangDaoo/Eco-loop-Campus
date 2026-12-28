@@ -17,7 +17,9 @@ test('ScannerScreen uses a square camera preview instead of a rectangle', () => 
   assert.match(source, /scannerSize\s*=\s*Math\.max\(220,\s*Math\.min\(300,\s*windowWidth - 96\)\)/);
   assert.match(source, /scanFrameSize\s*=\s*Math\.min\(210,\s*scannerSize - 48\)/);
   assert.match(source, /style=\{\[styles\.scannerBox,\s*\{ width:\s*scannerSize,\s*height:\s*scannerSize \}\]\}/);
-  assert.match(source, /ratio="1:1"/);
+  // ratio="1:1" bị xóa vì Android lọc kích cỡ hỗ trợ và có thể không tìm được kích cỡ vuông (M28).
+  assert.doesNotMatch(source, /ratio="1:1"/);
+  assert.match(source, /onMountError/);
   assert.match(source, /style=\{\[styles\.targetFrame,\s*\{ width:\s*scanFrameSize,\s*height:\s*scanFrameSize \}\]\}/);
   assert.doesNotMatch(source, /scannerBox:\s*\{[\s\S]*aspectRatio:\s*1/);
   assert.doesNotMatch(source, /scannerBox:\s*\{[\s\S]*height:\s*240/);
@@ -80,7 +82,9 @@ test('ScannerScreen reports proof upload errors instead of failing silently befo
 test('ScannerScreen requires volunteer proof even when student proof already exists', () => {
   assert.doesNotMatch(source, /if \(selectedSubmission\.proofImage\) return true/);
   assert.match(source, /if \(!proofImageUri\)/);
-  assert.match(source, /Tình nguyện viên phải chụp hoặc tải ảnh trước khi xác nhận/);
+  // M27: thông báo khớp với nút duy nhất trong sheet (chỉ có chụp ảnh, không có tải lên).
+  assert.match(source, /Hãy chụp ảnh rác trước khi xác nhận/);
+  assert.doesNotMatch(source, /Tình nguyện viên phải chụp hoặc tải ảnh trước khi xác nhận/);
 });
 
 test('ScannerScreen locks QR loading so repeated camera events only scan once', () => {

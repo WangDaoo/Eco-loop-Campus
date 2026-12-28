@@ -29,7 +29,7 @@ export const TextInput = forwardRef<NativeTextInput, TextInputProps>(function Te
       ref={ref}
       maxFontSizeMultiplier={MAX_FONT_SCALE}
       placeholderTextColor={colors.ink3}
-      selectionColor={colors.forest500}
+      selectionColor={colors.brand}
       {...props}
       style={[styles.input, withBrandFont(style)]}
     />

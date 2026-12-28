@@ -206,3 +206,60 @@ test('DailyToolsScreen: a double tap sends one message and one appeal', () => {
   assert.match(src, /if \(busyRef\.current \|\| !submission \|\| !text\.trim\(\)\) return;\s*busyRef\.current = true;/);
   assert.equal(src.match(/finally \{\s*busyRef\.current = false;/g)?.length, 2);
 });
+
+// --- M11: xóa pollError khi refresh thành công ---
+
+test('DailyToolsScreen M11: success refresh clears pollError', () => {
+  const src = source();
+  // setPollError('') phải nằm trong cùng nhánh then với mergeInbox
+  assert.match(src, /mergeInbox[\s\S]{1,200}setPollError\(''\)/);
+});
+
+// --- M12: adminNote hiện đúng chỗ ---
+
+test('DailyToolsScreen M12: adminNote shown unless same-text admin message exists', () => {
+  const src = source();
+  assert.match(src, /feedback\.adminNote/);
+  assert.match(src, /messages\.some[\s\S]*?authorRole === 'admin'[\s\S]*?message === feedback\.adminNote/);
+});
+
+// --- M13: điều hướng từ thông báo ---
+
+test('DailyToolsScreen M13: getNotificationNavigate maps resource types to routes', () => {
+  const src = source();
+  assert.match(src, /getNotificationNavigate/);
+  assert.match(src, /recycling_submissions/);
+  assert.match(src, /reward_redemption_batches/);
+  assert.match(src, /submission_appeals/);
+  // Thông báo ca trực mở đúng tab Ca trực, không mở phần Phản hồi.
+  assert.match(src, /currentUser\.role !== 'volunteer'\) return undefined;\s*return \(\) => navigation\.navigate\('MainTabs', \{ screen: 'Duty' \}\)/);
+});
+
+test('DailyToolsScreen M13: chevron shown only when navigate target exists', () => {
+  const src = source();
+  assert.match(src, /chevron=\{hasTarget\}/);
+});
+
+test('DailyToolsScreen M13: unread dot placeholder keeps space when read', () => {
+  const src = source();
+  assert.match(src, /unreadDotPlaceholder/);
+});
+
+// --- M19: appeal sheet mở một lần ---
+
+test('DailyToolsScreen M19: appeal sheet opens once per submissionId via ref', () => {
+  const src = source();
+  assert.match(src, /lastOpenedAppealIdRef/);
+  assert.match(src, /openKey = `\$\{currentUser\.id\}:\$\{submissionId \?\? ''\}`/);
+  assert.match(src, /lastOpenedAppealIdRef\.current !== openKey/);
+  assert.match(src, /lastOpenedAppealIdRef\.current = openKey/);
+});
+
+// --- M20: appeal row hiện thông tin lượt gửi ---
+
+test('DailyToolsScreen M20: appeal rows look up related submission', () => {
+  const src = source();
+  assert.match(src, /a\.submissionId/);
+  assert.match(src, /submissions\.find[\s\S]*?a\.submissionId/);
+  assert.match(src, /appealMeta/);
+});

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Image, StyleSheet, View } from 'react-native';
 import { Svg, SvgXml, fetchText, Rect, Path, Circle, Ellipse } from 'react-native-svg';
 import { DEFAULT_AVATAR_PRESETS, visibleAvatarPresets } from '../data/avatarPresets';
@@ -17,7 +17,9 @@ export function resolveAvatarOption(avatarKey?: string, avatarOptions: AvatarOpt
 /** Ảnh mẫu đã tải, dùng lại giữa các màn để avatar không nháy trống mỗi lần mở. */
 const svgCache = new Map<string, string>();
 
-function CachedSvg({ uri, onError }: { uri: string; onError: () => void }) {
+const MAX_LOAD_RETRIES = 2; // 3 lần thử tổng cộng (0, 1, 2)
+
+function CachedSvg({ uri, retryKey, onError }: { uri: string; retryKey: number; onError: () => void }) {
   const [xml, setXml] = useState<string | null>(() => svgCache.get(uri) ?? null);
   useEffect(() => {
     const cached = svgCache.get(uri);
@@ -31,9 +33,9 @@ function CachedSvg({ uri, onError }: { uri: string; onError: () => void }) {
       })
       .catch(() => { if (active) onError(); });
     return () => { active = false; };
-    // onError chỉ báo lỗi về khung avatar, không cần tải lại khi hàm này đổi.
+    // retryKey thay đổi khi thử lại; onError chỉ báo lỗi, không cần phụ thuộc.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [uri]);
+  }, [uri, retryKey]);
   return xml ? <SvgXml xml={xml} width="100%" height="100%" onError={onError} /> : null;
 }
 
@@ -46,10 +48,36 @@ type Props = {
 
 export function UserAvatar({ avatarKey, avatarUrl, avatarOptions, size = 224 }: Props) {
   const option = resolveAvatarOption(avatarKey, avatarOptions);
-  const imageUri = avatarUrl || option.imageUrl;
-  const [failed, setFailed] = useState(false);
-  useEffect(() => setFailed(false), [imageUri]);
-  const showImage = Boolean(imageUri) && !failed;
+  // Chỉ dùng ảnh preset khi avatarKey khớp rõ ràng; không có key → mặt mặc định được vẽ.
+  const imageUri = avatarUrl || (avatarKey && option.key === avatarKey ? option.imageUrl : undefined);
+
+  // Thử lại khi tải ảnh thất bại (tối đa MAX_LOAD_RETRIES lần), huỷ khi unmount.
+  const retryTimerRef = useRef<ReturnType<typeof setTimeout>>();
+  const [failCount, setFailCount] = useState(0);
+  const [retryKey, setRetryKey] = useState(0);
+  const [finallyFailed, setFinallyFailed] = useState(false);
+
+  useEffect(() => {
+    setFailCount(0);
+    setRetryKey(0);
+    setFinallyFailed(false);
+    return () => { clearTimeout(retryTimerRef.current); };
+  }, [imageUri]);
+
+  const handleLoadError = () => {
+    clearTimeout(retryTimerRef.current);
+    if (failCount >= MAX_LOAD_RETRIES) {
+      setFinallyFailed(true);
+    } else {
+      const delay = 1500 * (failCount + 1); // 1.5 s, 3 s
+      retryTimerRef.current = setTimeout(() => {
+        setFailCount(c => c + 1);
+        setRetryKey(k => k + 1);
+      }, delay);
+    }
+  };
+
+  const showImage = Boolean(imageUri) && !finallyFailed;
   // Image của React Native không đọc được SVG, trong khi ảnh mẫu của trường là SVG.
   const isSvg = /\.svg(\?|$)/i.test(imageUri ?? '');
   // Khung co theo cỡ avatar và nằm trọn trong ô size x size, nên không đè lên phần tử bên cạnh.
@@ -58,9 +86,9 @@ export function UserAvatar({ avatarKey, avatarUrl, avatarOptions, size = 224 }: 
   return (
     <View style={[styles.frame, { width: size, height: size, borderRadius: frameRadius, backgroundColor: option.background }]}>
       {showImage && imageUri && isSvg ? (
-        <CachedSvg uri={imageUri} onError={() => setFailed(true)} />
+        <CachedSvg uri={imageUri} retryKey={retryKey} onError={handleLoadError} />
       ) : showImage ? (
-        <Image source={{ uri: imageUri }} style={styles.image} resizeMode="cover" onError={() => setFailed(true)} />
+        <Image key={retryKey} source={{ uri: imageUri }} style={styles.image} resizeMode="cover" onError={handleLoadError} />
       ) : (
         <Svg viewBox="0 0 100 100" width="100%" height="100%">
           <Rect x="0" y="0" width="100" height="100" fill={option.tile} />
@@ -82,8 +110,8 @@ export function UserAvatar({ avatarKey, avatarUrl, avatarOptions, size = 224 }: 
 
 const styles = StyleSheet.create({
   frame: {
-    borderWidth: 1,
-    borderColor: colors.line,
+    borderWidth: 2,
+    borderColor: colors.surface,
     overflow: 'hidden',
   },
   image: {

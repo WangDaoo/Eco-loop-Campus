@@ -35,7 +35,7 @@ export function Sheet({
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
-      <KeyboardAvoidingView style={styles.root} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+      <KeyboardAvoidingView style={[styles.root, { paddingTop: insets.top }]} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityRole="button" accessibilityLabel="Đóng" />
         <Animated.View
           accessibilityViewIsModal
@@ -68,20 +68,22 @@ export function Sheet({
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(10, 26, 20, 0.55)' },
+  root: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(28, 52, 60, 0.6)' },
   panel: {
     backgroundColor: colors.surface,
-    borderTopLeftRadius: radius.lg,
-    borderTopRightRadius: radius.lg,
+    borderTopLeftRadius: radius.xl,
+    borderTopRightRadius: radius.xl,
     overflow: 'hidden',
+    // flexShrink cho phép panel co lại khi bàn phím mở, giữ tiêu đề và nút đóng luôn hiển thị.
+    flexShrink: 1,
   },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    paddingLeft: 16,
-    paddingRight: 8,
-    paddingVertical: 10,
+    paddingLeft: 20,
+    paddingRight: 12,
+    paddingVertical: 12,
     borderBottomWidth: 1,
     borderBottomColor: colors.line,
   },

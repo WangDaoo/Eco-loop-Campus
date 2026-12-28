@@ -20,7 +20,9 @@ test('SubmitScreen keeps a live square station QR camera ready for students', ()
   assert.match(source, /useIsFocused/);
   assert.match(source, /extractStationQrCandidates/);
   assert.match(source, /onBarcodeScanned/);
-  assert.match(source, /ratio="1:1"/);
+  // ratio="1:1" bị xóa vì Android lọc kích cỡ hỗ trợ và có thể không tìm được kích cỡ vuông (M28).
+  assert.doesNotMatch(source, /ratio="1:1"/);
+  assert.match(source, /onMountError/);
   assert.match(source, /useWindowDimensions/);
   assert.match(source, /stationScannerSize\s*=\s*Math\.max\(220,\s*Math\.min\(300,\s*windowWidth - 96\)\)/);
   assert.match(source, /stationScanFrameSize\s*=\s*Math\.min\(210,\s*stationScannerSize - 48\)/);
@@ -159,4 +161,9 @@ test('SubmitScreen opens with the station chosen on the map', () => {
 
 test('SubmitScreen asks for the camera only when the student taps scan', () => {
   assert.equal(source.match(/requestStationCameraPermission\(\)/g)?.length, 1);
+});
+
+test('SubmitScreen names the waste type beside the pinned create button', () => {
+  assert.match(source, /const footerSummary = selectedWaste[\s\S]{0,140}getWasteTypeDisplayName\(activeWasteTypes, selectedWaste\.id\)/);
+  assert.match(source, /<Text style=\{styles\.footerLabel\}[^>]*>\{footerSummary\}<\/Text>/);
 });

@@ -188,6 +188,74 @@ test('EngagementScreen: error handling for CAMPAIGN_CLOSED and similar codes', (
 
 test('EngagementScreen: two quick taps send a community post once', () => {
   const src = source();
-  assert.match(src, /if \(busyRef\.current \|\| !group \|\| !content\.trim\(\)\) return;\s*busyRef\.current = true;/);
+  // M22: group renamed to selectedGroup (derived from groups list)
+  assert.match(src, /if \(busyRef\.current \|\| !selectedGroup \|\| !content\.trim\(\)\) return;\s*busyRef\.current = true;/);
   assert.match(src, /finally \{\s*busyRef\.current = false;/);
+});
+
+// --- M2: nhãn trạng thái chiến dịch ---
+
+test('EngagementScreen M2: campaignTimeLabel exported for unit testing', () => {
+  assert.match(source(), /export function campaignTimeLabel/);
+});
+
+test('EngagementScreen M2: campaignTimeLabel used in renderCampaigns', () => {
+  assert.match(source(), /campaignTimeLabel\(c\.status, c\.startsAt, c\.endsAt\)/);
+});
+
+test('EngagementScreen M2: source returns "Đã đóng" for closed status', () => {
+  const src = source();
+  // The function branches on 'closed' status
+  assert.match(src, /status === 'closed'\) return 'Đã đóng'/);
+});
+
+test('EngagementScreen M2: source returns "Chưa bắt đầu" when not yet started', () => {
+  assert.match(source(), /return 'Chưa bắt đầu'/);
+});
+
+test('EngagementScreen M2: source returns "Đã kết thúc" when ended', () => {
+  assert.match(source(), /return 'Đã kết thúc'/);
+});
+
+test('EngagementScreen M2: disabled join button has explanation text', () => {
+  const src = source();
+  assert.match(src, /joinBlockReason/);
+  assert.match(src, /Chiến dịch đã đóng/);
+  assert.match(src, /Chiến dịch chưa bắt đầu/);
+  assert.match(src, /Chiến dịch đã kết thúc/);
+});
+
+// --- M21: mô tả chiến dịch ---
+
+test('EngagementScreen M21: campaign description shown with Xem thêm/Thu gọn', () => {
+  const src = source();
+  assert.match(src, /c\.description/);
+  assert.match(src, /expandedDescriptions/);
+  assert.match(src, /Xem thêm/);
+  assert.match(src, /Thu gọn/);
+});
+
+// --- M22: cho chọn nhóm khi viết bài ---
+
+test('EngagementScreen M22: ComposeSheet accepts groups array not single group', () => {
+  const src = source();
+  assert.match(src, /groups: GroupRow\[\]/);
+  assert.match(src, /initialGroupId/);
+  assert.doesNotMatch(src, /group: GroupRow \| null,/);
+});
+
+test('EngagementScreen M22: SelectField shown when multiple groups joined', () => {
+  const src = source();
+  assert.match(src, /groups\.length > 1 && !parent/);
+  assert.match(src, /SelectField/);
+  assert.match(src, /Chọn nhóm đăng bài/);
+});
+
+// --- M23: postHeader overflow ---
+
+test('EngagementScreen M23: postHeaderLeft has flex:1 and minWidth:0', () => {
+  const src = source();
+  assert.match(src, /postHeaderLeft/);
+  assert.match(src, /flex: 1/);
+  assert.match(src, /minWidth: 0/);
 });

@@ -307,13 +307,13 @@ test('Supabase mobile store blocks pending volunteer sign-in until admin approva
   );
 });
 
-test('Supabase mobile store hides role mismatch behind generic login failure', async () => {
+test('Supabase mobile store shows role hint in login failure message (M25)', async () => {
   const fake = makeFakeSupabase(baseTables, { id: 'student-1', email: 'student@school.edu.vn' });
   const store = createSupabaseMobileStore(fake as any);
 
   await assert.rejects(
     () => store.signIn('volunteer', 'student@school.edu.vn', 'secret'),
-    /Sai tài khoản hoặc mật khẩu/
+    /Sai tài khoản, mật khẩu hoặc vai trò/
   );
   assert.equal(fake.calls.some((call: Row) => call.action === 'signOut'), true);
 });

@@ -15,6 +15,18 @@ test('UserAvatar scales its frame and stays inside its box so small avatars do n
 
 test('UserAvatar keeps downloaded SVG presets so avatars do not blink on every screen', () => {
   assert.match(source, /const svgCache = new Map<string, string>\(\)/);
-  assert.match(source, /<CachedSvg uri=\{imageUri\} onError=\{\(\) => setFailed\(true\)\} \/>/);
   assert.doesNotMatch(source, /SvgUri/);
+});
+
+test('UserAvatar M3: no avatarKey → drawn default face, not a random preset picture', () => {
+  // Chỉ dùng ảnh preset khi avatarKey khớp rõ ràng với option.key
+  assert.match(source, /avatarKey && option\.key === avatarKey/);
+  assert.doesNotMatch(source, /imageUri = avatarUrl \|\| option\.imageUrl/);
+});
+
+test('UserAvatar M3: retries failed image loads with backoff before showing drawn face', () => {
+  assert.match(source, /MAX_LOAD_RETRIES/);
+  assert.match(source, /handleLoadError/);
+  assert.match(source, /retryKey/);
+  assert.match(source, /finallyFailed/);
 });

@@ -8,6 +8,7 @@ import { EmptyState, LoadingState, Notice } from '../components/Notice';
 import { ListGroup, ListRow } from '../components/List';
 import { Screen } from '../components/Screen';
 import { SegmentedControl } from '../components/SegmentedControl';
+import { SelectField } from '../components/SelectField';
 import { Sheet } from '../components/Sheet';
 import { Text } from '../components/AppText';
 import { TextField } from '../components/TextField';
@@ -83,26 +84,35 @@ function describeParticipants(active: number, total: number) {
   return total > active ? `${current} · ${total.toLocaleString('vi-VN')} người từng tham gia` : current;
 }
 
-function remainingDays(endsAt: string) {
-  const diff = new Date(endsAt).getTime() - Date.now();
+/** M2: hiện nhãn trạng thái dựa vào status và mốc thời gian thực, không chỉ endsAt. */
+export function campaignTimeLabel(status: string, startsAt: string, endsAt: string): string {
+  if (status === 'closed') return 'Đã đóng';
+  const now = Date.now();
+  if (new Date(startsAt).getTime() > now) return 'Chưa bắt đầu';
+  const diff = new Date(endsAt).getTime() - now;
+  if (diff <= 0) return 'Đã kết thúc';
   const days = Math.ceil(diff / 86400000);
-  return days > 0 ? `Còn ${days} ngày` : 'Đã kết thúc';
+  return `Còn ${days} ngày`;
 }
 
 // --- Màn hình soạn bài ---
 function ComposeSheet({
   visible,
-  group,
+  groups,
+  initialGroupId,
   parent,
   onClose,
   onSend,
 }: {
   visible: boolean;
-  group: GroupRow | null;
+  /** M22: danh sách tất cả nhóm đã tham gia để người dùng chọn khi có nhiều hơn 1 nhóm. */
+  groups: GroupRow[];
+  initialGroupId: string;
   parent: MessageRow | null;
   onClose: () => void;
   onSend: (groupId: string, content: string, parentId: string) => Promise<void>;
 }) {
+  const [selectedGroupId, setSelectedGroupId] = useState(initialGroupId);
   const [content, setContent] = useState('');
   const [busy, setBusy] = useState(false);
   // State chỉ khóa nút sau lần vẽ lại, nên hai lần chạm liền nhau cần thêm khóa tức thời này.
@@ -110,17 +120,23 @@ function ComposeSheet({
   const [error, setError] = useState('');
   const { showToast } = useToast();
 
+  const selectedGroup = groups.find((g) => g.id === selectedGroupId) ?? groups[0] ?? null;
+
   useEffect(() => {
     if (!visible) { setContent(''); setError(''); }
   }, [visible]);
 
+  useEffect(() => {
+    if (visible) setSelectedGroupId(initialGroupId);
+  }, [visible, initialGroupId]);
+
   const handleSend = async () => {
-    if (busyRef.current || !group || !content.trim()) return;
+    if (busyRef.current || !selectedGroup || !content.trim()) return;
     busyRef.current = true;
     setBusy(true);
     setError('');
     try {
-      await onSend(group.id, content.trim(), parent?.id ?? '');
+      await onSend(selectedGroup.id, content.trim(), parent?.id ?? '');
       showToast('Đã gửi, chờ duyệt');
       onClose();
     } catch (e) {
@@ -132,12 +148,14 @@ function ComposeSheet({
     }
   };
 
+  const groupOptions = groups.map((g) => ({ id: g.id, label: g.name }));
+
   return (
     <Sheet
       visible={visible}
       onClose={onClose}
       title={parent ? 'Trả lời bài viết' : 'Bài viết mới'}
-      subtitle={group?.name}
+      subtitle={groups.length > 1 ? undefined : selectedGroup?.name}
       footer={
         <AppButton
           title="Gửi để duyệt"
@@ -147,6 +165,16 @@ function ComposeSheet({
         />
       }
     >
+      {/* M22: cho chọn nhóm khi tham gia nhiều hơn 1 nhóm */}
+      {groups.length > 1 && !parent && (
+        <SelectField
+          label="Nhóm"
+          options={groupOptions}
+          value={selectedGroupId}
+          onChange={setSelectedGroupId}
+          sheetTitle="Chọn nhóm đăng bài"
+        />
+      )}
       {parent && (
         <View style={styles.quoteBlock}>
           <Text style={[typeScale.caption, { color: colors.ink3 }]}>
@@ -188,9 +216,13 @@ export default function EngagementScreen(_: Props) {
   const [segment, setSegment] = useState<Segment>('campaigns');
 
   // Soạn bài
-  const [composeGroup, setComposeGroup] = useState<GroupRow | null>(null);
+  const [composeGroups, setComposeGroups] = useState<GroupRow[]>([]);
+  const [composeInitialGroupId, setComposeInitialGroupId] = useState('');
   const [composeParent, setComposeParent] = useState<MessageRow | null>(null);
   const [composeVisible, setComposeVisible] = useState(false);
+
+  // M21: theo dõi chiến dịch nào đang mở rộng mô tả
+  const [expandedDescriptions, setExpandedDescriptions] = useState<Record<string, boolean>>({});
 
   const load = async () => {
     if (!isMountedRef.current) return;
@@ -295,6 +327,19 @@ export default function EngagementScreen(_: Props) {
         )}
         {sorted.map((c) => {
           const isActive = c.status === 'active' && new Date(c.endsAt).getTime() > Date.now();
+          // M2: nhãn trạng thái dựa vào cả status lẫn mốc thời gian
+          const timeLabel = campaignTimeLabel(c.status, c.startsAt, c.endsAt);
+          // M2: lý do nút tham gia bị vô hiệu
+          const joinBlockReason = !c.joined && !isActive
+            ? (c.status === 'closed'
+                ? 'Chiến dịch đã đóng'
+                : new Date(c.startsAt).getTime() > Date.now()
+                ? 'Chiến dịch chưa bắt đầu'
+                : 'Chiến dịch đã kết thúc')
+            : '';
+          // M21: trạng thái mở rộng mô tả
+          const descExpanded = expandedDescriptions[c.id] ?? false;
+          const descLong = (c.description?.length ?? 0) > 100;
           return (
             <Card key={c.id}>
               <View style={styles.campaignHeader}>
@@ -304,8 +349,29 @@ export default function EngagementScreen(_: Props) {
                 )}
               </View>
               <Text style={[typeScale.caption, { color: colors.ink3 }]}>
-                {formatDate(c.startsAt)} – {formatDate(c.endsAt)} · {remainingDays(c.endsAt)}
+                {formatDate(c.startsAt)} – {formatDate(c.endsAt)} · {timeLabel}
               </Text>
+              {/* M21: hiện mô tả chiến dịch, có nút mở rộng khi dài */}
+              {c.description ? (
+                <View>
+                  <Text
+                    style={typeScale.body}
+                    numberOfLines={descExpanded ? undefined : 3}
+                  >
+                    {c.description}
+                  </Text>
+                  {descLong && (
+                    <AppButton
+                      title={descExpanded ? 'Thu gọn' : 'Xem thêm'}
+                      variant="ghost"
+                      size="sm"
+                      onPress={() =>
+                        setExpandedDescriptions((prev) => ({ ...prev, [c.id]: !descExpanded }))
+                      }
+                    />
+                  )}
+                </View>
+              ) : null}
               <Text style={typeScale.body}>
                 {describeParticipants(c.activeParticipantCount, c.participantCount)}
               </Text>
@@ -316,6 +382,10 @@ export default function EngagementScreen(_: Props) {
                   {submissions.toLocaleString('vi-VN')} lượt
                 </Text>
               ))}
+              {/* M2: giải thích ngắn khi nút bị vô hiệu */}
+              {joinBlockReason ? (
+                <Text style={[typeScale.caption, { color: colors.ink3 }]}>{joinBlockReason}</Text>
+              ) : null}
               <AppButton
                 title={c.joined ? 'Rời chiến dịch' : 'Tham gia chiến dịch'}
                 disabled={busy || (!c.joined && !isActive)}
@@ -341,7 +411,8 @@ export default function EngagementScreen(_: Props) {
   const renderCommunity = () => {
     if (!data) return null;
     const topPosts = data.messages.filter((m) => !m.parentId);
-    const firstJoinedGroup = data.groups.find((g) => g.joined);
+    const joinedGroups = data.groups.filter((g) => g.joined);
+    const firstJoinedGroup = joinedGroups[0] ?? null;
     return (
       <>
         {firstJoinedGroup ? (
@@ -351,7 +422,9 @@ export default function EngagementScreen(_: Props) {
             icon="create-outline"
             disabled={busy}
             onPress={() => {
-              setComposeGroup(firstJoinedGroup);
+              // M22: khi tham gia nhiều nhóm, cho phép chọn nhóm trong sheet
+              setComposeGroups(joinedGroups);
+              setComposeInitialGroupId(firstJoinedGroup.id);
               setComposeParent(null);
               setComposeVisible(true);
             }}
@@ -413,8 +486,9 @@ export default function EngagementScreen(_: Props) {
 
               return (
                 <Card key={m.id}>
+                  {/* M23: cột trái flex:1/minWidth:0 để badge không bị đẩy ra ngoài */}
                   <View style={styles.postHeader}>
-                    <View>
+                    <View style={styles.postHeaderLeft}>
                       <Text style={typeScale.bodyStrong}>{m.authorName}</Text>
                       <Text style={[typeScale.caption, { color: colors.ink3 }]}>
                         {groupName} · {formatDateTime(m.createdAt)}
@@ -468,8 +542,11 @@ export default function EngagementScreen(_: Props) {
                       size="sm"
                       disabled={busy}
                       onPress={() => {
-                        const grp = data.groups.find((g) => g.id === m.groupId) ?? null;
-                        setComposeGroup(grp);
+                        const grp = data.groups.find((g) => g.id === m.groupId);
+                        if (!grp) return;
+                        // M22: khi trả lời, nhóm đã cố định theo bài gốc
+                        setComposeGroups([grp]);
+                        setComposeInitialGroupId(grp.id);
                         setComposeParent(m);
                         setComposeVisible(true);
                       }}
@@ -482,7 +559,8 @@ export default function EngagementScreen(_: Props) {
         )}
         <ComposeSheet
           visible={composeVisible}
-          group={composeGroup}
+          groups={composeGroups}
+          initialGroupId={composeInitialGroupId}
           parent={composeParent}
           onClose={() => setComposeVisible(false)}
           onSend={async (groupId, content, parentId) => {
@@ -623,6 +701,11 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     justifyContent: 'space-between',
     gap: 8,
+  },
+  // M23: cột trái co lại để badge không bị tràn ra ngoài card
+  postHeaderLeft: {
+    flex: 1,
+    minWidth: 0,
   },
   reply: {
     marginLeft: 12,

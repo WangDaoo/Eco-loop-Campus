@@ -17,10 +17,12 @@ type TextFieldProps = Omit<TextInputProps, 'style'> & {
   suffix?: string;
   /** Ô mật khẩu có nút hiện/ẩn. */
   password?: boolean;
+  /** Gọi khi người dùng bật/tắt hiện mật khẩu (chỉ dùng cho ô password). */
+  onRevealChange?: (revealed: boolean) => void;
 };
 
 export const TextField = forwardRef<NativeTextInput, TextFieldProps>(function TextField(
-  { label, helper, error, icon, suffix, password = false, multiline, editable = true, onFocus, onBlur, ...props },
+  { label, helper, error, icon, suffix, password = false, onRevealChange, multiline, editable = true, onFocus, onBlur, ...props },
   ref
 ) {
   const [focused, setFocused] = useState(false);
@@ -64,7 +66,11 @@ export const TextField = forwardRef<NativeTextInput, TextFieldProps>(function Te
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={revealed ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
-            onPress={() => setRevealed(value => !value)}
+            onPress={() => {
+              const next = !revealed;
+              setRevealed(next);
+              onRevealChange?.(next);
+            }}
             hitSlop={10}
           >
             <Ionicons name={revealed ? 'eye-off-outline' : 'eye-outline'} size={20} color={colors.ink2} />
@@ -81,7 +87,7 @@ export function FieldMessage({ error, helper }: { error?: string; helper?: strin
   if (error) {
     return (
       <View style={styles.message} accessibilityLiveRegion="polite">
-        <Ionicons name="alert-circle" size={15} color={colors.danger} />
+        <Ionicons name="alert-circle" size={15} color={colors.danger} style={styles.messageIcon} />
         <Text style={[styles.helper, styles.errorText]}>{error}</Text>
       </View>
     );
@@ -98,10 +104,10 @@ export const fieldStyles = StyleSheet.create({
     alignItems: 'center',
     gap: 10,
     backgroundColor: colors.surface,
-    borderWidth: 1,
+    borderWidth: 2,
     borderColor: colors.lineStrong,
-    borderRadius: radius.sm,
-    paddingHorizontal: 12,
+    borderRadius: radius.md,
+    paddingHorizontal: 14,
   },
   helper: { ...typeScale.caption, color: colors.ink3, flexShrink: 1 },
 });
@@ -109,12 +115,14 @@ export const fieldStyles = StyleSheet.create({
 const styles = StyleSheet.create({
   ...fieldStyles,
   boxMultiline: { alignItems: 'flex-start', paddingVertical: 4 },
-  boxFocused: { borderColor: colors.forest500, borderWidth: 2, paddingHorizontal: 11 },
+  boxFocused: { borderColor: colors.brand },
   boxError: { borderColor: colors.danger },
   boxDisabled: { backgroundColor: colors.surfaceSunken, borderColor: colors.line },
   input: { flex: 1, minWidth: 0, paddingVertical: 10, paddingHorizontal: 0 },
   inputMultiline: { minHeight: 88, textAlignVertical: 'top', lineHeight: 22 },
   suffix: { ...typeScale.label, color: colors.ink3 },
   message: { flexDirection: 'row', gap: 5, alignItems: 'flex-start' },
+  // Ngang tầm mắt với dòng chữ đầu tiên, kể cả khi lỗi dài hai dòng.
+  messageIcon: { marginTop: 3 },
   errorText: { color: colors.danger },
 });

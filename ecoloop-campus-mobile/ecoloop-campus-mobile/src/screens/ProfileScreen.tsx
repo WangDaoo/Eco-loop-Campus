@@ -1,5 +1,6 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Linking, Pressable, StyleSheet, View } from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
 import { useAppContext } from '../context/AppContext';
 import { Screen } from '../components/Screen';
@@ -17,6 +18,8 @@ import { Text } from '../components/AppText';
 import { useToast } from '../components/Toast';
 import { colors, radius, TOUCH_TARGET } from '../theme/colors';
 import { typeScale } from '../theme/typography';
+import { pickAndResizeAvatarPhoto } from '../services/avatarPhoto';
+import { isOwnAvatarPhoto } from '../services/avatarPhotoRules';
 
 function messageOf(error: unknown) {
   return error instanceof Error ? error.message : String(error);
@@ -26,13 +29,15 @@ const supportEmail = 'ecoloopcampus@hyute.edu.vn';
 const hasGreenStudentBadge = (user: any) => Boolean(user?.hasGreenStudentBadge || user?.badges?.includes?.('green_student'));
 
 export default function ProfileScreen({ navigation }: any) {
-  const { currentUser: user, signOut, users, faculties, avatarOptions, updateAvatar, updatePassword } = useAppContext();
+  const { currentUser: user, signOut, users, faculties, avatarOptions, updateAvatar, uploadAvatarPhoto, deleteAvatarPhoto, updatePassword } = useAppContext();
   const { showToast } = useToast();
 
   // Trạng thái Sheet chọn ảnh đại diện
   const [avatarSheetVisible, setAvatarSheetVisible] = useState(false);
   const [avatarSaving, setAvatarSaving] = useState(false);
   const [avatarError, setAvatarError] = useState('');
+  // Chống bấm đúp: tham chiếu giữ cờ đang xử lý
+  const avatarActionRef = useRef(false);
 
   // Trạng thái Sheet đổi mật khẩu — tên biến giữ nguyên để kiểm thử nguồn tham chiếu đúng
   const [passwordModalVisible, setPasswordModalVisible] = useState(false);
@@ -61,6 +66,8 @@ export default function ProfileScreen({ navigation }: any) {
   };
 
   const handleAvatarSelect = async (avatarKey: string) => {
+    if (avatarActionRef.current) return;
+    avatarActionRef.current = true;
     setAvatarSaving(true);
     setAvatarError('');
     try {
@@ -72,6 +79,75 @@ export default function ProfileScreen({ navigation }: any) {
       setAvatarError(messageOf(error));
     } finally {
       setAvatarSaving(false);
+      avatarActionRef.current = false;
+    }
+  };
+
+  // Yêu cầu quyền camera hoặc thư viện, hiển thị hướng dẫn mở cài đặt khi bị từ chối hẳn.
+  async function requestPermission(type: 'camera' | 'library'): Promise<boolean> {
+    const result = type === 'camera'
+      ? await ImagePicker.requestCameraPermissionsAsync()
+      : await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (result.granted) return true;
+    if (!result.canAskAgain) {
+      Alert.alert(
+        type === 'camera' ? 'Cần quyền camera' : 'Cần quyền ảnh',
+        type === 'camera'
+          ? 'Hãy vào Cài đặt điện thoại và cấp quyền camera cho ứng dụng.'
+          : 'Hãy vào Cài đặt điện thoại và cấp quyền truy cập ảnh cho ứng dụng.',
+        [
+          { text: 'Để sau', style: 'cancel' },
+          { text: 'Mở cài đặt', onPress: () => void Linking.openSettings() },
+        ]
+      );
+    } else {
+      Alert.alert(
+        type === 'camera' ? 'Cần quyền camera' : 'Cần quyền ảnh',
+        type === 'camera'
+          ? 'Ứng dụng cần quyền camera để chụp ảnh đại diện.'
+          : 'Ứng dụng cần quyền truy cập ảnh để chọn ảnh đại diện.'
+      );
+    }
+    return false;
+  }
+
+  // Chụp ảnh hoặc chọn từ thư viện, rồi tải lên làm ảnh đại diện.
+  const handlePickPhoto = async (source: 'camera' | 'library') => {
+    if (avatarActionRef.current) return;
+    // Đặt cờ trước khi hỏi quyền để bấm đúp không mở hai hộp thoại quyền.
+    avatarActionRef.current = true;
+    setAvatarSaving(true);
+    setAvatarError('');
+    try {
+      if (!(await requestPermission(source))) return;
+      const uri = await pickAndResizeAvatarPhoto(source);
+      if (!uri) return; // người dùng huỷ → không báo lỗi
+      await uploadAvatarPhoto(uri);
+      setAvatarSheetVisible(false);
+      showToast('Đã cập nhật ảnh đại diện');
+    } catch (error) {
+      setAvatarError(messageOf(error));
+    } finally {
+      setAvatarSaving(false);
+      avatarActionRef.current = false;
+    }
+  };
+
+  // Xóa ảnh tự tải lên.
+  const handleDeletePhoto = async () => {
+    if (avatarActionRef.current) return;
+    avatarActionRef.current = true;
+    setAvatarSaving(true);
+    setAvatarError('');
+    try {
+      await deleteAvatarPhoto();
+      setAvatarSheetVisible(false);
+      showToast('Đã gỡ ảnh đại diện');
+    } catch (error) {
+      setAvatarError(messageOf(error));
+    } finally {
+      setAvatarSaving(false);
+      avatarActionRef.current = false;
     }
   };
 
@@ -130,9 +206,9 @@ export default function ProfileScreen({ navigation }: any) {
           onPress={() => setAvatarSheetVisible(true)}
           style={({ pressed }) => [styles.avatarWrap, pressed && styles.avatarWrapPressed]}
         >
-          <UserAvatar avatarKey={user.avatarKey} avatarUrl={user.avatarUrl} avatarOptions={avatarOptions} size={72} />
+          <UserAvatar avatarKey={user.avatarKey} avatarUrl={user.avatarUrl} avatarOptions={avatarOptions} size={84} />
           <View style={styles.editOverlay}>
-            <Ionicons name="pencil" size={12} color={colors.onForest} />
+            <Ionicons name="pencil" size={14} color={colors.onBrand} />
           </View>
         </Pressable>
 
@@ -154,7 +230,7 @@ export default function ProfileScreen({ navigation }: any) {
         <View style={styles.section}>
           <SectionHeader title="Thông tin cá nhân" />
           <ListGroup>
-            <ListRow title="Mã sinh viên" trailing={<Text style={styles.fieldValue}>{user.studentCode || 'Chưa cập nhật'}</Text>} />
+            <ListRow title={user.role === 'volunteer' ? 'Mã tình nguyện viên' : 'Mã sinh viên'} trailing={<Text style={styles.fieldValue}>{user.studentCode || 'Chưa cập nhật'}</Text>} />
             <ListRow title="Khoa" trailing={<Text style={styles.fieldValue}>{facultyLabel || 'Chưa cập nhật'}</Text>} />
             <ListRow title="Số điện thoại" trailing={<Text style={styles.fieldValue}>{user.phoneNumber || 'Chưa cập nhật'}</Text>} />
           </ListGroup>
@@ -164,7 +240,7 @@ export default function ProfileScreen({ navigation }: any) {
       {/* Hoạt động */}
       <View style={styles.section}>
         <SectionHeader title="Hoạt động" />
-        <ListGroup>
+        <ListGroup variant="pills">
           <ListRow
             title="Bảng xếp hạng"
             icon="podium-outline"
@@ -195,7 +271,7 @@ export default function ProfileScreen({ navigation }: any) {
       {/* Tài khoản */}
       <View style={styles.section}>
         <SectionHeader title="Tài khoản" />
-        <ListGroup>
+        <ListGroup variant="pills">
           <ListRow title="Đổi ảnh đại diện" icon="image-outline" onPress={() => setAvatarSheetVisible(true)} />
           <ListRow title="Đổi mật khẩu" icon="lock-closed-outline" onPress={() => setPasswordModalVisible(true)} />
           <ListRow title="Hỗ trợ" subtitle={supportEmail} icon="help-circle-outline" onPress={handleSupport} />
@@ -215,13 +291,54 @@ export default function ProfileScreen({ navigation }: any) {
       {/* Sheet chọn ảnh đại diện */}
       <Sheet
         visible={avatarSheetVisible}
-        onClose={() => { setAvatarSheetVisible(false); setAvatarError(''); }}
+        onClose={() => { if (!avatarSaving) { setAvatarSheetVisible(false); setAvatarError(''); } }}
         title="Chọn ảnh đại diện"
       >
+        {/* Hiện ảnh hiện tại để người dùng thấy kết quả */}
+        <View style={styles.avatarPreviewRow}>
+          <UserAvatar avatarKey={isOwnAvatarPhoto(user) ? undefined : user.avatarKey} avatarUrl={user.avatarUrl} avatarOptions={avatarOptions} size={96} />
+          <View style={styles.avatarPreviewText}>
+            <Text style={styles.avatarPreviewLabel}>Ảnh hiện tại</Text>
+            {isOwnAvatarPhoto(user) ? (
+              <Text style={styles.avatarPreviewHint}>Ảnh của bạn hiện trên bảng xếp hạng.</Text>
+            ) : null}
+          </View>
+        </View>
+
         {avatarError ? <Notice tone="danger" title="Không đổi được ảnh" message={avatarError} /> : null}
+
+        {/* Hai nút chụp / chọn ảnh của chính mình */}
+        <View style={styles.photoActionsRow}>
+          <AppButton
+            title="Chụp ảnh"
+            variant="light"
+            style={styles.photoActionButton}
+            onPress={() => void handlePickPhoto('camera')}
+            disabled={avatarSaving}
+          />
+          <AppButton
+            title="Chọn từ thư viện"
+            variant="light"
+            style={styles.photoActionButton}
+            onPress={() => void handlePickPhoto('library')}
+            disabled={avatarSaving}
+          />
+        </View>
+
+        {/* Nút gỡ ảnh — chỉ hiện khi đang dùng ảnh tự tải lên */}
+        {isOwnAvatarPhoto(user) ? (
+          <AppButton
+            title="Gỡ ảnh"
+            variant="light"
+            onPress={() => void handleDeletePhoto()}
+            disabled={avatarSaving}
+          />
+        ) : null}
+
+        {/* Lưới ảnh mẫu — không đánh dấu khi đang dùng ảnh riêng */}
         <View style={styles.avatarGrid}>
           {avatarOptions.map(option => {
-            const selected = option.key === (user.avatarKey || avatarOptions[0]?.key);
+            const selected = !isOwnAvatarPhoto(user) && option.key === user.avatarKey;
             return (
               <Pressable
                 key={option.key}
@@ -240,7 +357,7 @@ export default function ProfileScreen({ navigation }: any) {
         </View>
         {avatarSaving ? (
           <View style={styles.savingRow}>
-            <ActivityIndicator size="small" color={colors.forest600} />
+            <ActivityIndicator size="small" color={colors.brand} />
             <Text style={styles.savingText}>Đang lưu…</Text>
           </View>
         ) : null}
@@ -268,7 +385,7 @@ export default function ProfileScreen({ navigation }: any) {
           label="Mật khẩu hiện tại"
           password
           value={currentPassword}
-          onChangeText={setCurrentPassword}
+          onChangeText={value => { setCurrentPassword(value); setCurrentPasswordError(''); }}
           error={currentPasswordError || undefined}
           autoComplete="current-password"
           textContentType="password"
@@ -277,7 +394,7 @@ export default function ProfileScreen({ navigation }: any) {
           label="Mật khẩu mới"
           password
           value={newPassword}
-          onChangeText={setNewPassword}
+          onChangeText={value => { setNewPassword(value); setNewPasswordError(''); }}
           error={newPasswordError || undefined}
           helper="Ít nhất 6 ký tự, không dùng lại mật khẩu cũ."
           autoComplete="new-password"
@@ -287,7 +404,7 @@ export default function ProfileScreen({ navigation }: any) {
           label="Xác nhận mật khẩu"
           password
           value={confirmPassword}
-          onChangeText={setConfirmPassword}
+          onChangeText={value => { setConfirmPassword(value); setConfirmPasswordError(''); }}
           error={confirmPasswordError || undefined}
           autoComplete="new-password"
           textContentType="newPassword"
@@ -311,10 +428,10 @@ const styles = StyleSheet.create({
     position: 'absolute',
     bottom: 0,
     right: 0,
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    backgroundColor: colors.forest600,
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: colors.brand,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 2,
@@ -322,30 +439,42 @@ const styles = StyleSheet.create({
   },
   identityText: { flex: 1, minWidth: 0, gap: 4 },
   nameRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
-  summaryTitle: { ...typeScale.heading, fontWeight: '600', color: colors.ink },
-  summaryMeta: { ...typeScale.caption, color: colors.ink3 },
+  summaryTitle: { ...typeScale.heading, fontWeight: '700', color: colors.ink2 },
+  summaryMeta: { ...typeScale.caption, color: colors.ink2 },
   pointsRow: { flexDirection: 'row', alignItems: 'baseline', gap: 4 },
-  summaryPoints: { fontSize: 22, lineHeight: 30, fontWeight: '700', color: colors.forest600 },
-  summaryPointsUnit: { ...typeScale.label, color: colors.ink3 },
+  summaryPoints: { fontSize: 22, lineHeight: 30, fontWeight: '700', color: colors.actionText },
+  summaryPointsUnit: { ...typeScale.label, color: colors.ink2 },
   section: { gap: 10 },
   fieldValue: { textAlign: 'right', ...typeScale.caption, fontWeight: '600', color: colors.ink },
   logoutButton: {
     alignSelf: 'stretch',
     minHeight: TOUCH_TARGET,
-    borderRadius: radius.sm,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.dangerLine,
+    borderRadius: radius.pill,
+    backgroundColor: colors.nav,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 18,
     paddingVertical: 12,
   },
   logoutButtonPressed: {
-    backgroundColor: colors.dangerSoft,
+    transform: [{ translateY: 2 }],
     opacity: 0.86,
   },
-  logoutButtonText: { ...typeScale.label, fontWeight: '600', color: colors.danger },
+  logoutButtonText: { ...typeScale.bodyStrong, fontWeight: '700', color: colors.onAccent },
+  avatarPreviewRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    marginBottom: 4,
+  },
+  avatarPreviewText: { flex: 1 },
+  avatarPreviewLabel: { ...typeScale.label, fontWeight: '600', color: colors.ink },
+  avatarPreviewHint: { ...typeScale.caption, color: colors.ink3, marginTop: 2 },
+  photoActionsRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  photoActionButton: { flex: 1, minHeight: 48 },
   avatarGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -357,16 +486,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.line,
-    backgroundColor: colors.surfaceSunken,
+    borderRadius: 22,
+    borderWidth: 3,
+    borderColor: colors.fresh,
+    backgroundColor: colors.fresh,
     padding: 10,
   },
   avatarOptionSelected: {
-    borderColor: colors.forest500,
-    borderWidth: 2,
-    backgroundColor: colors.forest100,
+    borderColor: colors.brand,
   },
   avatarOptionPressed: { opacity: 0.86 },
   avatarOptionLabel: { ...typeScale.tiny, color: colors.ink, textAlign: 'center' },

@@ -8,17 +8,17 @@ import { Text } from './AppText';
 import type { IconName } from './AppButton';
 import { BOTTOM_TAB_BAR_HEIGHT } from './layoutMetrics';
 
-type TabLook = { label: string; icon: IconName; activeIcon: IconName };
+type TabLook = { label: string; icon: IconName };
 
 const tabs: Record<string, TabLook> = {
-  Home: { label: 'Trang chủ', icon: 'home-outline', activeIcon: 'home' },
-  Rewards: { label: 'Đổi quà', icon: 'gift-outline', activeIcon: 'gift' },
-  Submit: { label: 'Gửi rác', icon: 'camera', activeIcon: 'camera' },
-  Scanner: { label: 'Quét QR', icon: 'qr-code', activeIcon: 'qr-code' },
-  Map: { label: 'Bản đồ', icon: 'map-outline', activeIcon: 'map' },
-  Profile: { label: 'Cá nhân', icon: 'person-outline', activeIcon: 'person' },
-  History: { label: 'Lịch sử', icon: 'time-outline', activeIcon: 'time' },
-  Duty: { label: 'Ca trực', icon: 'clipboard-outline', activeIcon: 'clipboard' },
+  Home: { label: 'Trang chủ', icon: 'home' },
+  Rewards: { label: 'Đổi quà', icon: 'gift' },
+  Submit: { label: 'Gửi rác', icon: 'camera' },
+  Scanner: { label: 'Quét QR', icon: 'qr-code' },
+  Map: { label: 'Bản đồ', icon: 'map' },
+  Profile: { label: 'Cá nhân', icon: 'person' },
+  History: { label: 'Lịch sử', icon: 'time' },
+  Duty: { label: 'Ca trực', icon: 'clipboard' },
 };
 
 /** Việc chính của mỗi vai trò (sinh viên gửi rác, tình nguyện viên quét mã) nên luôn được tô đậm. */
@@ -33,7 +33,7 @@ export function CustomTabBar({ state, descriptors, navigation }: BottomTabBarPro
       <View style={styles.navBar} accessibilityRole="tablist">
         {state.routes.map((route, index) => {
           const { options } = descriptors[route.key];
-          const tab = tabs[route.name] ?? { label: options.title ?? route.name, icon: 'ellipse-outline', activeIcon: 'ellipse' };
+          const tab: TabLook = tabs[route.name] ?? { label: options.title ?? route.name, icon: 'ellipse' };
           const isFocused = state.index === index;
           const isScan = SCAN_TABS.includes(route.name);
 
@@ -70,12 +70,18 @@ export function CustomTabBar({ state, descriptors, navigation }: BottomTabBarPro
             >
               <View style={[styles.iconWrapper, isFocused && styles.iconWrapperActive, isScan && styles.iconWrapperScan]}>
                 <Ionicons
-                  name={isFocused ? tab.activeIcon : tab.icon}
-                  size={isScan ? 20 : 22}
-                  color={isScan ? colors.lime : isFocused ? colors.forest800 : colors.ink3}
+                  name={tab.icon}
+                  size={isFocused ? 26 : 23}
+                  color={isScan ? colors.onBrand : colors.brand}
                 />
               </View>
-              <Text style={[styles.navLabel, isFocused && styles.navLabelActive]} numberOfLines={1}>{tab.label}</Text>
+              <Text
+                style={[styles.navLabel, isFocused && styles.navLabelActive]}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.75}
+                maxFontSizeMultiplier={1.2}
+              >{tab.label}</Text>
             </Pressable>
           );
         })}
@@ -87,47 +93,48 @@ export function CustomTabBar({ state, descriptors, navigation }: BottomTabBarPro
 const styles = StyleSheet.create({
   container: {
     width: '100%',
-    backgroundColor: colors.surface,
-    borderTopWidth: 1,
-    borderTopColor: colors.line,
+    backgroundColor: colors.nav,
   },
   navBar: {
     flexDirection: 'row',
     alignItems: 'center',
     height: BOTTOM_TAB_BAR_HEIGHT,
     paddingHorizontal: 4,
-    backgroundColor: colors.surface,
+    backgroundColor: colors.nav,
   },
   navItem: {
     flex: 1,
     height: '100%',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 3,
+    gap: 2,
   },
   iconWrapper: {
-    width: 52,
-    height: 30,
-    borderRadius: 15,
-    overflow: 'hidden',
-    backgroundColor: colors.surface,
+    width: 46,
+    height: 46,
+    borderRadius: 26,
+    backgroundColor: 'rgba(255, 255, 255, 0.3)',
     alignItems: 'center',
     justifyContent: 'center',
   },
   iconWrapperActive: {
-    backgroundColor: colors.lime,
+    width: 52,
+    height: 52,
+    borderWidth: 2,
+    borderColor: colors.surface,
+    backgroundColor: colors.navActive,
   },
   iconWrapperScan: {
-    backgroundColor: colors.forest800,
+    backgroundColor: colors.brand,
   },
   navLabel: {
     fontSize: 11,
     lineHeight: 16,
-    fontWeight: '500',
-    color: colors.ink2,
+    fontWeight: '600',
+    color: colors.onAccent,
   },
   navLabelActive: {
-    fontWeight: '600',
+    fontWeight: '700',
     color: colors.ink,
   },
   pressed: {

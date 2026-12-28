@@ -1,10 +1,11 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Image, Modal, Pressable, StyleSheet, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import QRCode from 'react-native-qrcode-svg';
 import { AppButton } from '../components/AppButton';
 import { Text } from '../components/AppText';
 import { Badge } from '../components/Badge';
 import { DataEmptyState } from '../components/DataEmptyState';
+import { EmptyState } from '../components/Notice';
 import { KeyValue } from '../components/List';
 import { Screen } from '../components/Screen';
 import { SegmentedControl } from '../components/SegmentedControl';
@@ -14,9 +15,12 @@ import { aiClassDisplayName } from '../services/predictionService';
 import { getPredictionStatusText, getPredictionStatusTone, getPredictionSubtitle } from '../services/predictionPresentation';
 import { formatDate, formatDateTime } from '../services/dateLabels';
 import { getSubmissionStatusLabel, getSubmissionStatusTone, getVolunteerSubmissionStatusLabel, getWasteTypeDisplayName, getWasteUnitDisplayLabel } from '../services/submissionPresentation';
-import { displaySubmissionStatus, isWaitingForVolunteer } from '../services/scannerFlow';
+import { displaySubmissionStatus, isWaitingForVolunteer, submissionShortCode } from '../services/scannerFlow';
+import { buildSubmissionQrPayload } from '../services/qrPayload';
+import { getSubmissionExpiryInfo } from '../services/submissionExpiry';
+import { isSubmissionQrActive } from '../services/submissionPresentation';
 import type { EcoPointTransaction, ProofImage, RecyclingSubmission, RewardRedemption } from '../types';
-import { colors, radius } from '../theme/colors';
+import { colors, radius, raised } from '../theme/colors';
 import { typeScale } from '../theme/typography';
 
 function groupByDay(submissions: RecyclingSubmission[]) {
@@ -77,6 +81,8 @@ export default function HistoryScreen({ navigation }: any) {
   const [volunteerSegment, setVolunteerSegment] = useState<VolunteerSegment>('done');
   const [selectedSubmission, setSelectedSubmission] = useState<RecyclingSubmission | null>(null);
   const [proofPreviewRecord, setProofPreviewRecord] = useState<ProofImage | null>(null);
+  const [proofError, setProofError] = useState<Record<string, boolean>>({});
+  const [clockNow, setClockNow] = useState(new Date());
 
   const isStudent = currentUser.role === 'student';
   const submissionStatusLabel = isStudent ? getSubmissionStatusLabel : getVolunteerSubmissionStatusLabel;
@@ -106,15 +112,20 @@ export default function HistoryScreen({ navigation }: any) {
     [aiPredictions, currentUser.id, isStudent]
   );
 
+  // M7b: sắp xếp mới nhất trước trong tab Đổi quà.
   const sortedRedemptions = useMemo(() => {
-    const active = userRewardRedemptions.filter(
-      item => item.status === 'pending' || item.status === 'requested'
+    return [...userRewardRedemptions].sort(
+      (a, b) => new Date(b.requestedAt).getTime() - new Date(a.requestedAt).getTime()
     );
-    const other = userRewardRedemptions.filter(
-      item => item.status !== 'pending' && item.status !== 'requested'
-    );
-    return [...active, ...other];
   }, [userRewardRedemptions]);
+
+  // Đồng hồ cho QR trong sheet lịch sử (M17).
+  useEffect(() => {
+    if (!selectedSubmission) return;
+    setClockNow(new Date());
+    const timer = setInterval(() => setClockNow(new Date()), 15000);
+    return () => clearInterval(timer);
+  }, [selectedSubmission?.id]);
 
   const submissionGroups = useMemo(
     () => groupByDay([...userSubmissions].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())),
@@ -140,6 +151,7 @@ export default function HistoryScreen({ navigation }: any) {
         userSubmissions.length === 0 ? (
           <DataEmptyState
             icon="leaf-outline"
+            mascot="recycle"
             title={isStudent ? 'Chưa có giao dịch tái chế' : volunteerSegment === 'waiting' ? 'Không có lượt nào đang chờ' : 'Chưa xử lý lượt nào'}
             message={isStudent ? 'Mỗi lần nộp rác tái chế sẽ xuất hiện tại đây.' : 'Lượt gửi rác tại trạm bạn trực sẽ hiện ở đây.'}
           />
@@ -168,7 +180,7 @@ export default function HistoryScreen({ navigation }: any) {
                         accessibilityLabel={`${wasteName}, ${submissionStatusLabel(status)}`}
                       >
                         <View style={styles.listRowBody}>
-                          <Text style={typeScale.bodyStrong} numberOfLines={1}>{wasteName}</Text>
+                          <Text style={typeScale.bodyStrong} numberOfLines={2}>{wasteName}</Text>
                           <Text style={[typeScale.caption, { color: colors.ink3 }]}>
                             {item.quantity} {unit} · {station?.name ?? item.binId}
                           </Text>
@@ -192,15 +204,12 @@ export default function HistoryScreen({ navigation }: any) {
       {/* Tab Yêu cầu đổi thưởng */}
       {segment === 'rewards' ? (
         userRewardRedemptions.length === 0 ? (
-          <View style={styles.rewardEmptyCard}>
-            <View style={styles.rewardEmptyIconWrap}>
-              <Ionicons name="gift-outline" size={24} color={colors.forest600} />
-            </View>
-            <Text style={[typeScale.bodyStrong, { textAlign: 'center' }]}>Chưa có yêu cầu đổi thưởng</Text>
-            <Text style={[typeScale.caption, styles.rewardEmptyText]}>
-              Khi bạn đổi quà, yêu cầu sẽ xuất hiện tại đây để theo dõi trạng thái.
-            </Text>
-          </View>
+          <EmptyState
+            icon="gift-outline"
+            mascot="wave"
+            title="Chưa có yêu cầu đổi thưởng"
+            message="Khi bạn đổi quà, yêu cầu sẽ xuất hiện tại đây để theo dõi trạng thái."
+          />
         ) : (
           <View style={styles.listGroup}>
             {sortedRedemptions.map((item, idx) => (
@@ -209,7 +218,7 @@ export default function HistoryScreen({ navigation }: any) {
                 style={[styles.listRow, idx > 0 && styles.listRowDivided]}
               >
                 <View style={styles.listRowBody}>
-                  <Text style={typeScale.bodyStrong} numberOfLines={1}>{item.rewardLabel}</Text>
+                  <Text style={typeScale.bodyStrong} numberOfLines={2}>{item.rewardLabel}</Text>
                   <Text style={[typeScale.caption, { color: colors.ink3 }]}>
                     {item.costPoints.toLocaleString('vi-VN')} điểm · {formatDate(item.requestedAt)}
                   </Text>
@@ -233,6 +242,7 @@ export default function HistoryScreen({ navigation }: any) {
         userAiPredictions.length === 0 ? (
           <DataEmptyState
             icon="eye-outline"
+            mascot="recycle"
             title="Chưa có lượt AI nào được lưu"
             message="Nhận diện phế liệu bằng AI sẽ xuất hiện tại đây."
           />
@@ -327,6 +337,29 @@ export default function HistoryScreen({ navigation }: any) {
                   Giao dịch đã được chuyển kiểm tra bổ sung.
                 </Text>
               ) : null}
+              {/* M17: QR cho lượt đang chờ xác nhận */}
+              {(() => {
+                const qrExpiry = getSubmissionExpiryInfo(item.expiredAt, clockNow);
+                const isActive = isSubmissionQrActive(item.status) && !qrExpiry.expired;
+                if (!isActive && !qrExpiry.expired && item.status !== 'CREATED') return null;
+                if (item.status !== 'CREATED' && item.status !== 'QR_SCANNED') return null;
+                return (
+                  <View style={styles.qrBlock}>
+                    {isActive ? (
+                      <>
+                        <QRCode value={buildSubmissionQrPayload(item)} size={160} backgroundColor="#ffffff" color="#111827" />
+                        <Text style={styles.qrShortCode}>
+                          Mã đối chiếu: <Text style={styles.qrShortCodeValue}>{submissionShortCode(item.qrToken)}</Text>
+                        </Text>
+                      </>
+                    ) : null}
+                    <Text style={[styles.qrExpiry, !isActive && styles.qrExpiryExpired]}>
+                      {qrExpiry.expired ? 'Mã QR đã hết hạn' : qrExpiry.label}
+                    </Text>
+                    {qrExpiry.detail ? <Text style={[typeScale.caption, { color: colors.ink3, textAlign: 'center' }]}>{qrExpiry.detail}</Text> : null}
+                  </View>
+                );
+              })()}
               {/* Ảnh minh chứng */}
               {item.proofImage ? (
                 <Pressable
@@ -335,13 +368,21 @@ export default function HistoryScreen({ navigation }: any) {
                   accessibilityRole="button"
                   accessibilityLabel="Xem ảnh minh chứng"
                 >
-                  <Image source={{ uri: item.proofImage.imageUrl }}
-                    style={styles.proofThumbnail}
-                    onError={() => undefined}
-                  />
+                  {proofError[item.id] ? (
+                    <View style={[styles.proofThumbnail, styles.proofErrorPlaceholder]}>
+                      <Text style={styles.proofErrorText}>Lỗi</Text>
+                    </View>
+                  ) : (
+                    <Image source={{ uri: item.proofImage.imageUrl }}
+                      style={styles.proofThumbnail}
+                      onError={() => setProofError(prev => ({ ...prev, [item.id]: true }))}
+                    />
+                  )}
                   <View style={styles.proofCopy}>
                     <Text style={typeScale.bodyStrong}>Ảnh minh chứng</Text>
-                    <Text style={[typeScale.caption, { color: colors.ink3 }]}>Chạm để xem ảnh xác minh</Text>
+                    <Text style={[typeScale.caption, { color: colors.ink3 }]}>
+                      {proofError[item.id] ? 'Không tải được ảnh' : 'Chạm để xem ảnh xác minh'}
+                    </Text>
                   </View>
                 </Pressable>
               ) : null}
@@ -355,17 +396,24 @@ export default function HistoryScreen({ navigation }: any) {
         visible={Boolean(proofPreviewRecord)}
         transparent
         animationType="fade"
+        statusBarTranslucent
         onRequestClose={() => setProofPreviewRecord(null)}
       >
         <Pressable style={styles.previewOverlay} onPress={() => setProofPreviewRecord(null)}>
           <View style={styles.previewPanel}>
             <Text style={[typeScale.heading, { marginBottom: 10 }]}>Ảnh minh chứng</Text>
             {proofPreviewRecord ? (
-              <Image
-                source={{ uri: proofPreviewRecord.imageUrl }}
-                style={styles.previewImage}
-                onError={() => undefined}
-              />
+              proofError[`viewer_${proofPreviewRecord.imageUrl}`] ? (
+                <View style={[styles.previewImage, styles.previewErrorBox]}>
+                  <Text style={styles.previewErrorText}>Không tải được ảnh</Text>
+                </View>
+              ) : (
+                <Image
+                  source={{ uri: proofPreviewRecord.imageUrl }}
+                  style={styles.previewImage}
+                  onError={() => setProofError(prev => ({ ...prev, [`viewer_${proofPreviewRecord.imageUrl}`]: true }))}
+                />
+              )
             ) : null}
             <Text style={[typeScale.caption, { color: colors.ink3, textAlign: 'center', marginTop: 10 }]}>
               Chạm để đóng
@@ -386,8 +434,7 @@ const styles = StyleSheet.create({
   },
   listGroup: {
     backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.line,
+    ...raised,
     borderRadius: radius.md,
     overflow: 'hidden',
   },
@@ -425,30 +472,6 @@ const styles = StyleSheet.create({
     ...typeScale.label,
     color: colors.ink2,
   },
-  rewardEmptyCard: {
-    alignItems: 'center',
-    gap: 8,
-    paddingVertical: 28,
-    paddingHorizontal: 16,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.line,
-    borderRadius: radius.md,
-  },
-  rewardEmptyIconWrap: {
-    width: 48,
-    height: 48,
-    borderRadius: radius.md,
-    backgroundColor: colors.forest100,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 4,
-  },
-  rewardEmptyText: {
-    color: colors.ink3,
-    textAlign: 'center',
-    maxWidth: 280,
-  },
   proofPreviewCard: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -463,7 +486,16 @@ const styles = StyleSheet.create({
     width: 64,
     height: 64,
     borderRadius: radius.sm,
-    backgroundColor: colors.forest100,
+    backgroundColor: colors.skySoft,
+  },
+  proofErrorPlaceholder: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.warnSoft,
+  },
+  proofErrorText: {
+    ...typeScale.tiny,
+    color: colors.warn,
   },
   proofCopy: {
     flex: 1,
@@ -473,7 +505,7 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(10, 26, 20, 0.72)',
+    backgroundColor: 'rgba(28, 52, 60, 0.72)',
     padding: 20,
   },
   previewPanel: {
@@ -487,7 +519,43 @@ const styles = StyleSheet.create({
     width: '100%',
     height: 360,
     borderRadius: radius.md,
-    backgroundColor: colors.forest100,
+    backgroundColor: colors.skySoft,
     resizeMode: 'contain',
+  },
+  previewErrorBox: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.warnSoft,
+  },
+  previewErrorText: {
+    ...typeScale.body,
+    color: colors.warn,
+  },
+  // M17: QR trong sheet lịch sử
+  qrBlock: {
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 8,
+    borderTopWidth: 1,
+    borderTopColor: colors.line,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.line,
+  },
+  qrShortCode: {
+    ...typeScale.caption,
+    color: colors.ink2,
+  },
+  qrShortCodeValue: {
+    ...typeScale.bodyStrong,
+    color: colors.ink,
+    letterSpacing: 2,
+  },
+  qrExpiry: {
+    ...typeScale.bodyStrong,
+    color: colors.ok,
+    textAlign: 'center',
+  },
+  qrExpiryExpired: {
+    color: colors.warn,
   },
 });

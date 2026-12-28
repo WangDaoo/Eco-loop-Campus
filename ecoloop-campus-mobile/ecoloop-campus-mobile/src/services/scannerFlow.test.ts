@@ -7,6 +7,7 @@ import {
   getPendingDutySubmissions,
   isSubmissionQrExpired,
   isWaitingForVolunteer,
+  rewardHandoverMessage,
   submissionShortCode
 } from './scannerFlow';
 
@@ -74,4 +75,16 @@ test('a submission waits for the volunteer until it is decided or its unscanned 
   assert.equal(isWaitingForVolunteer({ status: 'CREATED', expiredAt: earlier }, now), false);
   assert.equal(isWaitingForVolunteer({ status: 'PENDING_REVIEW', expiredAt: later }, now), false);
   assert.equal(isWaitingForVolunteer({ status: 'POINT_CONFIRMED', expiredAt: later }, now), false);
+});
+
+test('reward scan tells the volunteer what to hand over and to whom', () => {
+  assert.equal(
+    rewardHandoverMessage({ pointsSpent: 1240, studentName: 'Lê Minh', items: [{ title: 'Huy hiệu', quantity: 2 }, { title: 'Sổ tay', quantity: 1 }] }),
+    'Trao cho Lê Minh: Huy hiệu (2), Sổ tay (1).\nĐã trừ 1.240 điểm.'
+  );
+});
+
+test('reward scan message still works when the server sends no gift list', () => {
+  assert.equal(rewardHandoverMessage({}), 'Điểm đã được trừ. Yêu cầu đổi thưởng đã được xác nhận.');
+  assert.equal(rewardHandoverMessage({ pointsSpent: 60, items: [] }), 'Đã trừ 60 điểm. Yêu cầu đổi thưởng đã được xác nhận.');
 });

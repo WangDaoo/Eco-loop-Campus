@@ -11,7 +11,7 @@ import { UserAvatar } from '../components/UserAvatar';
 import { useAppContext } from '../context/AppContext';
 import { selectLeaderboardUsers } from '../services/leaderboard';
 import { RootStackParamList } from '../types';
-import { colors } from '../theme/colors';
+import { colors, radius } from '../theme/colors';
 import { typeScale } from '../theme/typography';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Leaderboard'>;
@@ -64,6 +64,7 @@ export default function LeaderboardScreen(_: Props) {
       {rows.length === 0 ? (
         <EmptyState
           icon="podium-outline"
+          mascot="wave"
           title="Chưa có dữ liệu xếp hạng"
           message="Danh sách sẽ hiện khi sinh viên bắt đầu gửi rác và tích điểm."
         />
@@ -106,12 +107,12 @@ const styles = StyleSheet.create({
   ownRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 12 },
   ownText: { flex: 1, minWidth: 0, gap: 4 },
   ownLabel: { ...typeScale.caption, color: colors.ink2 },
-  ownRankText: { ...typeScale.title, color: colors.ink },
+  ownRankText: { ...typeScale.title, color: colors.brand },
   ownTotal: { ...typeScale.body, color: colors.ink2 },
-  ownPoints: { ...typeScale.bodyStrong, color: colors.forest600, fontVariant: ['tabular-nums'], paddingBottom: 3 },
+  ownPoints: { ...typeScale.bodyStrong, fontWeight: '700', color: colors.actionText, fontVariant: ['tabular-nums'], paddingBottom: 3 },
   pointsHint: { ...typeScale.caption, color: colors.ink2 },
   row: { minHeight: 64, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, paddingHorizontal: 14 },
-  currentUserRow: { backgroundColor: colors.forest100 },
+  currentUserRow: { backgroundColor: colors.panel, borderWidth: 2, borderColor: colors.accent, borderRadius: radius.md - 2 },
   rowBody: { flex: 1, minWidth: 0 },
   rank: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
   top: { backgroundColor: colors.gold },
@@ -119,8 +120,8 @@ const styles = StyleSheet.create({
   third: { backgroundColor: '#CD7F32' },
   rankText: { ...typeScale.label, color: colors.ink2, fontVariant: ['tabular-nums'] },
   medalText: { color: colors.ink },
-  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 6, minWidth: 0 },
+  nameRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 6, rowGap: 2, minWidth: 0 },
   name: { ...typeScale.label, color: colors.ink, flexShrink: 1 },
   meta: { ...typeScale.caption, color: colors.ink2 },
-  point: { ...typeScale.label, color: colors.forest600, textAlign: 'right', flexShrink: 0, fontVariant: ['tabular-nums'] },
+  point: { ...typeScale.label, fontWeight: '700', color: colors.actionText, textAlign: 'right', flexShrink: 0, fontVariant: ['tabular-nums'] },
 });

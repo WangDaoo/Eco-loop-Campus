@@ -44,7 +44,7 @@ import {
 
 type Row = Record<string, any>;
 type SupabaseError = { message?: string } | null | undefined;
-const LOGIN_FAILURE_MESSAGE = 'Sai tài khoản hoặc mật khẩu';
+const LOGIN_FAILURE_MESSAGE = 'Sai tài khoản, mật khẩu hoặc vai trò';
 
 type SupabaseLike = {
   auth: {
@@ -103,6 +103,8 @@ export type SupabaseMobileStore = {
   loadSessionProfile(): Promise<UserProfile | undefined>;
   loadInitialData(profile: UserProfile): Promise<MobileInitialData>;
   updateAvatar(userId: string, avatarKey: string): Promise<UserProfile>;
+  uploadAvatarPhoto(imageUri: string): Promise<UserProfile>;
+  deleteAvatarPhoto(): Promise<UserProfile>;
   createSubmission(
     userId: string,
     input: CreateSubmissionInput,
@@ -499,6 +501,17 @@ export function createSupabaseMobileStore(client: SupabaseLike): SupabaseMobileS
     async updateAvatar(userId, avatarKey) {
       const row = await updateRow(client, 'users', 'id', userId, { avatar_key: avatarKey });
       return mapUserRow(row);
+    },
+
+    async uploadAvatarPhoto(_imageUri) {
+      // Supabase store chia sẻ cơ sở dữ liệu với backend nhưng không triển khai xử lý ảnh;
+      // thao tác này chỉ được thực hiện qua BackendMobileStore.
+      throw new Error('Tải ảnh đại diện chỉ được hỗ trợ qua kết nối backend.');
+    },
+
+    async deleteAvatarPhoto() {
+      // Như trên — xóa ảnh tự tải lên chỉ qua backend.
+      throw new Error('Xóa ảnh đại diện chỉ được hỗ trợ qua kết nối backend.');
     },
 
     async createSubmission(userId, input, wasteTypes, now = new Date(), random = Math.random) {

@@ -3,9 +3,11 @@ export type RootStackParamList = {
   DailyTools: { submissionId?: string; segment?: 'notifications' | 'exchange' | 'drafts' } | undefined;
   Splash: undefined;
   Login: undefined;
-  Register: undefined;
+  /** Vai trò đang chọn ở màn đăng nhập, để người dùng không phải chọn lại. */
+  Register: { role?: 'student' | 'volunteer' } | undefined;
   CompleteProfile: undefined;
-  MainTabs: undefined;
+  /** `Duty` chỉ có trong ứng dụng của tình nguyện viên. */
+  MainTabs: { screen: 'Duty' } | undefined;
   History: undefined;
   Rewards: undefined;
   Leaderboard: undefined;
@@ -304,6 +306,16 @@ export type QRScanOutcome = {
   result: QRScanResult;
   submission?: RecyclingSubmission;
   note: string;
+};
+
+/** Kết quả quét mã đổi thưởng. Máy chủ cũ có thể chưa gửi tên sinh viên và danh sách quà. */
+export type RewardScanResult = {
+  id?: string;
+  status?: string;
+  pointsSpent?: number;
+  studentId?: string;
+  studentName?: string | null;
+  items?: { title: string; quantity: number }[];
 };
 
 export type DutyShift = {

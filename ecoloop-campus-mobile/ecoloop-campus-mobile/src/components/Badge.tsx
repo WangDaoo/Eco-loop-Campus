@@ -22,7 +22,8 @@ export function Badge({ label, tone = 'muted', icon }: { label: string; tone?: T
   return (
     <View style={[styles.badge, { backgroundColor: look.background, borderColor: look.border }]}>
       {iconName ? <Ionicons name={iconName} size={13} color={look.text} /> : null}
-      <Text style={[styles.text, { color: look.text }]} numberOfLines={1}>{label}</Text>
+      {/* Hai dòng: nhãn trạng thái bị cắt giữa chừng thì mất nghĩa khi phóng to chữ. */}
+      <Text style={[styles.text, { color: look.text }]} numberOfLines={2}>{label}</Text>
     </View>
   );
 }

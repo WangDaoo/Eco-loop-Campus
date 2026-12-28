@@ -1,7 +1,7 @@
 import React from 'react';
 import { useAppContext } from '../context/AppContext';
 import type { IconName } from './AppButton';
-import { EmptyState, LoadingState } from './Notice';
+import { EmptyState, LoadingState, type MascotName } from './Notice';
 
 /**
  * Chỗ trống của danh sách lấy từ máy chủ. Chỉ nói "chưa có" khi đã tải xong;
@@ -9,6 +9,7 @@ import { EmptyState, LoadingState } from './Notice';
  */
 export function DataEmptyState(props: {
   icon: IconName;
+  mascot?: MascotName;
   title: string;
   message?: string;
   actionLabel?: string;

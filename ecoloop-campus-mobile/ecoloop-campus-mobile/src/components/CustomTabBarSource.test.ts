@@ -24,15 +24,15 @@ test('CustomTabBar stays docked: nothing floats above the bar or overlaps page c
   assert.doesNotMatch(source, /(?:top|marginTop):\s*-[0-9]/);
 });
 
-test('CustomTabBar separates from the page with a hairline, not a shadow or rounded corners', () => {
-  assert.match(source, /container:\s*\{[^}]*borderTopWidth:\s*1,[^}]*borderTopColor:\s*colors\.line/s);
+test('CustomTabBar separates from the page by its coral color, not a shadow or rounded corners', () => {
+  assert.match(source, /container:\s*\{[^}]*backgroundColor:\s*colors\.nav,/s);
   assert.doesNotMatch(source, /shadow|elevation/);
   assert.doesNotMatch(source, /borderTop(?:Left|Right)Radius/);
 });
 
-test('CustomTabBar paints the safe area below the bar with the same surface as the bar', () => {
-  assert.match(source, /container:\s*\{[^}]*backgroundColor:\s*colors\.surface/s);
-  assert.match(source, /navBar:\s*\{[^}]*backgroundColor:\s*colors\.surface/s);
+test('CustomTabBar paints the safe area below the bar with the same color as the bar', () => {
+  assert.match(source, /container:\s*\{[^}]*backgroundColor:\s*colors\.nav,/s);
+  assert.match(source, /navBar:\s*\{[^}]*backgroundColor:\s*colors\.nav,/s);
 });
 
 test('CustomTabBar marks the open tab for screen readers as well as by color', () => {
@@ -40,4 +40,10 @@ test('CustomTabBar marks the open tab for screen readers as well as by color', (
   assert.match(source, /accessibilityState=\{\{ selected: isFocused \}\}/);
   assert.match(source, /isFocused && styles\.iconWrapperActive/);
   assert.match(source, /isFocused && styles\.navLabelActive/);
+});
+
+test('CustomTabBar M35: limits font scaling on labels so they fit at 360dp/130% system text', () => {
+  assert.match(source, /maxFontSizeMultiplier/);
+  assert.match(source, /adjustsFontSizeToFit/);
+  assert.match(source, /minimumFontScale/);
 });

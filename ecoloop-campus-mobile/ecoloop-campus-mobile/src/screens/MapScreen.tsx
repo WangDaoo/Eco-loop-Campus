@@ -17,7 +17,7 @@ import {
   isStationAcceptingWaste,
 } from '../services/stationPresentation';
 import { BIN_GROUPS, BinGroupId, getBinGroupLabel, resolveBinGroupId } from '../services/binGroupPresentation';
-import { colors, radius, space } from '../theme/colors';
+import { colors, radius, raised, space } from '../theme/colors';
 import { typeScale } from '../theme/typography';
 import { BinStation } from '../types';
 
@@ -95,6 +95,12 @@ export default function MapScreen() {
   const selectedGroup = selected ? resolveBinGroupId(selected.binGroup) : null;
   const selectedExamples = selectedGroup ? (BIN_GROUPS.find(g => g.id === selectedGroup)?.examples ?? '') : '';
 
+  // M15: bản đồ hiện cùng tập trạm đã lọc; giữ trạm đang chọn dù không khớp bộ lọc.
+  const mapStations = useMemo(() => {
+    if (!selected || filteredStations.some(s => s.id === selected.id)) return filteredStations;
+    return [...filteredStations, selected];
+  }, [filteredStations, selected]);
+
   return (
     <Screen
       scroll
@@ -126,7 +132,7 @@ export default function MapScreen() {
             hitSlop={{ top: 4, bottom: 4 }}
             style={[styles.chip, acceptingOnly && styles.chipActive]}
           >
-            <Ionicons name={acceptingOnly ? 'checkmark-circle' : 'checkmark-circle-outline'} size={17} color={acceptingOnly ? colors.lime : colors.forest600} />
+            <Ionicons name={acceptingOnly ? 'checkmark-circle' : 'checkmark-circle-outline'} size={17} color={acceptingOnly ? colors.sky : colors.brand} />
             <Text style={[styles.chipText, acceptingOnly && styles.chipTextActive]}>Đang nhận rác</Text>
           </Pressable>
           <View style={styles.chipDivider} />
@@ -158,7 +164,7 @@ export default function MapScreen() {
         onTouchCancel={endMapGesture}
       >
         <CampusLeafletMap
-          stations={stations}
+          stations={mapStations}
           selectedStationId={selected?.id}
           focusRequestId={focusRequestId}
           onSelect={station => selectStation(station)}
@@ -217,11 +223,11 @@ export default function MapScreen() {
         )}
 
         {/* Danh sách tất cả trạm (theo bộ lọc, có trạng thái trống / đang tải) */}
-        <View style={styles.listSection}>
-          {filteredStations.length === 0 ? (
-            <DataEmptyState icon="leaf-outline" title="Không có trạm nào" message="Thử đổi bộ lọc." />
-          ) : (
-            filteredStations.map((s, index) => (
+        {filteredStations.length === 0 ? (
+          <DataEmptyState icon="leaf-outline" title="Không có trạm nào" message="Thử đổi bộ lọc." />
+        ) : (
+          <View style={styles.listSection}>
+            {filteredStations.map((s, index) => (
               <Pressable
                 key={s.id}
                 onPress={() => selectStation(s, true)}
@@ -236,7 +242,8 @@ export default function MapScreen() {
               >
                 <BinGroupMark group={s.binGroup} size={36} />
                 <View style={styles.rowInfo}>
-                  <Text style={[typeScale.label, styles.rowName]} numberOfLines={1}>{s.name}</Text>
+                  {/* M38: cho 2 dòng để tên dài không bị cắt */}
+                  <Text style={[typeScale.label, styles.rowName]} numberOfLines={2}>{s.name}</Text>
                   <Text style={[typeScale.caption, styles.rowPlace]} numberOfLines={1}>{s.location}</Text>
                   {!hasMapPosition(s) && (
                     <Text style={[typeScale.tiny, styles.locationNotice]}>Chưa đặt vị trí trên bản đồ</Text>
@@ -254,9 +261,9 @@ export default function MapScreen() {
                 </View>
                 <Badge label={getStationStatusLabel(s.status)} tone={statusBadgeTone(s)} icon={false} />
               </Pressable>
-            ))
-          )}
-        </View>
+            ))}
+          </View>
+        )}
       </View>
     </Screen>
   );
@@ -282,22 +289,25 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: radius.pill,
-    borderWidth: 1,
-    borderColor: colors.lineStrong,
+    borderWidth: 2,
+    borderColor: colors.skySoftEdge,
     backgroundColor: colors.surface,
   },
   chipWithMark: { paddingLeft: 8 },
-  chipActive: { backgroundColor: colors.forest800, borderColor: colors.forest800 },
+  chipActive: { backgroundColor: colors.brand, borderColor: colors.brand },
   chipDivider: { width: 1, height: 22, alignSelf: 'center', backgroundColor: colors.lineStrong },
-  chipText: { ...typeScale.caption, color: colors.ink },
-  chipTextActive: { color: colors.onForest, fontWeight: '600' },
+  chipText: { ...typeScale.caption, fontWeight: '600', color: colors.ink2 },
+  chipTextActive: { color: colors.onBrand, fontWeight: '700' },
 
   mapCard: {
     marginHorizontal: space.md,
     borderRadius: radius.lg,
     overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: colors.line,
+    backgroundColor: colors.surface,
+    borderWidth: 4,
+    borderColor: colors.surface,
+    borderBottomWidth: 7,
+    borderBottomColor: colors.line,
   },
   map: { flex: 1 },
 
@@ -305,9 +315,8 @@ const styles = StyleSheet.create({
 
   detailCard: {
     backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: colors.line,
+    borderRadius: radius.md,
+    ...raised,
     padding: space.md,
     gap: space.sm,
   },
@@ -325,9 +334,8 @@ const styles = StyleSheet.create({
 
   listSection: {
     backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: colors.line,
+    borderRadius: radius.md,
+    ...raised,
     overflow: 'hidden',
   },
   stationRow: {
@@ -339,7 +347,7 @@ const styles = StyleSheet.create({
     minHeight: 64,
   },
   stationRowDivider: { borderTopWidth: 1, borderTopColor: colors.line },
-  stationRowSelected: { backgroundColor: colors.forest100 },
+  stationRowSelected: { backgroundColor: colors.skySoft },
   stationRowPressed: { backgroundColor: colors.surfaceSunken },
   rowInfo: { flex: 1, minWidth: 0, gap: 2 },
   rowName: { color: colors.ink },

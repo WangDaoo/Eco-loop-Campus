@@ -175,6 +175,18 @@ export function createPredictionService({
         if (err.name === 'AbortError') {
           throw new Error('AI xử lý lâu hơn dự kiến. Bạn có thể chọn loại rác thủ công.');
         }
+        // Khi mất mạng, React Native ném TypeError với message tiếng Anh.
+        // Đổi sang thông báo thân thiện và nhắc người dùng có thể chọn thủ công.
+        if (
+          err instanceof TypeError ||
+          /network request failed|failed to fetch|network error/i.test(err?.message ?? '')
+        ) {
+          throw new Error('Không có mạng hoặc không tới được máy chủ AI. Hãy chọn loại rác thủ công rồi tạo mã QR.');
+        }
+        // JSON parse lỗi khi máy chủ trả về trang lỗi không phải JSON
+        if (err instanceof SyntaxError || /unexpected token|json/i.test(err?.message ?? '')) {
+          throw new Error('Máy chủ AI trả về dữ liệu không hợp lệ. Hãy chọn loại rác thủ công rồi tạo mã QR.');
+        }
         throw err;
       }
     }

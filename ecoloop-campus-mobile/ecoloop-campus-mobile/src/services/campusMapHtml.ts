@@ -104,7 +104,7 @@ export function buildCampusMapHtml(stations: BinStation[], selectedStationId?: s
 <style>
 ${LEAFLET_CSS}
 *{box-sizing:border-box;margin:0;padding:0}
-html,body,#map{width:100%;height:100%;background:#e6ede7;font-family:-apple-system,sans-serif;touch-action:none;overscroll-behavior:contain}
+html,body,#map{width:100%;height:100%;background:#f0f9f4;font-family:-apple-system,sans-serif;touch-action:none;overscroll-behavior:contain}
 .eg-pin{
   width:34px;height:34px;border-radius:50%;
   display:flex;align-items:center;justify-content:center;
@@ -113,7 +113,7 @@ html,body,#map{width:100%;height:100%;background:#e6ede7;font-family:-apple-syst
   transform:scale(var(--pin-scale,1));transform-origin:center;
 }
 .eg-pin:hover,.eg-pin:focus{transform:scale(calc(var(--pin-scale,1) * 1.08))}
-.eg-pin.is-selected{border-width:3.5px;outline:5px solid rgba(28,70,54,.22);transform:scale(calc(var(--pin-scale,1) * 1.18))}
+.eg-pin.is-selected{border-width:3.5px;outline:5px solid rgba(47,143,91,.28);transform:scale(calc(var(--pin-scale,1) * 1.18))}
 .eg-pin-lbl{font-size:13px;font-weight:800;color:#fff;line-height:1;user-select:none}
 .eg-pin-badge{
   position:absolute;top:-4px;right:-4px;
@@ -123,19 +123,19 @@ html,body,#map{width:100%;height:100%;background:#e6ede7;font-family:-apple-syst
 }
 .eg-pin.is-unavailable{opacity:0.55}
 .leaflet-tooltip{
-  background:white;border:1px solid #dfe6df;
+  background:white;border:1px solid #d9eaf4;
   border-radius:10px;padding:10px 14px;
   font-size:13px;min-width:180px;pointer-events:none;
 }
-.leaflet-tooltip strong{display:block;font-size:14px;font-weight:700;color:#15231c;margin-bottom:4px}
-.tt-row{color:#5f7067;font-size:12px;font-weight:500;line-height:1.6;display:block}
-.cap-bar{height:5px;background:#dfe6df;border-radius:3px;overflow:hidden;margin:8px 0 3px}
+.leaflet-tooltip strong{display:block;font-size:14px;font-weight:700;color:#26332d;margin-bottom:4px}
+.tt-row{color:#56615c;font-size:12px;font-weight:500;line-height:1.6;display:block}
+.cap-bar{height:5px;background:#d9eaf4;border-radius:3px;overflow:hidden;margin:8px 0 3px}
 .cap-fill{height:100%;border-radius:3px}
-.cap-label{font-size:12px;font-weight:600;color:#44554b}
+.cap-label{font-size:12px;font-weight:600;color:#2a525e}
 #recenter{
   position:fixed;bottom:14px;left:50%;transform:translateX(-50%);
-  background:white;border:1px solid #dfe6df;border-radius:999px;
-  padding:8px 20px;font-size:13px;font-weight:600;color:#15231c;
+  background:white;border:1px solid #d9eaf4;border-radius:999px;
+  padding:8px 20px;font-size:13px;font-weight:600;color:#26332d;
   cursor:pointer;
   display:flex;align-items:center;gap:6px;z-index:1000;
 }
@@ -196,10 +196,10 @@ var layerGroup=L.featureGroup().addTo(map);
 
 // ── GeoJSON layers ──
 var geoLayers=[
-  {data:contoursGeoJSON,  style:{color:"#b4c3b9",weight:1,dashArray:"4,4",fillOpacity:0}},
-  {data:roadsGeoJSON,     style:{color:"#ffffff",weight:4,opacity:1,fillOpacity:0,lineCap:"round",lineJoin:"round"}},
-  {data:buildingsGeoJSON, style:{color:"#a3b3a8",fillColor:"#cbd7ce",weight:1,fillOpacity:1}},
-  {data:frameGeoJSON,     style:{color:"#1c4636",weight:2,fillOpacity:0}},
+  {data:contoursGeoJSON,  style:{color:"#94a3b8",weight:1,dashArray:"4,4",fillOpacity:0}},
+  {data:roadsGeoJSON,     style:{color:"#3b82f6",weight:3,opacity:0.9,fillOpacity:0,lineCap:"round",lineJoin:"round"}},
+  {data:buildingsGeoJSON, style:{color:"#64748b",fillColor:"#cbd5e1",weight:1.4,fillOpacity:0.76}},
+  {data:frameGeoJSON,     style:{color:"#0f172a",weight:2.5,fillOpacity:0}},
 ];
 
 geoLayers.forEach(function(item){
@@ -227,7 +227,7 @@ function isFull(s){return s.status==="full"||s.capacity>=95;}
 
 // Màu nền pin: nhóm thùng; trạm không khả dụng thì xám
 function pinBg(s){
-  return isUnavailable(s)?"#94a3b8":s.groupColor;
+  return isUnavailable(s)?"#64748b":s.groupColor;
 }
 
 function markerHtml(s){
@@ -237,9 +237,9 @@ function markerHtml(s){
   // Huy hiệu nhỏ: "!" khi đầy, "×" khi không khả dụng
   var badge="";
   if(isUnavailable(s)){
-    badge='<span class="eg-pin-badge" style="color:#94a3b8;border-color:#94a3b8">\u00d7<\/span>';
+    badge='<span class="eg-pin-badge" style="color:#64748b;border-color:#64748b">\u00d7<\/span>';
   }else if(isFull(s)){
-    badge='<span class="eg-pin-badge" style="color:#b3261e;border-color:#b3261e">!<\/span>';
+    badge='<span class="eg-pin-badge" style="color:#a61b2b;border-color:#a61b2b">!<\/span>';
   }
   return '<div class="eg-pin'+selected+unavailCls+'" style="background:'+bg+'">'
     +'<span class="eg-pin-lbl">'+s.groupLetter+'<\/span>'
@@ -273,7 +273,7 @@ function setSelectedStation(stationId){
 stations.forEach(function(s){
   var ll=stationLatLng(s);
   var sl=STATUS_LABELS[s.status]||s.status;
-  var capColor=isFull(s)?"#b3261e":(s.capacity>=85?"#8a5200":"#17683f");
+  var capColor=isFull(s)?"#a61b2b":(s.capacity>=85?"#8a5200":"#20693f");
   var tt='<strong>'+esc(s.name)+'<\/strong>'
     +'<span class="tt-row">'+esc(s.location)+'<\/span>'
     +'<span class="tt-row">'+esc(sl)+' · Đầy '+s.capacity+'%<\/span>'
@@ -299,7 +299,8 @@ var campusBounds=L.latLngBounds([
   utmToLatLng([FRAME.minX,FRAME.maxY]),utmToLatLng([FRAME.maxX,FRAME.maxY]),
 ]);
 var FIT={padding:[14,14],maxZoom:18};
-map.fitBounds(campusBounds,FIT);
+// Lần đầu không chạy hiệu ứng, để đường và nhà không nhảy khi bản đồ vừa hiện.
+map.fitBounds(campusBounds,{padding:FIT.padding,maxZoom:FIT.maxZoom,animate:false});
 map.setMaxBounds(campusBounds.pad(0.6));
 
 function recenter(){

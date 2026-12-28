@@ -16,10 +16,10 @@ import { SegmentedControl } from '../components/SegmentedControl';
 import { TextField } from '../components/TextField';
 import { useAppContext } from '../context/AppContext';
 import { RecyclingSubmission } from '../types';
-import { colors, radius, TOUCH_TARGET } from '../theme/colors';
+import { colors, radius, raised, TOUCH_TARGET } from '../theme/colors';
 import { typeScale } from '../theme/typography';
 import { predictionService, suggestWasteTypeFromClass } from '../services/predictionService';
-import { submissionShortCode } from '../services/scannerFlow';
+import { quantityMax, submissionShortCode } from '../services/scannerFlow';
 import { getSubmissionExpiryInfo } from '../services/submissionExpiry';
 import { getSubmissionStatusLabel, getWasteTypeDisplayName, getWasteUnitDisplayLabel, isSubmissionQrActive } from '../services/submissionPresentation';
 import {
@@ -34,6 +34,7 @@ import {
 } from './submitAiFlow';
 import { getStationStatusLabel, isStationAcceptingWaste } from '../services/stationPresentation';
 import { buildSubmissionQrPayload, extractStationQrCandidates } from '../services/qrPayload';
+import { resolveBinGroupId } from '../services/binGroupPresentation';
 import { launchImageLibraryWithFallback } from '../services/imagePickerFallback';
 
 const feedbackTypes = [
@@ -82,6 +83,7 @@ export default function SubmitScreen({ route, navigation }: any) {
   const [scannerOpen, setScannerOpen] = useState(false);
   const [stationScannerPaused, setStationScannerPaused] = useState(false);
   const [stationScanMessage, setStationScanMessage] = useState('');
+  const [stationCameraError, setStationCameraError] = useState<string | null>(null);
 
   // Loại rác và số lượng
   const [wasteTypeId, setWasteTypeId] = useState(wasteTypes[0]?.id ?? '');
@@ -403,6 +405,13 @@ export default function SubmitScreen({ route, navigation }: any) {
     setDraftBusy(true);
     try {
       await saveDraft('submission', { binId: stationId, wasteTypeId, quantity: quantityNumber, proofImageUrl: photo.uploadedUrl ?? photo.localUri, predictionId: aiSuggestion?.predictionId });
+      // Đặt lại form để không lưu trùng bản nháp vừa lưu (M14).
+      photoRequestRef.current += 1;
+      setPhoto(null);
+      setAiSuggestion(null);
+      setAiLoading(false);
+      setQuantity('1');
+      scrollRef.current?.scrollTo({ y: 0, animated: false });
       Alert.alert('Đã lưu bản nháp', 'Bản nháp nằm trong Hộp thư và bản nháp ở trang Cá nhân.', [
         { text: 'Đóng', style: 'cancel' },
         { text: 'Mở bản nháp', onPress: () => navigation.navigate('DailyTools', { segment: 'drafts' }) },
@@ -444,16 +453,29 @@ export default function SubmitScreen({ route, navigation }: any) {
             ? 'Chọn loại rác.'
             : undefined;
 
+  // M16: cảnh báo nhẹ khi loại rác và nhóm thùng không khớp.
+  const binGroupMismatch = useMemo(() => {
+    if (!selectedWaste || !selectedStation?.binGroup) return false;
+    const stationGroup = resolveBinGroupId(selectedStation.binGroup);
+    const wasteGroup = resolveBinGroupId(selectedWaste.name);
+    if (!stationGroup || !wasteGroup) return false;
+    return stationGroup !== wasteGroup;
+  }, [selectedWaste, selectedStation]);
+
   const showsQr = Boolean(displayedSubmission && qrExpiryInfo) && !composingAnother;
   const hasWaitingQr = Boolean(displayedSubmission && qrExpiryInfo && !qrExpiryInfo.expired && isSubmissionQrActive(displayedSubmission.status));
 
+  // Nút tạo mã luôn ghim dưới màn hình, nên phải nói rõ sẽ gửi loại rác nào dù phần chọn loại rác đang bị cuộn khuất.
+  const footerSummary = selectedWaste && Number.isFinite(quantityNumber) && quantityNumber > 0
+    ? `${getWasteTypeDisplayName(activeWasteTypes, selectedWaste.id)} · ${quantityNumber.toLocaleString('vi-VN')} ${getWasteUnitDisplayLabel(selectedWaste.unit)}`
+    : 'Chưa đủ thông tin';
   const footer = segment === 'submit' && !showsQr ? (
     <View style={styles.footerInner}>
       <View style={styles.footerLeft}>
-        <Text style={styles.footerLabel}>Dự kiến</Text>
+        <Text style={styles.footerLabel} numberOfLines={2}>{footerSummary}</Text>
         <View style={styles.footerPointsRow}>
           <Text style={styles.footerPoints}>{estimatedPoints.toLocaleString('vi-VN')}</Text>
-          <Text style={styles.footerUnit}> điểm</Text>
+          <Text style={styles.footerUnit}> điểm dự kiến</Text>
         </View>
       </View>
       <View style={styles.footerRight}>
@@ -554,29 +576,38 @@ export default function SubmitScreen({ route, navigation }: any) {
               {scannerOpen ? (
                 <>
                   <View style={[styles.stationScannerBox, { width: stationScannerSize, height: stationScannerSize }]}>
-                    <CameraView
-                      style={StyleSheet.absoluteFillObject}
-                      ratio="1:1"
-                      barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
-                      onBarcodeScanned={({ data }) => handleStationQrScanned(data)}
-                    >
-                      <View style={styles.stationScanOverlay}>
-                        <View style={styles.stationMask} />
-                        <View style={[styles.stationScanMiddleRow, { height: stationScanFrameSize }]}>
+                    {stationCameraError ? (
+                      <View style={styles.stationCameraErrorBox}>
+                        <Text style={styles.stationCameraErrorText}>{stationCameraError}</Text>
+                        <Text style={[styles.stationCameraErrorText, { fontSize: 13 }]}>
+                          Hãy chọn trạm từ danh sách bên dưới.
+                        </Text>
+                      </View>
+                    ) : (
+                      <CameraView
+                        style={StyleSheet.absoluteFillObject}
+                        barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
+                        onMountError={() => setStationCameraError('Camera không khởi động được trên thiết bị này.')}
+                        onBarcodeScanned={({ data }) => handleStationQrScanned(data)}
+                      >
+                        <View style={styles.stationScanOverlay}>
                           <View style={styles.stationMask} />
-                          <View style={[styles.studentScanFrame, { width: stationScanFrameSize, height: stationScanFrameSize }]}>
-                            <View style={[styles.scanCorner, styles.scanTopLeft]} />
-                            <View style={[styles.scanCorner, styles.scanTopRight]} />
-                            <View style={[styles.scanCorner, styles.scanBottomLeft]} />
-                            <View style={[styles.scanCorner, styles.scanBottomRight]} />
+                          <View style={[styles.stationScanMiddleRow, { height: stationScanFrameSize }]}>
+                            <View style={styles.stationMask} />
+                            <View style={[styles.studentScanFrame, { width: stationScanFrameSize, height: stationScanFrameSize }]}>
+                              <View style={[styles.scanCorner, styles.scanTopLeft]} />
+                              <View style={[styles.scanCorner, styles.scanTopRight]} />
+                              <View style={[styles.scanCorner, styles.scanBottomLeft]} />
+                              <View style={[styles.scanCorner, styles.scanBottomRight]} />
+                            </View>
+                            <View style={styles.stationMask} />
                           </View>
                           <View style={styles.stationMask} />
                         </View>
-                        <View style={styles.stationMask} />
-                      </View>
-                    </CameraView>
+                      </CameraView>
+                    )}
                   </View>
-                  <AppButton title="Đóng máy quét" variant="light" onPress={() => setScannerOpen(false)} />
+                  <AppButton title="Đóng máy quét" variant="light" onPress={() => { setScannerOpen(false); setStationCameraError(null); }} />
                 </>
               ) : (
                 <AppButton title="Quét mã trên thùng" variant="light" icon="qr-code" onPress={openStationScanner} />
@@ -607,13 +638,14 @@ export default function SubmitScreen({ route, navigation }: any) {
               <Text style={styles.sectionTitle}>Ảnh rác & Phân loại AI</Text>
               <View style={styles.photoButtonRow}>
                 <AppButton
-                  title={aiLoading ? 'Đang phân tích...' : photo ? 'Chụp lại' : 'Chụp ảnh rác'}
+                  title={aiLoading ? 'Đang xem...' : photo ? 'Chụp lại' : 'Chụp ảnh rác'}
                   onPress={handleAiCapture}
                   disabled={aiLoading || creating}
                   style={styles.photoButton}
                 />
                 <AppButton
-                  title="Chọn từ thư viện"
+                  title="Thư viện"
+                  accessibilityLabel="Chọn ảnh từ thư viện"
                   variant="light"
                   onPress={handleAiPick}
                   disabled={aiLoading || creating}
@@ -630,7 +662,7 @@ export default function SubmitScreen({ route, navigation }: any) {
 
               {aiLoading ? (
                 <View style={styles.aiLoading}>
-                  <ActivityIndicator size="small" color={colors.forest600} />
+                  <ActivityIndicator size="small" color={colors.brand} />
                   <Text style={styles.aiLoadingText}>Đang gửi ảnh cho AI phân loại...</Text>
                 </View>
               ) : aiSuggestion ? (
@@ -681,6 +713,14 @@ export default function SubmitScreen({ route, navigation }: any) {
                 />
               )}
 
+              {binGroupMismatch ? (
+                <Notice
+                  tone="warning"
+                  title="Loại rác có thể không khớp thùng"
+                  message="Loại rác bạn chọn thường bỏ vào thùng khác với thùng tại trạm này. Tình nguyện viên sẽ kiểm tra khi xác nhận."
+                />
+              ) : null}
+
               <View style={styles.quantityRow}>
                 <Pressable
                   style={styles.stepperButton}
@@ -692,7 +732,15 @@ export default function SubmitScreen({ route, navigation }: any) {
                 </Pressable>
                 <TextInput
                   value={quantity}
-                  onChangeText={setQuantity}
+                  onChangeText={text => {
+                    const max = quantityMax(selectedWaste?.unit);
+                    const num = Number(text.replace(',', '.'));
+                    if (Number.isFinite(num) && num > max) {
+                      setQuantity(String(max));
+                    } else {
+                      setQuantity(text);
+                    }
+                  }}
                   keyboardType="decimal-pad"
                   style={styles.quantityInput}
                   accessibilityLabel="Số lượng"
@@ -702,13 +750,19 @@ export default function SubmitScreen({ route, navigation }: any) {
                 </Text>
                 <Pressable
                   style={styles.stepperButton}
-                  onPress={() => setQuantity(q => String((Number(q.replace(',', '.')) || 0) + 1))}
+                  onPress={() => {
+                    const max = quantityMax(selectedWaste?.unit);
+                    setQuantity(q => String(Math.min(max, (Number(q.replace(',', '.')) || 0) + 1)));
+                  }}
                   accessibilityRole="button"
                   accessibilityLabel="Tăng số lượng"
                 >
                   <Text style={styles.stepperIcon}>+</Text>
                 </Pressable>
               </View>
+              <Text style={styles.quantityHint}>
+                {`Tối đa ${quantityMax(selectedWaste?.unit).toLocaleString('vi-VN')} ${getWasteUnitDisplayLabel(selectedWaste?.unit ?? '')} mỗi lượt.`}
+              </Text>
             </View>
 
             {/* Lưu bản nháp – hành động phụ, không chiếm diện tích */}
@@ -777,14 +831,35 @@ const styles = StyleSheet.create({
   fieldSection: {
     backgroundColor: colors.surface,
     borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.line,
+    ...raised,
     padding: 16,
     gap: 12,
   },
   sectionTitle: {
     ...typeScale.bodyStrong,
-    color: colors.ink,
+    fontWeight: '700',
+    color: colors.brand,
+  },
+
+  quantityHint: {
+    ...typeScale.caption,
+    color: colors.ink3,
+    textAlign: 'center',
+  },
+
+  // Lỗi camera trạm
+  stationCameraErrorBox: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    padding: 12,
+    backgroundColor: colors.ink,
+  },
+  stationCameraErrorText: {
+    color: colors.surface,
+    textAlign: 'center',
+    fontSize: 14,
   },
 
   // Máy quét QR trạm
@@ -812,7 +887,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     width: 28,
     height: 28,
-    borderColor: colors.lime,
+    borderColor: colors.sky,
     borderWidth: 4,
   },
   scanTopLeft: { top: 0, left: 0, borderBottomWidth: 0, borderRightWidth: 0, borderTopLeftRadius: 10 },
@@ -894,9 +969,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
     backgroundColor: colors.surface,
-    borderWidth: 1,
+    borderWidth: 2,
     borderColor: colors.lineStrong,
-    borderRadius: radius.sm,
+    borderRadius: radius.md,
     paddingHorizontal: 4,
   },
   stepperButton: {
@@ -907,8 +982,8 @@ const styles = StyleSheet.create({
   },
   stepperIcon: {
     fontSize: 22,
-    color: colors.forest600,
-    fontWeight: '400',
+    color: colors.brand,
+    fontWeight: '700',
   },
   quantityInput: {
     flex: 1,
@@ -927,16 +1002,15 @@ const styles = StyleSheet.create({
   // QR card
   qrCard: {
     backgroundColor: colors.surface,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.line,
+    borderRadius: radius.lg,
+    ...raised,
     padding: 20,
     gap: 12,
     alignItems: 'center',
   },
   qrCardTitle: {
     ...typeScale.heading,
-    color: colors.ink,
+    color: colors.brand,
   },
   qrCardSubtitle: {
     ...typeScale.caption,
@@ -946,8 +1020,8 @@ const styles = StyleSheet.create({
   qrCodeWrap: {
     backgroundColor: colors.surface,
     borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.line,
+    borderWidth: 3,
+    borderColor: colors.sky,
     padding: 16,
     alignItems: 'center',
   },
@@ -1026,7 +1100,7 @@ const styles = StyleSheet.create({
     fontSize: 22,
     lineHeight: 30,
     fontWeight: '700',
-    color: colors.ink,
+    color: colors.actionText,
   },
   footerUnit: {
     ...typeScale.label,
@@ -1035,7 +1109,8 @@ const styles = StyleSheet.create({
   footerRight: {
     gap: 4,
     alignItems: 'flex-end',
-    flexShrink: 0,
+    flexShrink: 1,
+    minWidth: 0,
   },
   footerHint: {
     ...typeScale.caption,

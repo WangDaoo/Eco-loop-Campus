@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { AppState } from 'react-native';
+import { AccessibilityInfo, AppState } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   AvatarPreset,
@@ -20,12 +20,13 @@ import {
   RecyclingSubmission,
   Reward,
   RewardRedemption,
+  RewardScanResult,
   SavePredictionInput,
   StudentProfileInput,
   UserProfile,
   WasteType
 } from '../types';
-import { createBackendMobileStore, isSessionExpiredError } from '../services/backendMobileStore';
+import { createBackendMobileStore, isConnectionError, isSessionExpiredError } from '../services/backendMobileStore';
 import { resolveWalletPoints } from '../services/walletPoints';
 import { resolveRemoteHydrationState } from './remoteHydration';
 import { deviceOutbox } from '../services/deviceOutbox';
@@ -48,6 +49,8 @@ type AppContextValue = {
   currentUser: UserProfile;
   isAuthenticated: boolean;
   isLoading: boolean;
+  /** Vừa đăng nhập đúng, đang chờ linh vật ăn mừng xong mới chuyển vào app. */
+  welcoming: boolean;
   /** Đã tải dữ liệu thành công ít nhất một lần trong phiên này. */
   hasLoadedData: boolean;
   syncSource: SyncSource;
@@ -74,6 +77,8 @@ type AppContextValue = {
   completeProfile: (profile: StudentProfileInput) => Promise<void>;
   signOut: () => Promise<void>;
   updateAvatar: (avatarKey: string) => Promise<void>;
+  uploadAvatarPhoto: (imageUri: string) => Promise<void>;
+  deleteAvatarPhoto: () => Promise<void>;
   updatePassword: (email: string, currentPassword: string, newPassword: string) => Promise<void>;
   requestReward: (reward: Reward) => Promise<boolean>;
   requestRewardBatch: (items: Array<{ rewardId: string; quantity: number }>) => Promise<boolean>;
@@ -89,11 +94,12 @@ type AppContextValue = {
   rejectSubmission: (submissionId: string, volunteerNote?: string) => Promise<void>;
   requestReview: (submissionId: string, volunteerNote?: string) => Promise<void>;
   attachProofImage: (submissionId: string, input: CreateProofImageInput) => Promise<RecyclingSubmission | undefined>;
-  scanRewardRedemption: (qrToken: string) => Promise<boolean>;
+  scanRewardRedemption: (qrToken: string) => Promise<RewardScanResult>;
 };
 
 const AppContext = createContext<AppContextValue | undefined>(undefined);
 const POLL_INTERVAL_MS = 5000;
+const WELCOME_MS = 700;
 
 const EMPTY_USER: UserProfile = {
   id: '',
@@ -122,6 +128,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [users, setUsers] = useState<UserProfile[]>([]);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [welcoming, setWelcoming] = useState(false);
   const [hasLoadedData, setHasLoadedData] = useState(false);
   const [syncSource, setSyncSource] = useState<SyncSource>('backend');
   const [syncError, setSyncError] = useState('');
@@ -215,7 +222,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const failRemoteMutation = (error: unknown): never => {
     const message = messageOf(error);
     if (isSessionExpiredError(error)) clearSessionState(message);
-    else setSyncError(message);
+    // Chỉ đặt syncError cho lỗi kết nối/mạng/máy chủ; lỗi nghiệp vụ (4xx) không được hiện
+    // trong thanh trạng thái mà ném thẳng để màn hình xử lý tại chỗ.
+    else if (isConnectionError(error)) setSyncError(message);
     throw error instanceof Error ? error : new Error(message);
   };
 
@@ -333,10 +342,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     try {
       const user = await remoteStore.signIn(role, email, password);
       activeOwner.current=user.id;
+      // Vào app ngay thì màn đăng nhập biến mất trước khi linh vật kịp ăn mừng.
+      if (!(await AccessibilityInfo.isReduceMotionEnabled())) {
+        setWelcoming(true);
+        await new Promise(resolve => setTimeout(resolve, WELCOME_MS));
+      }
       setCurrentUser(user);
       setIsAuthenticated(true);
       if (!user.requiresProfileCompletion) await hydrateRemoteData(user);
     } finally {
+      setWelcoming(false);
       setIsLoading(false);
     }
   };
@@ -386,11 +401,42 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  const uploadAvatarPhoto = async (imageUri: string) => {
+    try {
+      if (!isAuthenticated) throw new Error('Cần đăng nhập để tải ảnh đại diện lên.');
+      const nextUser = await remoteStore.uploadAvatarPhoto(imageUri);
+      markLocalMutation();
+      setCurrentUser(nextUser);
+      setUsers(items => items.map(item => (item.id === nextUser.id ? nextUser : item)));
+    } catch (error) {
+      failRemoteMutation(error);
+    }
+  };
+
+  const deleteAvatarPhoto = async () => {
+    try {
+      if (!isAuthenticated) throw new Error('Cần đăng nhập để xóa ảnh đại diện.');
+      const nextUser = await remoteStore.deleteAvatarPhoto();
+      markLocalMutation();
+      setCurrentUser(nextUser);
+      setUsers(items => items.map(item => (item.id === nextUser.id ? nextUser : item)));
+    } catch (error) {
+      failRemoteMutation(error);
+    }
+  };
+
   const updatePassword = async (email: string, currentPassword: string, newPassword: string) => {
     setIsLoading(true);
     try {
       if (!isAuthenticated) throw new Error('Đổi mật khẩu cần đăng nhập bằng tài khoản Eco-loop Campus.');
       await remoteStore.updatePassword(email, currentPassword, newPassword);
+      // Máy chủ vô hiệu hoá phiên sau khi đổi mật khẩu → đăng xuất chủ động và hiện thông báo
+      // thành công rõ ràng thay vì để phiên bị hết hạn với cảnh báo chung.
+      const serverNotified = remoteStore.signOut();
+      clearSessionState('Đã đổi mật khẩu. Hãy đăng nhập lại bằng mật khẩu mới.');
+      // Mở khoá nút Đăng nhập ngay, không bắt người dùng chờ máy chủ trả lời lệnh đăng xuất.
+      setIsLoading(false);
+      try { await serverNotified; } catch { /* token cục bộ đã xoá; lỗi mạng không giữ người dùng lại */ }
     } finally {
       setIsLoading(false);
     }
@@ -580,10 +626,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const scanRewardRedemption = async (qrToken: string) => {
     try {
       if (!isAuthenticated) throw new Error('Cần đăng nhập backend để quét mã đổi thưởng.');
-      await remoteStore.scanRewardRedemption(qrToken);
+      const result = await remoteStore.scanRewardRedemption(qrToken);
       markLocalMutation();
       await hydrateRemoteData(currentUser);
-      return true;
+      return result;
     } catch (error) {
       return failRemoteMutation(error);
     }
@@ -606,6 +652,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       users,
       isAuthenticated,
       isLoading,
+      welcoming,
       hasLoadedData,
       syncSource,
       syncError,
@@ -629,6 +676,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       completeProfile,
       signOut,
       updateAvatar,
+      uploadAvatarPhoto,
+      deleteAvatarPhoto,
       updatePassword,
       requestReward,
       requestRewardBatch,
@@ -654,6 +703,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       users,
       isAuthenticated,
       isLoading,
+      welcoming,
       hasLoadedData,
       syncSource,
       syncError,
@@ -674,6 +724,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       qrScanLogs,
       dutyStationId,
       updateAvatar,
+      uploadAvatarPhoto,
+      deleteAvatarPhoto,
       updatePassword
     ]
   );

@@ -4,7 +4,7 @@ import { useAppContext } from '../context/AppContext';
 import { IconButton } from './AppButton';
 
 /** Chuông thông báo. Đếm lại số chưa đọc mỗi khi người dùng quay về màn hình chứa nó. */
-export function InboxButton({ onPress, onForest = false }: { onPress: () => void; onForest?: boolean }) {
+export function InboxButton({ onPress }: { onPress: () => void }) {
   const { currentUser, dailyRequest } = useAppContext();
   const [unread, setUnread] = useState(0);
 
@@ -28,7 +28,6 @@ export function InboxButton({ onPress, onForest = false }: { onPress: () => void
       icon="notifications-outline"
       label={unread ? `Thông báo, ${unread} chưa đọc` : 'Thông báo'}
       badge={unread > 0}
-      onForest={onForest}
       onPress={onPress}
     />
   );

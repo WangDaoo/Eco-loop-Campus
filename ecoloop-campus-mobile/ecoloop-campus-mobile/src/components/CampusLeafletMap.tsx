@@ -102,7 +102,7 @@ export function CampusLeafletMap({
       )}
       {loading && !loadError && (
         <View style={styles.overlay}>
-          <ActivityIndicator size="large" color={colors.forest600} />
+          <ActivityIndicator size="large" color={colors.brand} />
         </View>
       )}
       {loadError && (
@@ -144,7 +144,7 @@ const styles = StyleSheet.create({
     marginTop: 4,
     borderWidth: 1,
     borderColor: colors.lineStrong,
-    borderRadius: radius.sm,
+    borderRadius: radius.pill,
     paddingHorizontal: 20,
     paddingVertical: 8,
     backgroundColor: colors.surface,

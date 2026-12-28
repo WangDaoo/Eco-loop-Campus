@@ -1,18 +1,17 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Alert, Image, Modal, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Alert, Image, Modal, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useIsFocused, useNavigation, useRoute } from '@react-navigation/native';
 import type { RouteProp } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import * as ImagePicker from 'expo-image-picker';
-import { Ionicons } from '@expo/vector-icons';
 import { AppButton, IconButton } from '../components/AppButton';
 import { Text } from '../components/AppText';
 import { Badge } from '../components/Badge';
 import { Card, SectionHeader } from '../components/Card';
 import { DataEmptyState } from '../components/DataEmptyState';
 import { ListGroup, ListRow } from '../components/List';
-import { Notice } from '../components/Notice';
+import { MascotImage, Notice } from '../components/Notice';
 import { Screen } from '../components/Screen';
 import { Sheet } from '../components/Sheet';
 import { TextField } from '../components/TextField';
@@ -21,7 +20,7 @@ import { UserAvatar } from '../components/UserAvatar';
 import { useAppContext } from '../context/AppContext';
 import { launchImageLibraryWithFallback } from '../services/imagePickerFallback';
 import { extractRewardRedemptionQrToken, extractSubmissionQrToken } from '../services/qrPayload';
-import { canVolunteerActOnSubmission, findPendingByShortCode, getPendingDutySubmissions, submissionShortCode } from '../services/scannerFlow';
+import { canVolunteerActOnSubmission, findPendingByShortCode, getPendingDutySubmissions, quantityMax, rewardHandoverMessage, submissionShortCode } from '../services/scannerFlow';
 import { formatShortDateTime } from '../services/dateLabels';
 import {
   getRiskReasonText,
@@ -30,7 +29,7 @@ import {
   getWasteTypeDisplayName,
   getWasteUnitDisplayLabel,
 } from '../services/submissionPresentation';
-import { colors, radius, TOUCH_TARGET } from '../theme/colors';
+import { colors, EDGE, radius } from '../theme/colors';
 import { typeScale } from '../theme/typography';
 import type { MainTabParamList, RecyclingSubmission, RootStackParamList } from '../types';
 
@@ -83,6 +82,7 @@ export default function ScannerScreen() {
   const [proofImageUri, setProofImageUri] = useState('');
   const [loadingQr, setLoadingQr] = useState(false);
   const [busyAction, setBusyAction] = useState<BusyAction>('');
+  const [cameraError, setCameraError] = useState<string | null>(null);
   const scanLockRef = useRef(false);
   const busyRef = useRef(false);
   const isBusy = busyAction !== '';
@@ -221,8 +221,8 @@ export default function ScannerScreen() {
     const rewardToken = extractRewardRedemptionQrToken(qrToken);
     if (rewardToken) {
       try {
-        await scanRewardRedemption(rewardToken);
-        Alert.alert('Đổi thưởng thành công', 'Điểm đã được trừ và yêu cầu đổi thưởng đã được xác nhận.');
+        const result = await scanRewardRedemption(rewardToken);
+        Alert.alert('Đổi thưởng thành công', rewardHandoverMessage(result));
       } catch (error) {
         Alert.alert('Không thể đổi thưởng', messageOf(error));
       }
@@ -291,7 +291,7 @@ export default function ScannerScreen() {
   const ensureProofImage = async () => {
     if (!selectedSubmission) return false;
     if (!proofImageUri) {
-      Alert.alert('Chưa có ảnh minh chứng', 'Tình nguyện viên phải chụp hoặc tải ảnh trước khi xác nhận.');
+      Alert.alert('Chưa có ảnh minh chứng', 'Hãy chụp ảnh rác trước khi xác nhận.');
       return false;
     }
     const updated = await attachProofImage(selectedSubmission.id, {
@@ -331,6 +331,11 @@ export default function ScannerScreen() {
       const parsedQuantity = Number(actualQuantity.replace(',', '.'));
       if (!Number.isFinite(parsedQuantity) || parsedQuantity <= 0) {
         Alert.alert('Số lượng chưa đúng', 'Nhập số lượng thực tế lớn hơn 0.');
+        return;
+      }
+      const maxQty = quantityMax(selectedSubmission.unit);
+      if (parsedQuantity > maxQty) {
+        Alert.alert('Số lượng quá lớn', `Tối đa ${maxQty.toLocaleString('vi-VN')} ${getWasteUnitDisplayLabel(selectedSubmission.unit)} mỗi lượt.`);
         return;
       }
       if (!(await ensureProofImageSafely())) return;
@@ -402,7 +407,7 @@ export default function ScannerScreen() {
           {dutyStation ? (
             <Card>
               <View style={styles.stationRow}>
-                <Text style={[typeScale.bodyStrong, styles.flex1]} numberOfLines={1}>
+                <Text style={[typeScale.bodyStrong, styles.flex1]} numberOfLines={2}>
                   {dutyStation.name}
                 </Text>
                 <Badge label="Đang trực" tone="success" />
@@ -418,38 +423,51 @@ export default function ScannerScreen() {
           {/* Camera quét QR */}
           {cameraActive ? (
             <View style={[styles.scannerBox, { width: scannerSize, height: scannerSize }]}>
-              <CameraView
-                style={StyleSheet.absoluteFillObject}
-                ratio="1:1"
-                barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
-                onBarcodeScanned={({ data }) => {
-                  if (scanLockRef.current) return;
-                  setEnabled(false);
-                  void runQrLoad(data);
-                }}
-              >
-                <View style={styles.overlay}>
-                  <View style={styles.topMask} />
-                  <View style={[styles.middleRow, { height: scanFrameSize }]}>
-                    <View style={styles.sideMask} />
-                    <View style={[styles.targetFrame, { width: scanFrameSize, height: scanFrameSize }]}>
-                      <View style={[styles.corner, styles.topLeft]} />
-                      <View style={[styles.corner, styles.topRight]} />
-                      <View style={[styles.corner, styles.bottomLeft]} />
-                      <View style={[styles.corner, styles.bottomRight]} />
-                    </View>
-                    <View style={styles.sideMask} />
-                  </View>
-                  <View style={styles.bottomMask} />
+              {cameraError ? (
+                <View style={styles.cameraErrorBox}>
+                  <Text style={styles.cameraErrorText}>{cameraError}</Text>
+                  <Text style={[typeScale.caption, { color: colors.ink3, textAlign: 'center' }]}>
+                    Nhập mã thủ công hoặc chọn giao dịch từ danh sách.
+                  </Text>
+                  <AppButton
+                    title="Thử lại"
+                    variant="light"
+                    onPress={() => { setCameraError(null); setEnabled(false); void startScan(); }}
+                  />
                 </View>
-              </CameraView>
+              ) : (
+                <CameraView
+                  style={StyleSheet.absoluteFillObject}
+                  barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
+                  onMountError={() => setCameraError('Camera không khởi động được trên thiết bị này.')}
+                  onBarcodeScanned={({ data }) => {
+                    if (scanLockRef.current) return;
+                    setEnabled(false);
+                    void runQrLoad(data);
+                  }}
+                >
+                  <View style={styles.overlay}>
+                    <View style={styles.topMask} />
+                    <View style={[styles.middleRow, { height: scanFrameSize }]}>
+                      <View style={styles.sideMask} />
+                      <View style={[styles.targetFrame, { width: scanFrameSize, height: scanFrameSize }]}>
+                        <View style={[styles.corner, styles.topLeft]} />
+                        <View style={[styles.corner, styles.topRight]} />
+                        <View style={[styles.corner, styles.bottomLeft]} />
+                        <View style={[styles.corner, styles.bottomRight]} />
+                      </View>
+                      <View style={styles.sideMask} />
+                    </View>
+                    <View style={styles.bottomMask} />
+                  </View>
+                </CameraView>
+              )}
             </View>
           ) : (
             <View style={styles.scannerIdle}>
-              <Ionicons name="qr-code-outline" size={36} color={colors.lime} />
+              <MascotImage name="recycle" size={168} />
               <AppButton
                 title={loadingQr ? 'Đang tải giao dịch...' : 'Bắt đầu quét QR'}
-                variant="lime"
                 disabled={loadingQr}
                 onPress={startScan}
                 style={styles.scannerIdleButton}
@@ -522,7 +540,7 @@ export default function ScannerScreen() {
           onChangeText={setManualQrToken}
           keyboardType="number-pad"
           maxLength={6}
-          placeholder="334475"
+          placeholder="Ví dụ 334475"
           helper="6 số nằm dưới mã QR trên máy sinh viên."
         />
       </Sheet>
@@ -534,7 +552,7 @@ export default function ScannerScreen() {
             <View style={styles.modalCard}>
               {/* Tiêu đề modal */}
               <View style={styles.modalHeader}>
-                <Text style={[typeScale.heading, styles.flex1]} numberOfLines={1}>
+                <Text style={[typeScale.heading, styles.flex1]} numberOfLines={2}>
                   Kiểm tra giao dịch
                 </Text>
                 <IconButton
@@ -559,7 +577,7 @@ export default function ScannerScreen() {
                     size={44}
                   />
                   <View style={styles.studentInfo}>
-                    <Text style={typeScale.bodyStrong} numberOfLines={1}>
+                    <Text style={typeScale.bodyStrong} numberOfLines={2}>
                       {selectedStudent?.name ?? selectedSubmission.userId}
                     </Text>
                     {selectedStudent?.studentCode ? (
@@ -727,15 +745,31 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  cameraErrorBox: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+    padding: 16,
+    backgroundColor: colors.ink,
+  },
+  cameraErrorText: {
+    ...typeScale.body,
+    color: colors.surface,
+    textAlign: 'center',
+  },
   scannerIdle: {
     alignItems: 'center',
     gap: 16,
     padding: 20,
     borderRadius: radius.xl,
-    backgroundColor: colors.ink,
+    borderWidth: 2,
+    borderColor: colors.panelLine,
+    borderBottomWidth: EDGE,
+    backgroundColor: colors.panel,
   },
   scannerIdleButton: { alignSelf: 'stretch' },
-  scanInstruction: { ...typeScale.caption, color: colors.ink3, textAlign: 'center' },
+  scanInstruction: { ...typeScale.caption, color: colors.ink2, textAlign: 'center' },
   // Pending list
   pendingSection: { gap: 10 },
   // Overlay camera
@@ -745,13 +779,13 @@ const styles = StyleSheet.create({
   middleRow: { flexDirection: 'row' },
   sideMask: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)' },
   targetFrame: { backgroundColor: 'transparent', position: 'relative' },
-  corner: { position: 'absolute', width: 34, height: 34, borderColor: colors.lime, borderWidth: 5 },
+  corner: { position: 'absolute', width: 34, height: 34, borderColor: colors.sky, borderWidth: 5 },
   topLeft: { top: 0, left: 0, borderBottomWidth: 0, borderRightWidth: 0, borderTopLeftRadius: 12 },
   topRight: { top: 0, right: 0, borderBottomWidth: 0, borderLeftWidth: 0, borderTopRightRadius: 12 },
   bottomLeft: { bottom: 0, left: 0, borderTopWidth: 0, borderRightWidth: 0, borderBottomLeftRadius: 12 },
   bottomRight: { bottom: 0, right: 0, borderTopWidth: 0, borderLeftWidth: 0, borderBottomRightRadius: 12 },
   // Modal xem xét giao dịch
-  modalOverlay: { flex: 1, backgroundColor: 'rgba(10,26,20,0.65)', justifyContent: 'flex-end' },
+  modalOverlay: { flex: 1, backgroundColor: 'rgba(28,52,60,0.6)', justifyContent: 'flex-end' },
   modalCard: {
     backgroundColor: colors.surface,
     borderTopLeftRadius: radius.xl,

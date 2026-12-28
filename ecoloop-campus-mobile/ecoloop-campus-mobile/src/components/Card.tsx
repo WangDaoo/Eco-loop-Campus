@@ -1,6 +1,6 @@
 import React from 'react';
 import { Pressable, StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
-import { colors, radius } from '../theme/colors';
+import { colors, radius, raised } from '../theme/colors';
 import { typeScale } from '../theme/typography';
 import { Text } from './AppText';
 
@@ -39,14 +39,13 @@ const styles = StyleSheet.create({
   card: {
     backgroundColor: colors.surface,
     borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.line,
+    ...raised,
     padding: 16,
     gap: 12,
   },
   section: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
-  title: { flex: 1, minWidth: 0 },
+  title: { flex: 1, minWidth: 0, color: colors.brand },
   hint: { ...typeScale.caption, color: colors.ink3, marginTop: 1 },
-  action: { ...typeScale.label, fontWeight: '600', color: colors.forest600 },
+  action: { ...typeScale.label, fontWeight: '600', color: colors.actionText },
   pressed: { opacity: 0.6 },
 });
