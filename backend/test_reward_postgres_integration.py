@@ -190,6 +190,41 @@ def test_scan_is_atomic_handover_and_fulfills_immediately(
     assert history == [("reward_redemption", -100)]
 
 
+def test_scan_accepts_the_upper_cased_token_the_mobile_app_sends(
+    postgres_test_url, seed_operating_catalog, api_client
+):
+    """The app normalises every scanned token to upper case before sending it."""
+    student = login_headers(api_client, "student.a@hyute.edu.vn")
+    volunteer = login_headers(api_client, "volunteer.a@hyute.edu.vn")
+    batch = create_batch(api_client, student)
+    scanned = batch["qrToken"].strip().upper()
+    assert scanned != batch["qrToken"]
+
+    response = api_client.post(
+        "/api/mobile/reward-redemptions/scan",
+        headers=volunteer,
+        json={"qrToken": scanned},
+    )
+
+    assert response.status_code == 200, response.text
+    # Người quét phải biết trao quà gì, cho ai.
+    handover = response.json()["data"]
+    with psycopg.connect(postgres_test_url) as connection:
+        student_name, reward_title = connection.execute(
+            "select u.name, r.title from users u, rewards r where u.id=%s and r.id=%s",
+            (SEED_IDS["student_a"], SEED_IDS["reward_voucher"]),
+        ).fetchone()
+    assert handover["studentName"] == student_name
+    assert handover["items"] == [{"title": reward_title, "quantity": 1}]
+    state, points, stocks, history = read_reward_state(
+        postgres_test_url, batch["id"]
+    )
+    assert state[0] == "fulfilled"
+    assert points[SEED_IDS["student_a"]] == 900
+    assert stocks[SEED_IDS["reward_voucher"]] == 2
+    assert history == [("reward_redemption", -100)]
+
+
 def test_invalid_and_replayed_qr_return_stable_errors_without_double_spending(
     postgres_test_url, seed_operating_catalog, api_client
 ):

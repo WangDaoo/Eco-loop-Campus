@@ -98,3 +98,80 @@ def test_admin_generic_resources_cannot_bypass_point_or_submission_transactions(
     assert points == 1000
     assert history_count == 0
     assert bypass_user_count == 0
+
+
+def test_admin_can_save_feedback_without_bin_and_gets_clear_error_for_missing_bin(
+    api_client, seed_operating_catalog
+):
+    headers = login_headers(api_client, "admin.test@hyute.edu.vn")
+    base = {
+        "user_name": "Quản trị",
+        "category": "Thùng đầy",
+        "message": "Phản hồi không gắn thùng",
+        "status": "unread",
+        "priority": "medium",
+    }
+
+    created = api_client.post(
+        "/api/admin/feedback",
+        headers=headers,
+        json={**base, "id": "FB-no-bin", "bin_id": ""},
+    )
+    assert created.status_code == 200, created.text
+    assert created.json()["data"]["binId"] is None
+
+    linked = api_client.post(
+        "/api/admin/feedback",
+        headers=headers,
+        json={**base, "id": "FB-no-bin", "bin_id": SEED_IDS["bin_a"]},
+    )
+    assert linked.status_code == 200, linked.text
+    assert linked.json()["data"]["binId"] == SEED_IDS["bin_a"]
+
+    cleared = api_client.post(
+        "/api/admin/feedback",
+        headers=headers,
+        json={**base, "id": "FB-no-bin", "bin_id": ""},
+    )
+    assert cleared.status_code == 200, cleared.text
+    assert cleared.json()["data"]["binId"] is None
+
+    missing = api_client.post(
+        "/api/admin/feedback",
+        headers=headers,
+        json={**base, "id": "FB-missing-bin", "bin_id": "khong-co-thung-nay"},
+    )
+    assert missing.status_code == 400
+    assert "không còn tồn tại" in missing.json()["detail"]
+
+
+def test_changing_feedback_status_keeps_saved_admin_note(api_client, seed_operating_catalog):
+    headers = login_headers(api_client, "admin.test@hyute.edu.vn")
+    created = api_client.post(
+        "/api/admin/feedback",
+        headers=headers,
+        json={
+            "id": "FB-note",
+            "user_name": "Quản trị",
+            "category": "Hư hỏng",
+            "message": "Nắp thùng bị vỡ",
+            "status": "in_progress",
+            "admin_note": "Đã gọi thợ",
+        },
+    )
+    assert created.status_code == 200, created.text
+
+    for status in ("resolved", "in_progress", "rejected"):
+        changed = api_client.patch(
+            "/api/admin/feedback/FB-note", headers=headers, json={"status": status}
+        )
+        assert changed.status_code == 200, changed.text
+        assert changed.json()["data"]["status"] == status
+        assert changed.json()["data"]["adminNote"] == "Đã gọi thợ"
+
+    rewritten = api_client.patch(
+        "/api/admin/feedback/FB-note",
+        headers=headers,
+        json={"status": "resolved", "adminNote": "  Đã thay nắp  "},
+    )
+    assert rewritten.json()["data"]["adminNote"] == "Đã thay nắp"

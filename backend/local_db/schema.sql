@@ -476,6 +476,7 @@ create unique index idx_active_reward_batch_per_student
   on reward_redemption_batches(student_id)
   where status = 'pending';
 create index if not exists idx_reward_batch_qr_token on reward_redemption_batches(qr_token);
+create index if not exists idx_reward_batch_qr_token_upper on reward_redemption_batches(upper(qr_token));
 
 create table if not exists recycling_submissions (
   id text primary key default gen_random_uuid()::text,
@@ -714,7 +715,8 @@ begin
   if not exists (select 1 from users where id = p_actor_id and ((role = 'volunteer' and status = 'active') or (role = 'admin' and status = 'active'))) then
     raise exception 'INVALID_REDEMPTION_ACTOR';
   end if;
-  select * into v_batch from reward_redemption_batches where qr_token = p_qr_token for update;
+  -- App luôn gửi mã đã đổi sang chữ hoa, còn mã sinh ra là chữ thường: so khớp không phân biệt hoa/thường.
+  select * into v_batch from reward_redemption_batches where upper(qr_token) = upper(btrim(p_qr_token)) for update;
   if not found then raise exception 'REWARD_BATCH_NOT_FOUND'; end if;
   if v_batch.status <> 'pending' then raise exception 'REWARD_BATCH_ALREADY_PROCESSED'; end if;
   if v_batch.expires_at <= now() then
@@ -781,7 +783,10 @@ begin
     );
   insert into point_history (user_id, class, bin_group, action, points, source, description, status, reference_type, reference_id)
   values (v_batch.student_id, 'reward', 'Đổi thưởng', 'Đổi phần thưởng', -v_points, 'reward_redemption', 'Trừ điểm khi xác nhận đổi thưởng', 'confirmed', 'reward_redemption_batch', v_batch.id);
-  return jsonb_build_object('id', v_batch.id, 'status', 'fulfilled', 'pointsSpent', v_points, 'studentId', v_batch.student_id, 'confirmedBy', p_actor_id, 'confirmedSource', coalesce(nullif(p_source, ''), 'Quét QR'));
+  -- Kèm tên sinh viên và quà để người quét biết phải trao gì cho ai.
+  return jsonb_build_object('id', v_batch.id, 'status', 'fulfilled', 'pointsSpent', v_points, 'studentId', v_batch.student_id, 'confirmedBy', p_actor_id, 'confirmedSource', coalesce(nullif(p_source, ''), 'Quét QR'),
+    'studentName', (select name from users where id = v_batch.student_id),
+    'items', (select coalesce(jsonb_agg(jsonb_build_object('title', reward_title, 'quantity', quantity) order by reward_title), '[]'::jsonb) from reward_redemption_items where batch_id = v_batch.id));
 end;
 $$;
 
@@ -1896,7 +1901,9 @@ begin
   insert into reward_stock_movements(reward_id,stock_before,stock_after,delta,kind,reason,reference_id,actor_id)
   values(new.id,v_before,new.stock,new.stock-v_before,v_kind,v_reason,v_ref,nullif(current_setting('ecoloop.actor_id',true),''));
   if new.stock is not null and new.stock<=new.minimum_stock then
-    perform notify_admins('stock:'||new.id||':'||gen_random_uuid()::text,'stock','Quà sắp hết',new.title||' còn '||new.stock::text,'reward',new.id);
+    perform notify_admins('stock:'||new.id||':'||gen_random_uuid()::text,'stock',
+      case when new.stock=0 then 'Quà đã hết hàng' else 'Quà sắp hết' end,
+      new.title||' còn '||new.stock::text,'reward',new.id);
   end if;
   return new;
 end;
@@ -1947,9 +1954,12 @@ begin
     v_user:=new.user_id; v_title:='Cập nhật điểm'; v_body:=new.action||' ('||new.points::text||' điểm)';
   elsif tg_table_name='duty_shifts' then
     if tg_op='UPDATE' and (new.status,new.starts_at,new.ends_at,new.bin_id) is not distinct from (old.status,old.starts_at,old.ends_at,old.bin_id) then return new; end if;
-    v_user:=new.volunteer_id; v_title:='Cập nhật ca trực'; v_body:='Bạn có ca trực mới hoặc ca trực đã thay đổi. Mở mục Trực trạm để xem.';
+    -- Tình nguyện viên tự nhận hoặc tự kết thúc ca thì không cần báo lại cho chính họ.
+    if tg_op='UPDATE' and current_setting('ecoloop.actor_id',true)=new.volunteer_id then return new; end if;
+    v_user:=new.volunteer_id; v_title:='Cập nhật ca trực'; v_body:='Bạn có ca trực mới hoặc ca trực đã thay đổi. Mở mục Ca trực để xem.';
   elsif tg_table_name='collection_tasks' then
     if tg_op='UPDATE' and (new.status,new.due_at,new.assigned_to) is not distinct from (old.status,old.due_at,old.assigned_to) then return new; end if;
+    if tg_op='UPDATE' and current_setting('ecoloop.actor_id',true)=new.assigned_to then return new; end if;
     v_user:=new.assigned_to; v_title:='Cập nhật công việc'; v_body:='Công việc thu gom hoặc bảo trì đã được cập nhật.';
   elsif tg_table_name='submission_appeals' then
     if tg_op='INSERT' then

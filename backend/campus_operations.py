@@ -292,6 +292,8 @@ def build_router(require_admin, require_role, connect, get_database_url):
         start, end = timestamp(payload, "startsAt"), timestamp(payload, "endsAt")
         if start >= end:
             raise HTTPException(400, "INVALID_OPERATION_TIME")
+        if end <= datetime.now(timezone.utc):
+            raise HTTPException(400, "SHIFT_ALREADY_ENDED")
         with connect(get_database_url()) as connection:
             connection.execute(
                 "select pg_advisory_xact_lock(hashtextextended(%s,0))",

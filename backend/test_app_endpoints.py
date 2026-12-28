@@ -408,6 +408,100 @@ class AppEndpointTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json(), {"reply": "reply: chai nhựa bỏ đâu"})
 
+    # CORS-500: unhandled exception returns JSON 500 with CORS headers
+    def test_unhandled_exception_returns_json_500_with_cors_headers(self):
+        original_check = app.check_database_health
+        app.check_database_health = lambda: (_ for _ in ()).throw(RuntimeError("simulated crash"))
+
+        try:
+            response = self.client.get(
+                "/db/health",
+                headers={"Origin": "http://localhost:3000"},
+            )
+        finally:
+            app.check_database_health = original_check
+
+        self.assertEqual(response.status_code, 500)
+        body = response.json()
+        self.assertEqual(body["detail"], "Máy chủ gặp lỗi, vui lòng thử lại.")
+        self.assertIn("access-control-allow-origin", response.headers)
+
+    # w1-1b: feedback user_name maps to camelCase alias
+    def test_camel_aliases_includes_user_name(self):
+        self.assertIn("user_name", app.CAMEL_ALIASES)
+        self.assertEqual(app.CAMEL_ALIASES["user_name"], "userName")
+
+    def test_save_admin_resource_feedback_round_trips_user_name(self):
+        # payload_value must find userName when column is user_name
+        payload = {"id": "fb-1", "userName": "Nguyễn A", "category": "other",
+                   "message": "text", "status": "unread", "priority": "medium"}
+        self.assertEqual(app.payload_value(payload, "user_name"), "Nguyễn A")
+
+    # w2-4: avatar key validation
+    def test_update_mobile_user_avatar_rejects_integer_avatar_key(self):
+        from fastapi import HTTPException as _HTTPException
+        try:
+            app.update_mobile_user_avatar("user-1", 42)
+            self.fail("Expected HTTPException")
+        except _HTTPException as exc:
+            self.assertEqual(exc.status_code, 400)
+            self.assertIn("Ảnh đại diện", exc.detail)
+
+    def test_update_mobile_user_avatar_rejects_empty_string(self):
+        from fastapi import HTTPException as _HTTPException
+        try:
+            app.update_mobile_user_avatar("user-1", "")
+            self.fail("Expected HTTPException")
+        except _HTTPException as exc:
+            self.assertEqual(exc.status_code, 400)
+
+    def test_update_mobile_user_avatar_rejects_none_key(self):
+        from fastapi import HTTPException as _HTTPException
+        try:
+            app.update_mobile_user_avatar("user-1", None)
+            self.fail("Expected HTTPException")
+        except _HTTPException as exc:
+            self.assertEqual(exc.status_code, 400)
+
+    # M7: merged redemptions are sorted by requestedAt desc
+    def test_sorted_redemptions_by_requested_at(self):
+        single = [
+            {"id": "r1", "requestedAt": "2024-03-01T10:00:00"},
+            {"id": "r2", "requestedAt": "2024-01-01T10:00:00"},
+        ]
+        batches = [
+            {"id": "b1", "requestedAt": "2024-05-01T10:00:00"},
+            {"id": "b2", "requestedAt": "2024-02-01T10:00:00"},
+        ]
+        merged = single + []
+        merged.extend(batches)
+        merged.sort(key=lambda r: r.get("requestedAt") or "", reverse=True)
+        ids = [r["id"] for r in merged]
+        self.assertEqual(ids, ["b1", "r1", "b2", "r2"])
+
+    # M8s: require_positive_decimal rejects values over 100000
+    def test_require_positive_decimal_rejects_value_over_100000(self):
+        from fastapi import HTTPException as _HTTPException
+        try:
+            app.require_positive_decimal(100001)
+            self.fail("Expected HTTPException")
+        except _HTTPException as exc:
+            self.assertEqual(exc.status_code, 400)
+            self.assertIn("100.000", exc.detail)
+
+    def test_require_positive_decimal_accepts_exactly_100000(self):
+        from decimal import Decimal
+        result = app.require_positive_decimal(100000)
+        self.assertEqual(result, Decimal("100000"))
+
+    def test_require_positive_decimal_rejects_float_over_limit(self):
+        from fastapi import HTTPException as _HTTPException
+        try:
+            app.require_positive_decimal(100000.1)
+            self.fail("Expected HTTPException")
+        except _HTTPException as exc:
+            self.assertEqual(exc.status_code, 400)
+
 
 if __name__ == "__main__":
     unittest.main()

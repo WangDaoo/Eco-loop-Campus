@@ -90,3 +90,18 @@ def test_qr_smoke_flow_checks_qr_points_not_total_user_points():
     assert "source = 'qr_submission'" in sql
     assert "expected 10 qr points" in sql
     assert "expected 10 points" not in sql
+
+
+def test_stock_movement_uses_het_hang_title_for_zero_stock():
+    # w3-4: when stock reaches 0 the notification title must say "đã hết hàng", not "sắp hết"
+    sql = SCHEMA_PATH.read_text(encoding="utf-8")
+    assert "Quà đã hết hàng" in sql, "Zero-stock title must be 'Quà đã hết hàng'"
+    # the case expression must still mention the sắp-hết variant for non-zero low stock
+    assert "Quà sắp hết" in sql, "Low-stock (non-zero) title must still be 'Quà sắp hết'"
+
+
+def test_duty_shift_notification_names_ca_truc_tab():
+    # M34: volunteer tab is named "Ca trực", not "Trực trạm"
+    sql = SCHEMA_PATH.read_text(encoding="utf-8")
+    assert "Mở mục Ca trực để xem." in sql, "Notification must reference the 'Ca trực' tab"
+    assert "Mở mục Trực trạm để xem." not in sql, "Old 'Trực trạm' text must be removed"

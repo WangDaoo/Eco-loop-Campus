@@ -59,6 +59,28 @@ async def isolate_request_actor(request, call_next):
         request_actor.reset(marker)
 
 
+@app.middleware("http")
+async def catch_unhandled_errors(request: Request, call_next):
+    """Catch unexpected Python exceptions so they return JSON 500 through CORSMiddleware.
+
+    CORSMiddleware is added after this middleware, which means it wraps this one.
+    Errors returned here therefore carry the CORS headers that the outer middleware adds.
+    HTTPException / StarletteHTTPException are intentionally re-raised so the registered
+    exception handlers can still format them correctly.
+    """
+    import traceback as _traceback
+    try:
+        return await call_next(request)
+    except (HTTPException, StarletteHTTPException):
+        raise
+    except Exception:
+        _traceback.print_exc()
+        return JSONResponse(
+            status_code=500,
+            content={"detail": "Máy chủ gặp lỗi, vui lòng thử lại.", "code": "INTERNAL_ERROR"},
+        )
+
+
 @contextmanager
 def business_connection(database_url):
     with psycopg.connect(database_url) as connection:
@@ -228,6 +250,7 @@ BACKUP_DIR = Path(os.getenv("BACKUP_DIR",str(PROJECT_DIR / ".runtime" / "backups
 AVATAR_UPLOADS_DIR = UPLOADS_DIR / "avatars"
 PROOF_UPLOADS_DIR = UPLOADS_DIR / "proofs"
 PREDICTION_UPLOADS_DIR = UPLOADS_DIR / "predictions"
+PROFILE_PHOTO_UPLOADS_DIR = UPLOADS_DIR / "profile-photos"
 TRAINING_DATASET_DIR = Path(__file__).resolve().parent / "model_training" / "dataset"
 
 UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
@@ -987,6 +1010,7 @@ CAMEL_ALIASES = {
     "model_name": "modelName",
     "class_count": "classCount",
     "user_id": "userId",
+    "user_name": "userName",
     "bin_id": "binId",
     "reward_id": "rewardId",
     "reward_label": "rewardLabel",
@@ -1040,7 +1064,7 @@ ADMIN_RESOURCES = {
     "users": {
         "table": "users",
         "columns": ["id", "name", "email", "role", "group", "points", "status", "student_code", "faculty_code", "phone_number", "avatar_key", "avatar_url", "badges", "created_at", "updated_at"],
-        "writable": ["name", "email", "role", "group", "points", "status", "student_code", "faculty_code", "phone_number", "avatar_key", "avatar_url", "badges"],
+        "writable": ["name", "email", "role", "group", "points", "status", "student_code", "faculty_code", "phone_number", "badges"],
         "order": "created_at desc",
     },
     "bins": {
@@ -1289,6 +1313,24 @@ def generated_admin_id(payload):
     base = payload.get("id") or payload.get("key") or payload.get("name") or payload.get("title") or payload.get("label") or "item"
     return slugify(base, "item") or f"item-{uuid.uuid4().hex[:8]}"
 
+# Cột khóa ngoại được phép trống: chuỗi rỗng từ biểu mẫu nghĩa là "không chọn".
+OPTIONAL_REFERENCE_COLUMNS = {
+    "user_id",
+    "bin_id",
+    "category_id",
+    "filter_waste_type_id",
+    "corrected_waste_type_id",
+    "reviewed_by",
+}
+
+
+def admin_write_value(payload, column):
+    value = payload_value(payload, column)
+    if column in OPTIONAL_REFERENCE_COLUMNS and isinstance(value, str) and not value.strip():
+        return None
+    return value
+
+
 def save_admin_resource(resource, payload):
     config = admin_resource_config(resource)
     writable = config.get("writable", [])
@@ -1300,7 +1342,7 @@ def save_admin_resource(resource, payload):
 
     placeholders = ", ".join(["%s"] * len(columns))
     column_sql = ", ".join(quote_identifier(column) for column in columns)
-    values = [payload_value(payload, column) for column in columns]
+    values = [admin_write_value(payload, column) for column in columns]
     update_columns = [column for column in columns if column != "id"]
     update_sql = ", ".join(f"{quote_identifier(column)} = excluded.{quote_identifier(column)}" for column in update_columns)
     if "updated_at" in config["columns"]:
@@ -1343,12 +1385,20 @@ def validate_admin_resource_write(resource, payload):
 def delete_admin_resource(resource, item_id):
     config = admin_resource_config(resource)
     database_url = require_database_url()
+    # Ảnh riêng cần xóa sau khi commit (chỉ cho users)
+    old_photo_url = None
     with business_connection(database_url) as connection:
         with connection.cursor() as cursor:
             if resource == "reward-categories":
                 cursor.execute("select count(*) from rewards where category_id = %s", (item_id,))
                 if int(cursor.fetchone()[0] or 0) > 0:
                     raise HTTPException(status_code=409, detail="Danh mục đang có quà tặng")
+            if resource == "users":
+                # Đọc avatar trong transaction để xóa file sau commit nếu là ảnh riêng
+                cursor.execute("select avatar_key, avatar_url from users where id = %s", (item_id,))
+                u = cursor.fetchone()
+                if u and _is_own_photo(u[0], u[1]):
+                    old_photo_url = u[1]
             cursor.execute(
                 f"delete from {quote_identifier(config['table'])} where id = %s returning id",
                 (item_id,),
@@ -1357,6 +1407,8 @@ def delete_admin_resource(resource, item_id):
         connection.commit()
     if not deleted:
         raise HTTPException(status_code=404, detail="Không tìm thấy dữ liệu")
+    if old_photo_url:
+        _delete_profile_photo_file(old_photo_url)
     return {"ok": True}
 
 REPORT_STUDENT_HEADERS = [
@@ -1732,6 +1784,12 @@ def admin_audit(resource: str = "", beforeId: int | None = None, authorization: 
             "nextBeforeId": rows[-1][0] if len(rows) == 100 else None}
 
 
+@app.post("/api/admin/users/{user_id}/avatar-photo/remove")
+def admin_remove_user_avatar_photo(user_id: str, payload: dict, authorization: str | None = Header(default=None)):
+    require_admin_user(authorization)
+    return {"data": _do_admin_remove_user_photo(user_id, payload)}
+
+
 @app.get("/api/admin/{resource}")
 def admin_list_resource(resource: str, authorization: str | None = Header(default=None)):
     require_admin_user(authorization)
@@ -1757,6 +1815,8 @@ def admin_save_resource(resource: str, payload: dict, authorization: str | None 
     except psycopg.Error as error:
         if "MISSION_HAS_PROGRESS" in str(error):
             raise HTTPException(409,"MISSION_HAS_PROGRESS") from error
+        if isinstance(error,psycopg.errors.ForeignKeyViolation):
+            raise HTTPException(400,"Dữ liệu liên quan không còn tồn tại. Hãy tải lại trang và chọn lại.") from error
         raise
 
 @app.delete("/api/admin/{resource}/{item_id}")
@@ -1821,6 +1881,7 @@ def load_mobile_initial_data(user):
         feedbacks = list_rows_from_config(ADMIN_RESOURCES["feedback"], "user_id = %s", (user_id,))
         reward_redemptions = list_rows_from_config(ADMIN_RESOURCES["reward-redemptions"], "user_id = %s", (user_id,))
         reward_redemptions.extend(list_mobile_reward_batches(user_id))
+        reward_redemptions.sort(key=lambda r: r.get("requestedAt") or "", reverse=True)
         proof_images = list_rows_from_config(
             ADMIN_RESOURCES["proof-images"],
             "submission_id in (select id from recycling_submissions where user_id = %s)",
@@ -1851,6 +1912,7 @@ def load_mobile_initial_data(user):
         feedbacks = list_rows_from_config(ADMIN_RESOURCES["feedback"])
         reward_redemptions = list_rows_from_config(ADMIN_RESOURCES["reward-redemptions"])
         reward_redemptions.extend(list_mobile_reward_batches())
+        reward_redemptions.sort(key=lambda r: r.get("requestedAt") or "", reverse=True)
         proof_images = list_rows_from_config(ADMIN_RESOURCES["proof-images"])
         qr_scan_logs = list_rows_from_config(ADMIN_RESOURCES["qr-scan-logs"])
 
@@ -1872,13 +1934,27 @@ def load_mobile_initial_data(user):
     }
 
 def update_mobile_user_avatar(user_id, avatar_key):
+    if not isinstance(avatar_key, str) or not avatar_key.strip():
+        raise HTTPException(status_code=400, detail="Ảnh đại diện không hợp lệ")
     database_url = require_database_url()
+    # URL ảnh riêng cũ cần xóa sau commit (nếu có)
+    old_own_photo_url = None
     with business_connection(database_url) as connection:
         with connection.cursor() as cursor:
             cursor.execute("select key, image_url from avatar_presets where key = %s", (avatar_key,))
             avatar = cursor.fetchone()
             if not avatar:
                 raise HTTPException(status_code=404, detail="Không tìm thấy avatar")
+            # Khóa hàng để đọc avatar hiện tại an toàn
+            cursor.execute(
+                "select avatar_key, avatar_url from users where id = %s for update",
+                (user_id,),
+            )
+            current = cursor.fetchone()
+            if not current:
+                raise HTTPException(status_code=404, detail="Không tìm thấy tài khoản")
+            if _is_own_photo(current[0], current[1]):
+                old_own_photo_url = current[1]
             cursor.execute(
                 """
                 update users
@@ -1892,6 +1968,9 @@ def update_mobile_user_avatar(user_id, avatar_key):
         connection.commit()
     if not row:
         raise HTTPException(status_code=404, detail="Không tìm thấy tài khoản")
+    # Xóa ảnh riêng cũ sau khi DB commit thành công
+    if old_own_photo_url:
+        _delete_profile_photo_file(old_own_photo_url)
     return get_user_account(row[0])
 
 def prediction_bin_group(class_name, fallback="Khác"):
@@ -2013,11 +2092,13 @@ def update_feedback_status(feedback_id, payload, admin_id):
     status = str(payload.get("status") or "").strip().lower()
     if status not in {"unread", "in_progress", "resolved", "rejected"}:
         raise HTTPException(status_code=400, detail="Trạng thái phản hồi không hợp lệ")
-    note = str(payload.get("adminNote") or payload.get("admin_note") or "").strip()
+    note = payload_value(payload, "admin_note")
+    # Chỉ ghi đè ghi chú khi yêu cầu có gửi ghi chú, để đổi trạng thái không làm mất ghi chú cũ.
+    note = None if note is None else str(note).strip()
     database_url = require_database_url()
     with business_connection(database_url) as connection:
         with connection.cursor() as cursor:
-            cursor.execute("update feedback set status=%s, admin_note=%s, resolved_at=case when %s='resolved' then now() else resolved_at end where id=%s returning id, user_id, user_name, category, message, status, priority, bin_id, admin_note, resolved_at, timestamp, created_at", (status, note, status, feedback_id))
+            cursor.execute("update feedback set status=%s, admin_note=coalesce(%s::text, admin_note), resolved_at=case when %s='resolved' then now() else resolved_at end where id=%s returning id, user_id, user_name, category, message, status, priority, bin_id, admin_note, resolved_at, timestamp, created_at", (status, note, status, feedback_id))
             row = cursor.fetchone()
             if not row:
                 raise HTTPException(status_code=404, detail="Không tìm thấy phản hồi")
@@ -2080,6 +2161,20 @@ def mobile_initial_data(authorization: str | None = Header(default=None)):
 def mobile_update_avatar(payload: dict, authorization: str | None = Header(default=None)):
     user = require_role_user(authorization, {"student", "volunteer", "admin"})
     return {"user": update_mobile_user_avatar(user["id"], payload.get("avatarKey") or payload.get("avatar_key"))}
+
+@app.post("/api/mobile/users/me/avatar/photo")
+async def mobile_upload_avatar_photo(
+    file: UploadFile = File(...),
+    authorization: str | None = Header(default=None),
+):
+    user = require_role_user(authorization, {"student", "volunteer", "admin"})
+    content = await read_limited_upload(file)
+    return {"user": await upload_profile_photo(user["id"], content)}
+
+@app.delete("/api/mobile/users/me/avatar/photo")
+def mobile_delete_avatar_photo(authorization: str | None = Header(default=None)):
+    user = require_role_user(authorization, {"student", "volunteer", "admin"})
+    return {"user": delete_own_profile_photo(user["id"])}
 
 @app.post("/api/mobile/predictions", status_code=201)
 def mobile_save_prediction(payload: dict, authorization: str | None = Header(default=None)):
@@ -2202,6 +2297,8 @@ def require_positive_decimal(value):
         raise HTTPException(status_code=400, detail="INVALID_QUANTITY")
     if not quantity.is_finite() or quantity <= 0:
         raise HTTPException(status_code=400, detail="INVALID_QUANTITY")
+    if quantity > 100000:
+        raise HTTPException(status_code=400, detail="Số lượng không được vượt quá 100.000")
     return quantity
 
 def create_recycling_submission_account(user_id, payload):
@@ -2704,22 +2801,47 @@ def save_avatar_preset(key, label, file_name, content_type, content):
     image_url = f"/uploads/avatars/{folder}/{storage_name}"
 
     database_url = require_database_url()
-    with business_connection(database_url) as connection:
-        with connection.cursor() as cursor:
-            cursor.execute(
-                """
-                insert into avatar_presets (key, label, image_url, updated_at)
-                values (%s, %s, %s, now())
-                on conflict (key) do update
-                set label = excluded.label,
-                    image_url = excluded.image_url,
-                    updated_at = now()
-                returning key, label, image_url, created_at, updated_at
-                """,
-                (preset_key, preset_label, image_url),
-            )
-            row = cursor.fetchone()
-        connection.commit()
+    old_image_url = None
+    try:
+        with business_connection(database_url) as connection:
+            with connection.cursor() as cursor:
+                # Read the old image_url before update so we can clean up the file (w2-2)
+                cursor.execute(
+                    "select image_url from avatar_presets where key = %s for update",
+                    (preset_key,),
+                )
+                old_row = cursor.fetchone()
+                old_image_url = old_row[0] if old_row else None
+                cursor.execute(
+                    """
+                    insert into avatar_presets (key, label, image_url, updated_at)
+                    values (%s, %s, %s, now())
+                    on conflict (key) do update
+                    set label = excluded.label,
+                        image_url = excluded.image_url,
+                        updated_at = now()
+                    returning key, label, image_url, created_at, updated_at
+                    """,
+                    (preset_key, preset_label, image_url),
+                )
+                row = cursor.fetchone()
+                # Update the snapshot URL in every user that uses this preset (w2-1)
+                cursor.execute(
+                    "update users set avatar_url = %s where avatar_key = %s",
+                    (image_url, preset_key),
+                )
+            connection.commit()
+    except Exception:
+        # DB write failed: remove the newly written file so it does not leak (w2-2).
+        # A failed cleanup must not hide the database error that caused it.
+        try:
+            delete_avatar_upload(image_url)
+        except OSError:
+            pass
+        raise
+    # After a successful commit delete the previous upload if the image changed (w2-2)
+    if old_image_url and old_image_url != image_url:
+        delete_avatar_upload(old_image_url)
     return to_avatar_preset(row)
 
 
@@ -2755,6 +2877,11 @@ def delete_avatar_preset(key):
     database_url = require_database_url()
     with business_connection(database_url) as connection:
         with connection.cursor() as cursor:
+            # Remove dangling references in users before deleting the preset (w2-3)
+            cursor.execute(
+                "update users set avatar_key = null, avatar_url = null where avatar_key = %s",
+                (key,),
+            )
             cursor.execute(
                 "delete from avatar_presets where key = %s returning key, image_url",
                 (key,),
@@ -2765,6 +2892,240 @@ def delete_avatar_preset(key):
         raise HTTPException(status_code=404, detail="Không tìm thấy avatar")
     delete_avatar_upload(deleted[1])
     return {"ok": True}
+
+
+# ---------------- ẢNH ĐẠI DIỆN RIÊNG ----------------
+
+PROFILE_PHOTO_PREFIX = "/uploads/profile-photos/"
+
+
+def _is_own_photo(avatar_key, avatar_url):
+    """Kiểm tra ảnh hiện tại có phải ảnh riêng của người dùng không."""
+    if avatar_key:
+        return False
+    path = urlparse(str(avatar_url or "")).path
+    return PROFILE_PHOTO_PREFIX in path
+
+
+@backup_service.coordinate_uploads(get_database_url)
+def _delete_profile_photo_file(avatar_url):
+    """Xóa file ảnh riêng, an toàn với path traversal và URL tuyệt đối.
+
+    Luôn được gọi sau khi cơ sở dữ liệu đã commit, nên lỗi ổ đĩa chỉ được ghi lại:
+    báo lỗi 500 lúc này sẽ khiến người dùng tưởng thao tác chưa thành công.
+    """
+    raw_path = unquote(urlparse(str(avatar_url or "")).path)
+    if PROFILE_PHOTO_PREFIX not in raw_path:
+        return
+    idx = raw_path.find(PROFILE_PHOTO_PREFIX)
+    relative = raw_path[idx + len(PROFILE_PHOTO_PREFIX):].replace("\\", "/")
+    parts = [p for p in relative.split("/") if p not in ("", ".", "..")]
+    if not parts:
+        return
+    root = PROFILE_PHOTO_UPLOADS_DIR.resolve()
+    target = (root / Path(*parts)).resolve()
+    try:
+        target.relative_to(root)
+    except ValueError:
+        return
+    try:
+        target.unlink(missing_ok=True)
+    except OSError as error:
+        print(f"[ERROR] Could not delete profile photo {target.name}:", error)
+
+
+def _process_profile_photo_bytes(content):
+    """Xử lý ảnh bằng PIL – CPU-heavy, chạy trong thread pool."""
+    from PIL import ImageOps as _ImageOps
+    buf = io.BytesIO(content)
+    try:
+        img = Image.open(buf)
+        fmt = (img.format or "").upper()
+        if fmt not in {"JPEG", "PNG", "WEBP"}:
+            raise HTTPException(400, "INVALID_AVATAR_IMAGE")
+        w, h = img.size
+        # Từ chối trước khi giải mã toàn bộ pixel để tránh tốn bộ nhớ
+        if w * h > 50_000_000:
+            raise HTTPException(413, "AVATAR_IMAGE_TOO_LARGE")
+        img.load()
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(400, "INVALID_AVATAR_IMAGE")
+
+    # Xoay theo EXIF rồi loại bỏ EXIF
+    try:
+        img = _ImageOps.exif_transpose(img)
+    except Exception:
+        pass
+
+    # Dẹt kênh alpha lên nền trắng
+    if img.mode == "P":
+        img = img.convert("RGBA")
+    if img.mode in ("RGBA", "LA"):
+        bg = Image.new("RGB", img.size, (255, 255, 255))
+        bg.paste(img, mask=img.split()[-1])
+        img = bg
+    elif img.mode != "RGB":
+        img = img.convert("RGB")
+
+    # Cắt giữa thành hình vuông
+    w, h = img.size
+    side = min(w, h)
+    left = (w - side) // 2
+    top = (h - side) // 2
+    img = img.crop((left, top, left + side, top + side))
+
+    # Thay đổi kích thước tối đa 512×512
+    if side > 512:
+        img = img.resize((512, 512), Image.LANCZOS)
+
+    # Mã hoá lại thành JPEG, không có metadata
+    out = io.BytesIO()
+    img.save(out, format="JPEG", quality=85)
+    return out.getvalue()
+
+
+@backup_service.coordinate_uploads(get_database_url)
+def _save_profile_photo_to_disk_and_db(user_id, processed_bytes):
+    """Ghi file → cập nhật DB → commit → xóa file cũ."""
+    PROFILE_PHOTO_UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
+    file_name = f"{uuid.uuid4().hex}.jpg"
+    new_path = PROFILE_PHOTO_UPLOADS_DIR / file_name
+    new_url = f"/uploads/profile-photos/{file_name}"
+    new_path.write_bytes(processed_bytes)
+
+    old_own_url = None
+    try:
+        with business_connection(require_database_url()) as connection:
+            with connection.cursor() as cursor:
+                # Khóa hàng để tránh hai lượt upload song song để lại file mồ côi
+                cursor.execute(
+                    "select avatar_key, avatar_url from users where id = %s for update",
+                    (user_id,),
+                )
+                current = cursor.fetchone()
+                if not current:
+                    raise HTTPException(404, "Không tìm thấy tài khoản")
+                if _is_own_photo(current[0], current[1]):
+                    old_own_url = current[1]
+                cursor.execute(
+                    """
+                    update users set avatar_key = NULL, avatar_url = %s, updated_at = now()
+                    where id = %s
+                    returning id
+                    """,
+                    (new_url, user_id),
+                )
+                if not cursor.fetchone():
+                    raise HTTPException(404, "Không tìm thấy tài khoản")
+            connection.commit()
+    except Exception:
+        # DB thất bại: xóa file mới vừa ghi để không rò rỉ
+        try:
+            new_path.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise
+
+    # Commit thành công: xóa file ảnh riêng cũ
+    if old_own_url:
+        _delete_profile_photo_file(old_own_url)
+    return get_user_account(user_id)
+
+
+async def upload_profile_photo(user_id, content):
+    """Xử lý và lưu ảnh đại diện riêng; cả hai bước chạy ngoài vòng lặp sự kiện."""
+    processed = await asyncio.to_thread(_process_profile_photo_bytes, content)
+    return await asyncio.to_thread(_save_profile_photo_to_disk_and_db, user_id, processed)
+
+
+@backup_service.coordinate_uploads(get_database_url)
+def delete_own_profile_photo(user_id):
+    """Xóa ảnh đại diện riêng của người dùng (nếu có)."""
+    with business_connection(require_database_url()) as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "select avatar_key, avatar_url from users where id = %s for update",
+                (user_id,),
+            )
+            current = cursor.fetchone()
+            if not current:
+                raise HTTPException(404, "Không tìm thấy tài khoản")
+            if not _is_own_photo(current[0], current[1]):
+                # Không phải ảnh riêng: không thay đổi gì, vẫn trả về user
+                connection.rollback()
+                return get_user_account(user_id)
+            old_url = current[1]
+            cursor.execute(
+                """
+                update users set avatar_key = NULL, avatar_url = NULL, updated_at = now()
+                where id = %s returning id
+                """,
+                (user_id,),
+            )
+        connection.commit()
+    _delete_profile_photo_file(old_url)
+    return get_user_account(user_id)
+
+
+@backup_service.coordinate_uploads(get_database_url)
+def _do_admin_remove_user_photo(user_id, payload):
+    """Admin gỡ ảnh riêng của người dùng, ghi audit log và gửi thông báo."""
+    reason = str(payload.get("reason") or "").strip()
+    if len(reason) < 3 or len(reason) > 500:
+        raise HTTPException(400, "Lý do phải từ 3 đến 500 ký tự")
+
+    database_url = require_database_url()
+    old_url = None
+
+    with business_connection(database_url) as connection:
+        with connection.cursor() as cursor:
+            # Đặt lý do vào session để trigger audit ghi lại
+            cursor.execute("select set_config('ecoloop.reason', %s, true)", (reason,))
+            cursor.execute(
+                "select avatar_key, avatar_url from users where id = %s for update",
+                (user_id,),
+            )
+            user_row = cursor.fetchone()
+            if not user_row:
+                raise HTTPException(404, "USER_NOT_FOUND")
+            avatar_key, avatar_url = user_row
+            if not _is_own_photo(avatar_key, avatar_url):
+                raise HTTPException(409, "AVATAR_PHOTO_NOT_FOUND")
+            old_url = avatar_url
+            cursor.execute(
+                """
+                update users set avatar_key = NULL, avatar_url = NULL, updated_at = now()
+                where id = %s
+                returning id, name, email, role, "group", points, status, student_code,
+                          faculty_code, phone_number, avatar_key, avatar_url, badges,
+                          created_at, updated_at
+                """,
+                (user_id,),
+            )
+            updated = cursor.fetchone()
+            # Gửi thông báo cho người dùng (event_key duy nhất cho mỗi lần gỡ)
+            event_key = f"users:photo_removed:{user_id}:{uuid.uuid4().hex}"
+            cursor.execute(
+                "select notify_user(%s, %s, %s, %s, %s, %s, %s)",
+                (
+                    user_id,
+                    event_key,
+                    "users",
+                    "Ảnh đại diện đã bị gỡ",
+                    f"Ảnh đại diện của bạn đã bị quản trị viên gỡ. Lý do: {reason}",
+                    "users",
+                    user_id,
+                ),
+            )
+        connection.commit()
+
+    # Xóa file sau khi DB commit thành công
+    if old_url:
+        _delete_profile_photo_file(old_url)
+
+    return admin_row_to_json(ADMIN_RESOURCES["users"]["columns"], updated)
 
 
 @app.get("/api/avatar-presets")

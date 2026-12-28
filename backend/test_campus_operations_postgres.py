@@ -540,3 +540,65 @@ def test_open_work_is_listed_before_finished_work(db, api_client):
     mobile_rows = api_client.get("/api/mobile/initial-data", headers=volunteer).json()["collectionTasks"]
     for rows in (admin_rows, mobile_rows):
         assert [ids[row["id"]] for row in rows if row["id"] in ids] == ["soon", "later", "done"]
+
+
+def test_shift_already_ended_is_rejected(db, api_client):
+    # w4-2: a shift whose end time is already in the past must be rejected with 400 SHIFT_ALREADY_ENDED
+    admin = login(api_client)
+    now = datetime.now(timezone.utc)
+    result = api_client.post(
+        "/api/admin/operations/shifts",
+        headers=admin,
+        json={
+            "volunteerId": SEED_IDS["volunteer_a"],
+            "binId": SEED_IDS["bin_a"],
+            "startsAt": (now - timedelta(hours=2)).isoformat(),
+            "endsAt": (now - timedelta(minutes=1)).isoformat(),
+            "note": "Ca đã kết thúc",
+        },
+    )
+    assert result.status_code == 400
+    assert result.json()["code"] == "SHIFT_ALREADY_ENDED"
+
+
+def test_shift_with_past_start_but_future_end_is_allowed(db, api_client):
+    # w4-2: start in past with future end (running shift) must still be accepted
+    admin = login(api_client)
+    now = datetime.now(timezone.utc)
+    result = api_client.post(
+        "/api/admin/operations/shifts",
+        headers=admin,
+        json={
+            "volunteerId": SEED_IDS["volunteer_a"],
+            "binId": SEED_IDS["bin_a"],
+            "startsAt": (now - timedelta(minutes=30)).isoformat(),
+            "endsAt": (now + timedelta(hours=1)).isoformat(),
+            "note": "Ca đang chạy",
+        },
+    )
+    assert result.status_code == 201
+
+
+def test_volunteer_is_not_notified_about_their_own_shift_actions(db, api_client):
+    admin, volunteer = login(api_client), login(api_client, "volunteer_a")
+    shift_id = shift(api_client, admin).json()["data"]["id"]
+
+    def notices():
+        return sql(
+            db,
+            "select count(*) from user_notifications where user_id=%s and resource_id=%s",
+            (SEED_IDS["volunteer_a"], shift_id),
+        )[0][0]
+
+    assert notices() == 1  # quản trị viên phân ca
+    check_in = api_client.post(
+        f"/api/mobile/operations/shifts/{shift_id}/check-in", headers=volunteer, json={}
+    )
+    assert check_in.status_code == 200
+    assert notices() == 1
+    # Quản trị viên kết thúc ca thay thì tình nguyện viên vẫn phải được báo.
+    check_out = api_client.post(
+        f"/api/admin/operations/shifts/{shift_id}/check-out", headers=admin, json={}
+    )
+    assert check_out.status_code == 200
+    assert notices() == 2
