@@ -1,4 +1,4 @@
-import { isOpenFeedback } from "../data/feedbackConfig";
+import { getFeedbackCategoryLabel, isOpenFeedback } from "../data/feedbackConfig";
 import { STATUS_LABELS } from "../data/wasteConfig";
 import { localDateTime, localDayKey } from "./localDay";
 
@@ -115,7 +115,7 @@ export function makeDailyReportData(data) {
 export function makeReportCsvRows(data) {
   const scanRows = rows(data.predictions).map(item => ({ loai: "scan", ma: item.id, nhom: item.binGroup, trang_thai: item.status, diem: "", thoi_gian: localDateTime(item.timestamp) }));
   const pointRows = rows(data.pointHistory).map(item => ({ loai: "point", ma: item.id, nhom: item.binGroup, trang_thai: item.action, diem: item.points, thoi_gian: localDateTime(item.timestamp || item.createdAt) }));
-  const feedbackRows = rows(data.feedback).map(item => ({ loai: "feedback", ma: item.id, nhom: item.category, trang_thai: item.status, diem: "", thoi_gian: localDateTime(item.timestamp) }));
+  const feedbackRows = rows(data.feedback).map(item => ({ loai: "feedback", ma: item.id, nhom: getFeedbackCategoryLabel(item.category), trang_thai: item.status, diem: "", thoi_gian: localDateTime(item.timestamp) }));
   const binRows = rows(data.bins).map(item => ({ loai: "bin", ma: item.id, nhom: item.binGroup, trang_thai: item.status, diem: "", thoi_gian: `${safeNumber(item.capacity)}%` }));
   return [...scanRows, ...pointRows, ...feedbackRows, ...binRows];
 }

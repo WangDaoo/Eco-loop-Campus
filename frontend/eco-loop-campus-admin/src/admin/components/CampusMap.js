@@ -202,6 +202,7 @@ export default function CampusMap({ bins = [], feedback = [], onUpdateBinPositio
   const openSelectedFeedbackCount = selectedFeedback.filter(isOpenFeedback).length;
   const hasPositionChanges = positionsDiffer(selectedStation, draftPosition);
   const activeCount = stations.filter(station => station.status === "active").length;
+  const fullCount = stations.filter(station => station.status === "full").length;
   const maintenanceCount = stations.filter(station => station.status === "maintenance").length;
   const openFeedbackCount = stations.reduce((sum, station) => sum + station.openFeedbackCount, 0);
 
@@ -648,8 +649,9 @@ export default function CampusMap({ bins = [], feedback = [], onUpdateBinPositio
 
       <div className="eg-map-summary" aria-label="Tóm tắt trạng thái bản đồ">
         <span>{activeCount} điểm hoạt động</span>
-        <span>{maintenanceCount} điểm cần kiểm tra</span>
-        <span className={openFeedbackCount ? "is-warning" : ""}>{openFeedbackCount} phản hồi cần xử lý</span>
+        {fullCount > 0 && <span className="is-warning">{fullCount} điểm đầy</span>}
+        <span>{maintenanceCount} điểm bảo trì</span>
+        <span className={openFeedbackCount ? "is-warning" : ""}>{openFeedbackCount} phản hồi về các điểm này</span>
       </div>
       <div className="eg-map-legend" aria-label="Chú giải nhóm thùng">
         {BIN_GROUPS.map(group => <span key={group.id} style={{ "--group-color": group.color }}>{group.label}</span>)}

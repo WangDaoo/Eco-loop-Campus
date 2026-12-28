@@ -15,3 +15,18 @@ test("AiTesterPage does not collapse connection failures into the generic predic
   expect(source).toMatch(/isBackendConnectionError/);
   expect(source).not.toMatch(/Không gọi được backend \/predict"\);/);
 });
+
+test("AiTesterPage sends Authorization header with every prediction request", () => {
+  expect(source).toMatch(/TOKEN_KEY/);
+  expect(source).toMatch(/getPredictionHeaders/);
+  expect(source).toMatch(/Authorization/);
+  expect(source).not.toMatch(/const predictionHeaders = \{/);
+  expect(source).toMatch(/\/predict\/jobs\/\$\{jobId\}`, \{ headers: getAuthHeaders\(\) \}/);
+});
+
+test("AiTesterPage distinguishes 401/403 from 413/400 and from network errors", () => {
+  expect(source).toMatch(/isAuthError/);
+  expect(source).toMatch(/isPayloadError/);
+  expect(source).toMatch(/Phiên đăng nhập đã hết hạn hoặc không có quyền/);
+  expect(source).toMatch(/Ảnh quá lớn hoặc không đọc được/);
+});

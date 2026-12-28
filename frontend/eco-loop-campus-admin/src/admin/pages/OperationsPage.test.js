@@ -128,3 +128,24 @@ test("admin creates a weighed batch and obtains the partner receipt link", async
     ),
   );
 });
+
+test("shift form rejects an end time that is already in the past", async () => {
+  render(<OperationsPage />);
+  await screen.findByRole("option", { name: "Tình nguyện viên A" });
+  fireEvent.change(screen.getByLabelText("Tình nguyện viên"), {
+    target: { value: "volunteer-1" },
+  });
+  fireEvent.change(screen.getByLabelText("Trạm trực"), {
+    target: { value: "bin-1" },
+  });
+  // Set endsAt to a time in the past
+  const pastTime = new Date(Date.now() - 3600 * 1000).toISOString().slice(0, 16);
+  fireEvent.change(screen.getByLabelText("Kết thúc"), {
+    target: { value: pastTime },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Phân công" }));
+  expect(await screen.findByRole("status")).toHaveTextContent(
+    "Hãy chọn thời gian kết thúc ở tương lai",
+  );
+  expect(saveOperation).not.toHaveBeenCalled();
+});

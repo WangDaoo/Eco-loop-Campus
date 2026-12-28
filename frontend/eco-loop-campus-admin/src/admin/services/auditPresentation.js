@@ -301,7 +301,7 @@ export function auditObjectName(row) {
 /** Mã dài rút còn 8 ký tự đầu; mã đầy đủ nằm trong hộp chi tiết. */
 export function shortId(value) {
   const text = String(value ?? "");
-  return text.match(UUID)?.[1] || text;
+  return text.match(UUID)?.[1] || text.match(TESTER_SCAN_ID)?.[1] || text;
 }
 
 function isBlank(value) {
@@ -309,6 +309,8 @@ function isBlank(value) {
 }
 
 // Mã lượt quét do máy chủ cấp có thêm tiền tố "pred-".
+// Lượt thử từ trang Kiểm thử AI có dạng "scan-<thời điểm>-<mã ngẫu nhiên>".
+const TESTER_SCAN_ID = /^scan-\d+-([0-9a-z]{8})[0-9a-z]*$/i;
 const UUID = /^(?:pred-)?([0-9a-f]{8})-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function formatAuditValue(value, field = "") {

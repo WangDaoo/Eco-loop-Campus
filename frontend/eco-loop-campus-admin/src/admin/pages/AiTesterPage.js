@@ -6,7 +6,7 @@ import { useLocation } from "react-router-dom";
 import StatusBadge from "../components/StatusBadge";
 import Toast from "../components/Toast";
 import { getBinGroup, getWasteLabel } from "../data/wasteConfig";
-import { getModelSettings, listBins, savePredictionRecord, uploadPredictionImage } from "../services/supabaseStore";
+import { TOKEN_KEY, getModelSettings, listBins, savePredictionRecord, uploadPredictionImage } from "../services/supabaseStore";
 
 const API_URL = process.env.REACT_APP_API_URL || "http://127.0.0.1:8000";
 const AI_QUEUE_POLL_MS = 1000;
@@ -15,7 +15,16 @@ const BACKEND_HEALTH_MESSAGE = "Chưa kết nối được máy chủ AI. Kiểm
 const DEFAULT_THRESHOLD = 0.65;
 const formatPercent = value => `${Math.round(Number(value || 0) * 100)}%`;
 const IMAGE_FILE_EXTENSIONS = /\.(avif|bmp|gif|heic|heif|jpe?g|png|webp)$/i;
-const predictionHeaders = { headers: { "Content-Type": "multipart/form-data" } };
+// Mọi lệnh gọi /predict đều cần phiên đăng nhập, kể cả lúc hỏi lại kết quả trong hàng chờ.
+const getAuthHeaders = () => {
+  const token = localStorage.getItem(TOKEN_KEY) || "";
+  return token ? { Authorization: `Bearer ${token}` } : {};
+};
+const getPredictionHeaders = () => ({
+  headers: { "Content-Type": "multipart/form-data", ...getAuthHeaders() },
+});
+const isAuthError = error => [401, 403].includes(error?.response?.status);
+const isPayloadError = error => [400, 413].includes(error?.response?.status);
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const isImageUpload = selected => {
   if (!selected) return false;
@@ -34,7 +43,7 @@ const isBackendConnectionError = error => !error?.response || ["ERR_NETWORK", "E
 
 const checkBackendHealth = async () => {
   try {
-    await axios.get(`${API_URL}/predict/queue`);
+    await axios.get(`${API_URL}/predict/queue`, { headers: getAuthHeaders() });
   } catch (error) {
     const status = error?.response?.status;
     if (status === 404 || status === 405) {
@@ -111,14 +120,14 @@ export default function AiTesterPage() {
     setLoading(true);
     try {
       const postDirectPrediction = async () => {
-        const response = await axios.post(`${API_URL}/predict`, formData, predictionHeaders);
+        const response = await axios.post(`${API_URL}/predict`, formData, getPredictionHeaders());
         if (!response) throw new Error(BACKEND_HEALTH_MESSAGE);
         return response.data || {};
       };
       const pollQueuedPrediction = async jobId => {
         const deadline = Date.now() + AI_QUEUE_TIMEOUT_MS;
         while (Date.now() <= deadline) {
-          const response = await axios.get(`${API_URL}/predict/jobs/${jobId}`);
+          const response = await axios.get(`${API_URL}/predict/jobs/${jobId}`, { headers: getAuthHeaders() });
           const payload = response.data || {};
           if (payload.status === "done") return payload;
           if (payload.status === "failed") throw new Error(payload.error || "AI xử lý ảnh không thành công");
@@ -130,7 +139,7 @@ export default function AiTesterPage() {
       };
       const predictWithQueue = async () => {
         try {
-          const response = await axios.post(`${API_URL}/predict/jobs`, formData, predictionHeaders);
+          const response = await axios.post(`${API_URL}/predict/jobs`, formData, getPredictionHeaders());
           const payload = response.data || {};
           if (payload.class || payload.error || Object.prototype.hasOwnProperty.call(payload, "confidence")) return payload;
           if (!payload.job_id) return postDirectPrediction();
@@ -185,9 +194,15 @@ export default function AiTesterPage() {
     } catch (error) {
       setResult(null);
       setToastTone("danger");
-      const message = error?.message || "";
-      const naturalMessages = ["máy chủ AI", "Hệ thống AI", "AI xử lý", "Model", "Prediction failed", "Image processing failed"];
-      setToast(naturalMessages.some(item => message.includes(item)) ? message : BACKEND_HEALTH_MESSAGE);
+      if (isAuthError(error)) {
+        setToast("Phiên đăng nhập đã hết hạn hoặc không có quyền. Hãy đăng nhập lại.");
+      } else if (isPayloadError(error)) {
+        setToast("Ảnh quá lớn hoặc không đọc được. Hãy chọn ảnh khác.");
+      } else {
+        const message = error?.message || "";
+        const naturalMessages = ["máy chủ AI", "Hệ thống AI", "AI xử lý", "Model", "Prediction failed", "Image processing failed"];
+        setToast(naturalMessages.some(item => message.includes(item)) ? message : BACKEND_HEALTH_MESSAGE);
+      }
     } finally {
       setLoading(false);
     }

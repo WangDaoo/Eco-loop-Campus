@@ -8,7 +8,7 @@ import {
 import { FEEDBACK_PRIORITIES, FEEDBACK_STATUSES, normalizeFeedback } from "../data/feedbackConfig";
 
 const BACKEND = "backend";
-const TOKEN_KEY = "ecoloop_admin_token";
+export const TOKEN_KEY = "ecoloop_admin_token";
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PREDICTION_STATUSES = ["pending", "approved", "rejected"];
 const PREDICTION_STATUS_ACTIONS = ["approved", "rejected"];
@@ -70,6 +70,7 @@ const SERVER_ERROR_MESSAGES = {
   INVALID_MANUAL_POINT: "Số điểm điều chỉnh không hợp lệ.",
   INVALID_MANUAL_POINT_ACTOR: "Tài khoản này không được điều chỉnh điểm.",
   USER_NOT_FOUND: "Không tìm thấy người dùng.",
+  AVATAR_PHOTO_NOT_FOUND: "Người dùng này không có ảnh cá nhân để gỡ.",
   STUDENT_CODE_EXISTS: "Mã sinh viên này đã được dùng cho tài khoản khác.",
   SUBMISSION_NOT_FOUND: "Không tìm thấy giao dịch gửi rác.",
   INVALID_SUBMISSION_STATUS: "Giao dịch đã đổi trạng thái. Tải lại trang để xem trạng thái mới.",
@@ -462,6 +463,9 @@ function toUserProfileUpdate(user) {
   const payload = toUser(user);
   delete payload.points;
   delete payload.status;
+  // Avatar chỉ được thay đổi qua endpoint riêng, không qua lưu hồ sơ chung.
+  delete payload.avatar_key;
+  delete payload.avatar_url;
   return payload;
 }
 
@@ -1097,6 +1101,20 @@ export async function updateUserStatus(user, status) {
   }
 }
 
+export async function removeUserPhoto(userId, reason) {
+  const trimmedReason = typeof reason === "string" ? reason.trim() : "";
+  if (!trimmedReason) return result(null, BACKEND, new Error("Hãy ghi lý do gỡ ảnh"));
+  try {
+    const payload = await requestBackend(`/api/admin/users/${encodeURIComponent(userId)}/avatar-photo/remove`, {
+      method: "POST",
+      body: { reason: trimmedReason },
+    });
+    return result(fromUser(payload.data || {}));
+  } catch (error) {
+    return result(null, BACKEND, error);
+  }
+}
+
 export async function listBins() {
   return listResource("bins", fromBin);
 }
@@ -1167,7 +1185,7 @@ export async function updateFeedbackItem(feedback, updates) {
    const nextFeedback = normalizeFeedback({ ...feedback, ...updates, ...(hasStatusUpdate ? { status: nextStatus } : {}), ...(hasPriorityUpdate ? { priority: nextPriority } : {}), ...(hasMessageUpdate ? { message: nextMessage } : {}) });
    if (hasStatusUpdate && !hasPriorityUpdate && !hasMessageUpdate) {
      try {
-       const response = await requestBackend(`/api/admin/feedback/${encodeURIComponent(feedback.id)}`, { method: "PATCH", body: { status: nextStatus, adminNote: updates.adminNote || "" } });
+       const response = await requestBackend(`/api/admin/feedback/${encodeURIComponent(feedback.id)}`, { method: "PATCH", body: { status: nextStatus, ...(updates.adminNote === undefined ? {} : { adminNote: updates.adminNote }) } });
        return result(fromFeedback(response.data || nextFeedback), BACKEND);
      } catch (error) {
        return result(currentFeedback, BACKEND, error);
@@ -1467,6 +1485,7 @@ export const __testing = {
   toSettings,
   fromUser,
   toUser,
+  toUserProfileUpdate,
   requestBackend,
   requestBackendBlob,
 };

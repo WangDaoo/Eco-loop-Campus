@@ -41,13 +41,36 @@ const chartMap = { bar: Bar, doughnut: Doughnut, line: Line };
 const DEFAULT_DATA = { labels: [], datasets: [] };
 const DEFAULT_OPTIONS = { responsive: true, maintainAspectRatio: false };
 
+/** Rút ngắn nhãn dài trên trục X, giữ toàn bộ trong tooltip. */
+function shortenAxisLabel(label) {
+  if (typeof label !== "string") return label;
+  return label.length > 14 ? `${label.slice(0, 12).trimEnd()}…` : label;
+}
+
 /** Một chuỗi số liệu, trục tung đếm số nguyên từ 0, không cần chú giải vì tiêu đề đã nói rõ. */
 export const SINGLE_SERIES_OPTIONS = {
   ...DEFAULT_OPTIONS,
   interaction: { mode: "index", intersect: false },
-  plugins: { legend: { display: false } },
+  plugins: {
+    legend: { display: false },
+    tooltip: {
+      callbacks: {
+        // Hiển thị toàn bộ tên nhãn trong tooltip dù trục X đã rút ngắn.
+        title: items => (items[0] ? (items[0].label || "") : ""),
+      },
+    },
+  },
   scales: {
-    x: { grid: { display: false }, ticks: { maxRotation: 0, autoSkipPadding: 14 } },
+    x: {
+      grid: { display: false },
+      ticks: {
+        maxRotation: 0,
+        autoSkipPadding: 14,
+        callback(value) {
+          return shortenAxisLabel(this.getLabelForValue(value));
+        },
+      },
+    },
     y: { beginAtZero: true, border: { display: false }, ticks: { precision: 0, maxTicksLimit: 6 } },
   },
 };

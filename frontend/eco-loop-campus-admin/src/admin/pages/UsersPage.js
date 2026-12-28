@@ -3,9 +3,10 @@ import DataTable from "../components/DataTable";
 import Modal from "../components/Modal";
 import StatusBadge from "../components/StatusBadge";
 import Toast from "../components/Toast";
+import UserAvatar from "../components/UserAvatar";
 import useQueryText from "../hooks/useQueryText";
 import { useAdminAuth } from "../services/authContext";
-import { listUsers, saveUser, updateUserStatus } from "../services/supabaseStore";
+import { listUsers, removeUserPhoto, saveUser, updateUserStatus } from "../services/supabaseStore";
 import "../styles/users.css";
 
 const ROLE_OPTIONS = [
@@ -49,6 +50,14 @@ function groupCode(value) {
   return groupLabel(value).toLocaleLowerCase("vi-VN");
 }
 
+// Máy chủ yêu cầu lý do gỡ ảnh dài ít nhất chừng này ký tự.
+const MIN_REMOVE_REASON = 3;
+
+// Ảnh cá nhân: avatar_key rỗng và url trỏ vào thư mục profile-photos.
+function isOwnPhoto(user) {
+  return !user.avatarKey && String(user.avatarUrl || "").includes("/uploads/profile-photos/");
+}
+
 export default function UsersPage() {
   const { profile: signedInUser } = useAdminAuth();
   const [users, setUsers] = useState([]);
@@ -65,6 +74,10 @@ export default function UsersPage() {
   const [toastTone, setToastTone] = useState("success");
   // Xác nhận khóa / mở khóa tài khoản
   const [confirmLock, setConfirmLock] = useState(null);
+  // Xem ảnh phóng to
+  const [viewPhoto, setViewPhoto] = useState(null);
+  // Gỡ ảnh cá nhân: { user, reason, busy }
+  const [removePhotoModal, setRemovePhotoModal] = useState(null);
 
   const showToast = (message, tone = "success") => {
     setToastTone(tone);
@@ -203,11 +216,44 @@ export default function UsersPage() {
     showToast("Đã cập nhật người dùng");
   };
 
+  const confirmRemovePhoto = async () => {
+    if (!removePhotoModal) return;
+    const { user, reason } = removePhotoModal;
+    setRemovePhotoModal(current => ({ ...current, busy: true }));
+    const response = await removeUserPhoto(user.id, reason);
+    if (response.error || !response.data) {
+      setRemovePhotoModal(current => ({ ...current, busy: false }));
+      showToast(`Không gỡ được ảnh: ${response.error?.message || "Backend không trả dữ liệu"}`, "danger");
+      return;
+    }
+    setUsers(current => current.map(item => item.id === user.id ? response.data : item));
+    setRemovePhotoModal(null);
+    showToast("Đã gỡ ảnh. Người dùng sẽ nhận thông báo kèm lý do.");
+  };
+
   const columns = [
-    { key: "name", label: "Người dùng", render: row => <div><strong>{row.name}</strong>{row.id === signedInUser?.id && <span className="eg-cell-note"> (bạn)</span>}<span className="eg-cell-sub">{row.email}</span></div> },
+    {
+      key: "name",
+      label: "Người dùng",
+      render: row => (
+        <div className="eg-user-cell">
+          <UserAvatar
+            name={row.name}
+            url={row.avatarUrl || ""}
+            size={32}
+            onClick={isOwnPhoto(row) ? () => setViewPhoto(row) : undefined}
+            title={isOwnPhoto(row) ? "Xem ảnh" : undefined}
+          />
+          <div>
+            <strong>{row.name}</strong>{row.id === signedInUser?.id && <span className="eg-cell-note"> (bạn)</span>}
+            <span className="eg-cell-sub">{row.email}</span>
+          </div>
+        </div>
+      ),
+    },
     { key: "studentCode", label: "Mã sinh viên", render: row => row.studentCode || "—" },
     { key: "role", label: "Vai trò", className: "is-nowrap", render: row => roleLabel(row.role) },
-    { key: "group", label: "Khoa", render: row => groupLabel(row.group) || "Không rõ" },
+    { key: "group", label: "Khoa", className: "eg-user-faculty", render: row => groupLabel(row.group) || "Không rõ" },
     { key: "phoneNumber", label: "Số điện thoại", render: row => row.phoneNumber || "—" },
     { key: "points", label: "Điểm", render: row => <strong>{pointValue(row.points)}</strong>, className: "is-right" },
     { key: "status", label: "Trạng thái", render: row => <StatusBadge status={statusCode(row.status)} /> },
@@ -225,13 +271,16 @@ export default function UsersPage() {
           );
         }
         return (
-          <div className="eg-table-actions">
+          <div className="eg-table-actions eg-user-actions">
             <button type="button" className="eg-small-btn" aria-label={`Sửa ${row.id}`} onClick={() => openEditModal(row)}>Sửa</button>
             {currentStatus === "rejected" && <button type="button" className="eg-small-btn success" onClick={() => approveUser(row)}>Duyệt lại</button>}
             {row.id !== signedInUser?.id && (
               <button type="button" className={currentStatus === "locked" ? "eg-small-btn success" : "eg-small-btn danger"} onClick={() => handleLockClick(row)}>
                 {currentStatus === "locked" ? "Mở khóa" : "Khóa"}
               </button>
+            )}
+            {isOwnPhoto(row) && (
+              <button type="button" className="eg-small-btn danger" onClick={() => setRemovePhotoModal({ user: row, reason: "", busy: false })}>Gỡ ảnh</button>
             )}
           </div>
         );
@@ -247,7 +296,6 @@ export default function UsersPage() {
         </div>
       </div>
 
-      {loading && <section className="eg-card eg-state-card">Đang tải người dùng...</section>}
       {error && !loading && <section className="eg-alert">Không tải được danh sách người dùng. Kiểm tra kết nối và thử lại.</section>}
 
       <section className="eg-card">
@@ -281,7 +329,7 @@ export default function UsersPage() {
             </select>
           </label>
         </div>
-        <DataTable columns={columns} rows={filteredUsers} emptyText="Chưa có người dùng." />
+        <DataTable columns={columns} rows={filteredUsers} emptyText="Chưa có người dùng." loading={loading} />
       </section>
 
       {/* Modal sửa thông tin người dùng */}
@@ -319,6 +367,75 @@ export default function UsersPage() {
                 onClick={confirmLockAction}
               >
                 {confirmLock.action === "lock" ? "Khóa tài khoản" : "Mở khóa"}
+              </button>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* Xem ảnh cá nhân phóng to */}
+      <Modal
+        open={Boolean(viewPhoto)}
+        title={viewPhoto ? `Ảnh của ${viewPhoto.name}` : "Ảnh cá nhân"}
+        onClose={() => setViewPhoto(null)}
+      >
+        {viewPhoto && (
+          <div>
+            <img className="eg-user-photo-large" src={viewPhoto.avatarUrl} alt={`Ảnh của ${viewPhoto.name}`} />
+            <div className="eg-form-actions">
+              <button type="button" className="eg-secondary-btn" onClick={() => setViewPhoto(null)}>Đóng</button>
+              <button
+                type="button"
+                className="eg-danger-btn"
+                onClick={() => { setViewPhoto(null); setRemovePhotoModal({ user: viewPhoto, reason: "", busy: false }); }}
+              >
+                Gỡ ảnh…
+              </button>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* Hộp thoại gỡ ảnh cá nhân */}
+      <Modal
+        open={Boolean(removePhotoModal)}
+        title="Gỡ ảnh cá nhân"
+        onClose={() => !removePhotoModal?.busy && setRemovePhotoModal(null)}
+      >
+        {removePhotoModal && (
+          <div className="eg-form is-single">
+            <p className="eg-remove-photo-warn">
+              Ảnh bị xóa hẳn, người dùng nhận thông báo kèm lý do.
+            </p>
+            <label>
+              Lý do gỡ ảnh
+              <textarea
+                required
+                rows={3}
+                minLength={MIN_REMOVE_REASON}
+                maxLength={500}
+                value={removePhotoModal.reason}
+                disabled={removePhotoModal.busy}
+                onChange={event => setRemovePhotoModal(current => ({ ...current, reason: event.target.value }))}
+                placeholder="Ví dụ: Ảnh không phù hợp với quy định cộng đồng"
+              />
+            </label>
+            <div className="eg-form-actions">
+              <button
+                type="button"
+                className="eg-secondary-btn"
+                disabled={removePhotoModal.busy}
+                onClick={() => setRemovePhotoModal(null)}
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                className="eg-danger-btn"
+                disabled={removePhotoModal.busy || removePhotoModal.reason.trim().length < MIN_REMOVE_REASON}
+                onClick={confirmRemovePhoto}
+              >
+                {removePhotoModal.busy ? "Đang xóa…" : "Xóa ảnh"}
               </button>
             </div>
           </div>

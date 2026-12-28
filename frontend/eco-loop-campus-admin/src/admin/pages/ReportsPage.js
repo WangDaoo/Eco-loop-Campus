@@ -59,6 +59,8 @@ function normalizeLabelFilter(value, options) {
   return options.find(option => labelCode(option) === normalized) || "";
 }
 
+const isReportDate = value => /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value));
+
 /** Lấy nhóm thùng chuẩn của một mục lịch sử điểm (dùng resolver như predictions). */
 function getPointGroup(item) {
   return getPredictionGroup({ binGroup: item?.binGroup, class: item?.class });
@@ -116,6 +118,11 @@ export default function ReportsPage() {
     building: normalizeLabelFilter(searchParams.get("building"), buildingOptions),
     binGroup: normalizeLabelFilter(searchParams.get("binGroup"), binGroupOptions),
   };
+
+  // Địa chỉ có ngày hỏng thì bộ lọc bỏ qua ngày đó, nên không báo nhầm là ngược ngày.
+  const dateRangeError = isReportDate(filters.dateFrom) && isReportDate(filters.dateTo) && filters.dateFrom > filters.dateTo
+    ? "Ngày bắt đầu phải trước ngày kết thúc."
+    : null;
 
   const updateFilter = (key, value) => {
     const next = new URLSearchParams(searchParams);
@@ -236,7 +243,7 @@ export default function ReportsPage() {
           <p>Tổng hợp lượt quét, điểm và phản hồi theo bộ lọc thời gian và tòa nhà.</p>
         </div>
         <div className="eg-button-row">
-          <button type="button" className="eg-secondary-btn" onClick={() => downloadCsv("eco-loop-campus-report.csv", csvRows)} disabled={loading}>
+          <button type="button" className="eg-secondary-btn" onClick={() => downloadCsv("eco-loop-campus-report.csv", csvRows)} disabled={loading || Boolean(dateRangeError)}>
             <DownloadSimple size={18} aria-hidden="true" /> Xuất CSV
           </button>
         </div>
@@ -251,6 +258,7 @@ export default function ReportsPage() {
 
       {/* Bộ lọc - một hàng ngang */}
       <section className="eg-card" aria-label="Bộ lọc báo cáo">
+        {dateRangeError && <p role="alert" className="eg-alert" style={{ marginBottom: 12 }}>{dateRangeError}</p>}
         <div className="eg-filter-row">
           <label>
             Từ ngày
@@ -277,12 +285,14 @@ export default function ReportsPage() {
         </div>
       </section>
 
+      {!dateRangeError && (
       <div className="eg-stat-grid">
-        <StatCard title="Lượt quét" value={summary.totalScans} hint="Theo bộ lọc hiện tại" />
-        <StatCard title="Ecopoint đã cấp" value={summary.totalPoints} hint="Chỉ tính lượt cộng điểm" tone="green" />
-        <StatCard title="Phản hồi mở" value={summary.openFeedback} hint="Chưa hoàn tất xử lý" tone="orange" />
-        <StatCard title="Thùng đầy" value={summary.fullBins} hint="Đầy từ 85% hoặc đang báo đầy" tone="red" />
+        <StatCard title="Lượt quét" value={loading ? "–" : summary.totalScans} hint="Theo bộ lọc hiện tại" />
+        <StatCard title="Ecopoint đã cấp" value={loading ? "–" : summary.totalPoints} hint="Chỉ tính lượt cộng điểm" tone="green" />
+        <StatCard title="Phản hồi mở" value={loading ? "–" : summary.openFeedback} hint="Chưa hoàn tất xử lý" tone="orange" />
+        <StatCard title="Thùng đầy" value={loading ? "–" : summary.fullBins} hint="Đầy từ 85% hoặc đang báo đầy" tone="red" />
       </div>
+      )}
 
       {/* Ba biểu đồ vận hành, mỗi chỉ số một trục riêng */}
       <div className="eg-reports-charts">

@@ -635,3 +635,26 @@ test("enriches recycling submissions with reviewer names", () => {
     reviewerGroup: "CLB xanh",
   }));
 });
+
+test("toUserProfileUpdate không gửi avatar_key hoặc avatar_url để tránh ghi đè ảnh đại diện", () => {
+  const user = __testing.fromUser({
+    id: "SV-AVATAR",
+    name: "Người có ảnh cá nhân",
+    email: "own@school.edu.vn",
+    role: "student",
+    group: "CNTT K21",
+    points: 0,
+    status: "active",
+    avatar_key: "",
+    avatar_url: "/uploads/profile-photos/abc123.jpg",
+    created_at: "2026-01-01T00:00:00.000Z",
+  });
+
+  const payload = __testing.toUserProfileUpdate(user);
+
+  expect(payload.avatar_key).toBeUndefined();
+  expect(payload.avatar_url).toBeUndefined();
+  // Các trường hồ sơ khác vẫn có mặt
+  expect(payload.name).toBe("Người có ảnh cá nhân");
+  expect(payload.email).toBe("own@school.edu.vn");
+});

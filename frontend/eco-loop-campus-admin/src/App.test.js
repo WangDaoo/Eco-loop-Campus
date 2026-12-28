@@ -945,7 +945,7 @@ test("login page rejects blank credentials before calling backend Auth", async (
 
   expect(await screen.findByRole("heading", { name: /đăng nhập quản trị/i })).toBeInTheDocument();
   fireEvent.change(screen.getByLabelText(/^email$/i), { target: { value: "   " } });
-  fireEvent.change(screen.getByLabelText(/mật khẩu/i), { target: { value: "" } });
+  fireEvent.change(screen.getByLabelText(/^mật khẩu$/i), { target: { value: "" } });
   fireEvent.click(screen.getByRole("button", { name: /đăng nhập/i }));
 
   expect(await screen.findByText(/nhập email và mật khẩu/i)).toBeInTheDocument();
@@ -959,7 +959,7 @@ test("login page rejects invalid email format before calling backend Auth", asyn
 
   expect(await screen.findByRole("heading", { name: /đăng nhập quản trị/i })).toBeInTheDocument();
   fireEvent.change(screen.getByLabelText(/^email$/i), { target: { value: "admin-school" } });
-  fireEvent.change(screen.getByLabelText(/mật khẩu/i), { target: { value: "admin-demo" } });
+  fireEvent.change(screen.getByLabelText(/^mật khẩu$/i), { target: { value: "admin-demo" } });
   fireEvent.click(screen.getByRole("button", { name: /đăng nhập/i }));
 
   expect(await screen.findByText(/email không hợp lệ/i)).toBeInTheDocument();
@@ -975,7 +975,7 @@ test("shows backend login errors from Auth", async () => {
 
   await screen.findByRole("heading", { name: /đăng nhập quản trị/i });
   fireEvent.change(screen.getByLabelText(/^email$/i), { target: { value: "admin@school.edu.vn" } });
-  fireEvent.change(screen.getByLabelText(/mật khẩu/i), { target: { value: "admin-demo" } });
+  fireEvent.change(screen.getByLabelText(/^mật khẩu$/i), { target: { value: "admin-demo" } });
   fireEvent.click(await screen.findByRole("button", { name: /đăng nhập/i }));
 
   expect(await screen.findByText(/Invalid login credentials/i)).toBeInTheDocument();
@@ -988,7 +988,7 @@ test("loads admin dashboard after login even when auth listener has not fired ye
 
   await screen.findByRole("heading", { name: /đăng nhập quản trị/i });
   fireEvent.change(screen.getByLabelText(/^email$/i), { target: { value: "admin@school.edu.vn" } });
-  fireEvent.change(screen.getByLabelText(/mật khẩu/i), { target: { value: "admin-demo" } });
+  fireEvent.change(screen.getByLabelText(/^mật khẩu$/i), { target: { value: "admin-demo" } });
   fireEvent.click(await screen.findByRole("button", { name: /đăng nhập/i }));
 
   expect(await screen.findByRole("heading", { name: /tổng quan quản trị/i })).toBeInTheDocument();
@@ -1003,7 +1003,7 @@ test("blocks successful backend login when profile is not admin", async () => {
 
   await screen.findByRole("heading", { name: /đăng nhập quản trị/i });
   fireEvent.change(screen.getByLabelText(/^email$/i), { target: { value: "admin@school.edu.vn" } });
-  fireEvent.change(screen.getByLabelText(/mật khẩu/i), { target: { value: "admin-demo" } });
+  fireEvent.change(screen.getByLabelText(/^mật khẩu$/i), { target: { value: "admin-demo" } });
   fireEvent.click(await screen.findByRole("button", { name: /đăng nhập/i }));
 
   expect(await screen.findByText(/tài khoản chưa có quyền admin/i)).toBeInTheDocument();
@@ -1963,7 +1963,7 @@ test("dashboard campus map summary normalizes dirty station statuses", async () 
   expect(await screen.findByRole("heading", { name: /bản đồ gis campus/i })).toBeInTheDocument();
   expect((await screen.findAllByText("Trạm active bẩn map")).length).toBeGreaterThan(0);
   expect(screen.getByText("1 điểm hoạt động")).toBeInTheDocument();
-  expect(screen.getByText("1 điểm cần kiểm tra")).toBeInTheDocument();
+  expect(screen.getByText("1 điểm bảo trì")).toBeInTheDocument();
   expect(screen.getByText("Bảo trì")).toBeInTheDocument();
 });
 test("bins page creates a station and exposes QR scan link", async () => {
@@ -2510,7 +2510,7 @@ test("dashboard map highlights bins that have open feedback", async () => {
   render(<App />);
 
   expect(await screen.findByRole("heading", { name: /bản đồ gis campus/i })).toBeInTheDocument();
-  expect(await screen.findByText(/1 phản hồi cần xử lý/i)).toBeInTheDocument();
+  expect(await screen.findByText(/1 phản hồi về các điểm này/i)).toBeInTheDocument();
   expect(screen.getByText(/1 phản hồi mở/i)).toBeInTheDocument();
 });
 
@@ -2593,10 +2593,10 @@ test("AI tester writes predictions to PostgreSQL backend after AI queue returns 
   await waitFor(() => expect(axios.post).toHaveBeenCalledWith(
     "http://127.0.0.1:8000/predict/jobs",
     expect.any(FormData),
-    { headers: { "Content-Type": "multipart/form-data" } }
+    { headers: { "Content-Type": "multipart/form-data", Authorization: "Bearer test-admin-token" } }
   ));
-  await waitFor(() => expect(axios.get).toHaveBeenCalledWith("http://127.0.0.1:8000/predict/queue"));
-  await waitFor(() => expect(axios.get).toHaveBeenCalledWith("http://127.0.0.1:8000/predict/jobs/job-paper"));
+  await waitFor(() => expect(axios.get).toHaveBeenCalledWith("http://127.0.0.1:8000/predict/queue", { headers: { Authorization: "Bearer test-admin-token" } }));
+  await waitFor(() => expect(axios.get).toHaveBeenCalledWith("http://127.0.0.1:8000/predict/jobs/job-paper", { headers: { Authorization: "Bearer test-admin-token" } }));
   await waitFor(() => expect(screen.getByText(/giấy/i)).toBeInTheDocument());
   expect(global.fetch).toHaveBeenCalledWith(
     "http://127.0.0.1:8000/api/uploads/predictions",
@@ -2625,13 +2625,13 @@ test("AI tester falls back to direct /predict when queue API is not available", 
     1,
     "http://127.0.0.1:8000/predict/jobs",
     expect.any(FormData),
-    { headers: { "Content-Type": "multipart/form-data" } }
+    { headers: { "Content-Type": "multipart/form-data", Authorization: "Bearer test-admin-token" } }
   ));
   await waitFor(() => expect(axios.post).toHaveBeenNthCalledWith(
     2,
     "http://127.0.0.1:8000/predict",
     expect.any(FormData),
-    { headers: { "Content-Type": "multipart/form-data" } }
+    { headers: { "Content-Type": "multipart/form-data", Authorization: "Bearer test-admin-token" } }
   ));
   expect(await screen.findByText("Nhựa")).toBeInTheDocument();
 });
@@ -2737,7 +2737,7 @@ test("AI tester captures camera frames and saves camera predictions", async () =
     await waitFor(() => expect(axios.post).toHaveBeenCalledWith(
       "http://127.0.0.1:8000/predict/jobs",
       expect.any(FormData),
-      { headers: { "Content-Type": "multipart/form-data" } }
+      { headers: { "Content-Type": "multipart/form-data", Authorization: "Bearer test-admin-token" } }
     ));
     await waitFor(() => expect(mockSupabaseUpsert).toHaveBeenCalledWith(expect.objectContaining({
       class: "plastic",
@@ -3500,6 +3500,10 @@ test("ecopoints page keeps reward actions for dirty pending statuses", async () 
   expect((await screen.findAllByText("Voucher căn tin 100 điểm")).length).toBeGreaterThan(0);
   fireEvent.click(screen.getByRole("button", { name: /^hoàn tất$/i }));
 
+  const dialog = await screen.findByRole("dialog", { name: /hoàn tất đổi thưởng/i });
+  expect(mockSupabaseUpdate).not.toHaveBeenCalledWith("reward_redemptions", expect.anything());
+  fireEvent.click(within(dialog).getByRole("button", { name: /^hoàn tất$/i }));
+
   await waitFor(() => expect(mockSupabaseUpdate).toHaveBeenCalledWith("reward_redemptions", expect.objectContaining({ status: "fulfilled" })));
 });
 
@@ -3531,6 +3535,10 @@ test("admins can approve mobile reward redemption batches", async () => {
   fireEvent.click(screen.getByRole("tab", { name: /đổi thưởng/i }));
   expect((await screen.findAllByText("BATCH-APPROVE")).length).toBeGreaterThan(0);
   fireEvent.click(screen.getByRole("button", { name: /^duyệt$/i }));
+
+  const dialog = await screen.findByRole("dialog", { name: /duyệt đổi thưởng/i });
+  expect(global.fetch).not.toHaveBeenCalledWith(expect.stringContaining("/finalize"), expect.anything());
+  fireEvent.click(within(dialog).getByRole("button", { name: /^duyệt$/i }));
 
   await waitFor(() => expect(global.fetch).toHaveBeenCalledWith(expect.stringContaining("/api/admin/reward-redemption-batches/BATCH-APPROVE/finalize"), expect.objectContaining({ method: "POST" })));
   expect(await screen.findByText("Hoàn tất")).toBeInTheDocument();
@@ -3565,7 +3573,7 @@ test("ecopoints page shows fulfilled reward history details", async () => {
   expect(await screen.findByRole("heading", { name: /ecopoint/i })).toBeInTheDocument();
   fireEvent.click(screen.getByRole("tab", { name: /đổi thưởng/i }));
 
-  expect(await screen.findByRole("heading", { name: /lịch sử đổi thưởng hoàn tất/i })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: /^lịch sử đổi thưởng$/i })).toBeInTheDocument();
   expect(await screen.findByText("BATCH-DONE")).toBeInTheDocument();
   expect(screen.getByText("Nguyễn Minh Anh")).toBeInTheDocument();
   expect(screen.getByText("160")).toBeInTheDocument();

@@ -58,3 +58,15 @@ test("ScansPage shows the point reviewer when backend enriches it", async () => 
 
   expect(await screen.findByText("Nguyễn Duyệt Điểm")).toBeInTheDocument();
 });
+
+test("ScansPage correction input uses Vietnamese example placeholder and correct button label", async () => {
+  render(
+    <MemoryRouter>
+      <ScansPage />
+    </MemoryRouter>
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "Xem ảnh scan-img" }));
+  const correctionInput = await screen.findByPlaceholderText("vd: plastic");
+  expect(correctionInput).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Lưu nhãn đúng" })).toBeInTheDocument();
+});

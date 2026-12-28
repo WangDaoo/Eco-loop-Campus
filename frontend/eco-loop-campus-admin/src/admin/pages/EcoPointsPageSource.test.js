@@ -18,7 +18,7 @@ test("EcoPointsPage keeps reward catalog and redemption history management", () 
   expect(source).toMatch(/Lưu danh mục quà tặng/);
   expect(source).toMatch(/Lưu sản phẩm đổi thưởng/);
   expect(source).toMatch(/Yêu cầu đổi thưởng/);
-  expect(source).toMatch(/Lịch sử đổi thưởng hoàn tất/);
+  expect(source).toMatch(/<h2>Lịch sử đổi thưởng<\/h2>/);
   expect(source).toMatch(/updateRewardRedemption/);
   expect(source).toMatch(/finalizeRewardRedemptionBatch/);
 });
@@ -61,6 +61,7 @@ test("EcoPointsPage shows who approved recycling submission points", () => {
 
 test("EcoPointsPage shows who approved reward redemptions", () => {
   expect(source).toMatch(/const rewardReviewerNameFor = /);
+  expect(source).toMatch(/resolveReviewerName/);
   expect(source).toMatch(/rewardColumns[\s\S]*label: "Người duyệt"/);
   expect(source).toMatch(/rewardColumns[\s\S]*reviewerName/);
 });
@@ -77,7 +78,15 @@ test("EcoPointsPage only promises a refund when points were actually taken", () 
 
 test("EcoPointsPage ignores a second click while an approval is still being sent", () => {
   expect(source).toMatch(/if \(sendingRef\.current\.has\(id\)\) return;/);
-  expect(source).toMatch(/onceAtATime\(row\.id, \(\) => finalizeBatch\(row, "fulfilled"\)\)/);
-  expect(source).toMatch(/onceAtATime\(row\.id, \(\) => reviewReward\(row, "fulfilled"\)\)/);
   expect(source).toMatch(/onceAtATime\(row\.id, \(\) => approveRecyclingSubmission\(row\)\)/);
+});
+
+test("EcoPointsPage requires confirmation before approving/fulfilling rewards", () => {
+  expect(source).toMatch(/askApproveBatch/);
+  expect(source).toMatch(/askFulfillReward/);
+  expect(source).toMatch(/Duyệt đổi thưởng/);
+  expect(source).toMatch(/Hoàn tất đổi thưởng/);
+  expect(source).toMatch(/confirmLabel: "Duyệt",\r?\n    positive: true/);
+  expect(source).toMatch(/confirmModal\.positive \? "eg-primary-btn" : "eg-danger-btn"/);
+  expect(source).toMatch(/confirmLabel: "Hoàn tất"/);
 });

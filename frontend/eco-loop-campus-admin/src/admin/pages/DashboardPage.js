@@ -6,7 +6,7 @@ import CampusMap from "../components/CampusMap";
 import DataTable from "../components/DataTable";
 import StatCard from "../components/StatCard";
 import StatusBadge from "../components/StatusBadge";
-import { isOpenFeedback } from "../data/feedbackConfig";
+import { getFeedbackCategoryLabel, isOpenFeedback } from "../data/feedbackConfig";
 import { getPredictionGroup, getWasteLabel } from "../data/wasteConfig";
 import { buildDailySeries, buildGroupShares } from "../services/dashboardMetrics";
 import { loadDashboardData, saveBin } from "../services/supabaseStore";
@@ -74,7 +74,7 @@ function makePriorityItems(predictions, bins, feedback, confidenceThreshold = LO
       tone: "red",
       title: `${openFeedback.length} phản hồi chưa xử lý`,
       detail: "Ưu tiên phản hồi chưa đọc hoặc đang xử lý",
-      meta: `${openFeedback[0].category || "Phản hồi"} · ${openFeedback[0].userName || "Chưa rõ người gửi"}`,
+      meta: `${getFeedbackCategoryLabel(openFeedback[0].category)} · ${openFeedback[0].userName || "Chưa rõ người gửi"}`,
     });
   }
 
@@ -314,15 +314,15 @@ export default function DashboardPage() {
           <div className="eg-command-metrics">
             <article>
               <span>Mức độ đầy trung bình</span>
-              <strong>{avgCapacity}%</strong>
+              <strong>{loading ? "–" : `${avgCapacity}%`}</strong>
             </article>
             <article>
               <span>Cảnh báo bảo trì</span>
-              <strong>{maintenanceCount}</strong>
+              <strong>{loading ? "–" : maintenanceCount}</strong>
             </article>
             <article>
               <span>Độ tin cậy AI</span>
-              <strong>{avgConfidence}%</strong>
+              <strong>{loading ? "–" : `${avgConfidence}%`}</strong>
             </article>
           </div>
           <BinLevels bins={bins} />
@@ -330,10 +330,10 @@ export default function DashboardPage() {
       </div>
 
       <div className="eg-stat-grid">
-        <StatCard title="Tổng lượt quét" value={predictions.length} hint="Tất cả lượt quét đã lưu" tone="blue" icon={ChartLineUp} />
-        <StatCard title="Chờ duyệt" value={pendingCount} hint="Cần quản trị viên kiểm tra" tone="orange" icon={Clock} />
-        <StatCard title="Thùng cần kiểm tra" value={binAttentionCount} hint={`${bins.length} điểm thu gom`} tone="red" icon={Trash} />
-        <StatCard title="Ecopoint đã cấp" value={totalAwardedPoints} hint={`${awards.length} lượt cộng điểm · ${totalUserPoints} điểm người dùng`} tone="green" icon={Coins} />
+        <StatCard title="Tổng lượt quét" value={loading ? "–" : predictions.length} hint="Tất cả lượt quét đã lưu" tone="blue" icon={ChartLineUp} />
+        <StatCard title="Chờ duyệt" value={loading ? "–" : pendingCount} hint="Cần quản trị viên kiểm tra" tone="orange" icon={Clock} />
+        <StatCard title="Thùng cần kiểm tra" value={loading ? "–" : binAttentionCount} hint={loading ? "" : `${bins.length} điểm thu gom`} tone="red" icon={Trash} />
+        <StatCard title="Ecopoint đã cấp" value={loading ? "–" : totalAwardedPoints} hint={loading ? "" : `${awards.length} lượt cộng điểm · ${totalUserPoints} điểm người dùng`} tone="green" icon={Coins} />
       </div>
 
       <div className="eg-section-heading">

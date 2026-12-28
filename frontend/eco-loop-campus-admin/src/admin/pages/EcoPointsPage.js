@@ -197,6 +197,8 @@ export default function EcoPointsPage() {
   const [toastTone, setToastTone] = useState("success");
   const [activeTab, setActiveTab] = useState("overview");
   const [selectedRewardDetail, setSelectedRewardDetail] = useState(null);
+  const tabListRef = useRef(null);
+  const [tabsAtEnd, setTabsAtEnd] = useState(false);
   // Modal: ghi chú kiểm tra rủi ro trước khi duyệt giao dịch
   const [riskModal, setRiskModal] = useState({ open: false, row: null, note: "" });
   const [riskModalBusy, setRiskModalBusy] = useState(false);
@@ -218,6 +220,22 @@ export default function EcoPointsPage() {
   // Modal: xác nhận các thao tác từ chối, hủy mã, hoàn tác
   const [confirmModal, setConfirmModal] = useState(null);
   const [confirmBusy, setConfirmBusy] = useState(false);
+
+  // Phát hiện khi thanh tab đã cuộn hết để ẩn fade
+  useEffect(() => {
+    const el = tabListRef.current;
+    if (!el) return undefined;
+    const update = () => setTabsAtEnd(el.scrollLeft + el.clientWidth >= el.scrollWidth - 2);
+    el.addEventListener("scroll", update, { passive: true });
+    update();
+    return () => el.removeEventListener("scroll", update);
+  }, []);
+
+  // Cuộn tab đang chọn vào vùng hiển thị
+  useEffect(() => {
+    const btn = tabListRef.current?.querySelector('[aria-selected="true"]');
+    btn?.scrollIntoView?.({ inline: "nearest", block: "nearest" });
+  }, [activeTab]);
 
   const showToast = (message, tone = "success") => {
     setToastTone(tone);
@@ -547,10 +565,26 @@ export default function EcoPointsPage() {
     run: () => reviewReward(row, "rejected"),
   });
 
+  const askFulfillReward = row => setConfirmModal({
+    title: "Hoàn tất đổi thưởng",
+    message: <>Xác nhận phát phần thưởng <strong>{row.rewardLabel}</strong> ({formatNumber(row.costPoints)} điểm) cho <strong>{row.userName}</strong>?</>,
+    confirmLabel: "Hoàn tất",
+    positive: true,
+    run: () => reviewReward(row, "fulfilled"),
+  });
+
+  const askApproveBatch = row => setConfirmModal({
+    title: "Duyệt đổi thưởng",
+    message: <>Xác nhận phát phần thưởng <strong>{row.rewardLabel}</strong> ({formatNumber(row.costPoints)} điểm) cho <strong>{row.userName}</strong>?</>,
+    confirmLabel: "Duyệt",
+    positive: true,
+    run: () => finalizeBatch(row, "fulfilled"),
+  });
+
   // Points are only taken when the code is scanned, so refusing a pending code refunds nothing.
   const askRejectBatch = row => setConfirmModal({
     title: "Từ chối đổi thưởng",
-    message: <>Mã {row.qrToken || row.id} của <strong>{row.userName}</strong> sẽ không dùng được nữa. Mã chưa quét nên chưa trừ điểm, số điểm của sinh viên giữ nguyên.</>,
+    message: <>Mã đổi thưởng <strong>{shortId(row.id)}</strong> của <strong>{row.userName}</strong> sẽ không dùng được nữa. Mã chưa quét nên chưa trừ điểm, số điểm của sinh viên giữ nguyên.</>,
     confirmLabel: "Từ chối yêu cầu",
     run: () => finalizeBatch(row, "rejected"),
   });
@@ -571,6 +605,15 @@ export default function EcoPointsPage() {
     setError(response.error);
     showToast(response.error ? "Không từ chối được giao dịch gửi rác" : "Đã từ chối giao dịch gửi rác", response.error ? "danger" : "success");
   };
+
+  const resolveReviewerName = useCallback(row => {
+    const name = row.reviewerName || row.reviewedByName || row.fulfilledByName || row.scannedByName;
+    if (name) return name;
+    const id = row.reviewedBy || row.fulfilledBy || row.scannedBy;
+    if (!id) return "";
+    const user = users.find(u => u.id === id);
+    return user ? user.name : id;
+  }, [users]);
 
   const personCell = (name, group, hasBadge) => (
     <div>
@@ -606,22 +649,22 @@ export default function EcoPointsPage() {
   const rewardColumns = [
     { key: "userName", label: "Người đổi", render: row => personCell(row.userName, row.userGroup, row.userHasGreenStudentBadge) },
     { key: "rewardLabel", label: "Phần thưởng", render: row => <span className="eg-text-cell">{row.rewardLabel}</span> },
-    { key: "qrToken", label: "Mã QR", render: row => <span className="eg-code">{row.qrToken || row.id || "—"}</span> },
+    { key: "id", label: "Mã phiếu", render: row => <span className="eg-code" title={row.qrToken || row.id}>{shortId(row.id)}</span> },
     { key: "costPoints", label: "Điểm", className: "is-right", render: row => <strong>{formatNumber(row.costPoints)}</strong> },
     { key: "status", label: "Trạng thái", render: row => <StatusBadge status={row.status} /> },
-    { key: "reviewerName", label: "Người duyệt", render: row => reviewerCell(rewardReviewerNameFor(row), row.reviewerGroup) },
+    { key: "reviewerName", label: "Người duyệt", render: row => reviewerCell(resolveReviewerName(row), row.reviewerGroup) },
     { key: "requestedAt", label: "Thời gian", className: "is-nowrap", render: row => row.requestedAt ? formatDate(row.requestedAt) : "Chưa rõ" },
     {
       key: "actions",
       label: "Thao tác",
       render: row => row.exchangeType === "batch" ? (
         <div className="eg-table-actions">
-          <button type="button" className="eg-small-btn success" disabled={sendingIds.includes(row.id)} onClick={() => void onceAtATime(row.id, () => finalizeBatch(row, "fulfilled"))}>Duyệt</button>
+          <button type="button" className="eg-small-btn success" disabled={sendingIds.includes(row.id)} onClick={() => askApproveBatch(row)}>Duyệt</button>
           <button type="button" className="eg-small-btn danger" disabled={sendingIds.includes(row.id)} onClick={() => askRejectBatch(row)}>Từ chối</button>
         </div>
       ) : (
         <div className="eg-table-actions">
-          <button type="button" className="eg-small-btn success" disabled={sendingIds.includes(row.id)} onClick={() => void onceAtATime(row.id, () => reviewReward(row, "fulfilled"))}>Hoàn tất</button>
+          <button type="button" className="eg-small-btn success" disabled={sendingIds.includes(row.id)} onClick={() => askFulfillReward(row)}>Hoàn tất</button>
           <button type="button" className="eg-small-btn danger" disabled={sendingIds.includes(row.id)} onClick={() => askRejectReward(row)}>Từ chối</button>
         </div>
       ),
@@ -634,7 +677,7 @@ export default function EcoPointsPage() {
     { key: "id", label: "Mã phiếu", render: row => <span className="eg-code" title={row.id}>{shortId(row.id)}</span> },
     { key: "costPoints", label: "Điểm", className: "is-right", render: row => <strong>{formatNumber(row.costPoints)}</strong> },
     { key: "status", label: "Trạng thái", render: row => <StatusBadge status={row.status} /> },
-    { key: "reviewerName", label: "Người duyệt", render: row => reviewerCell(rewardReviewerNameFor(row), row.reviewerGroup, "Không ghi nhận") },
+    { key: "reviewerName", label: "Người duyệt", render: row => reviewerCell(resolveReviewerName(row), row.reviewerGroup, "Không ghi nhận") },
     { key: "reviewedAt", label: "Thời gian", className: "is-nowrap", render: row => row.reviewedAt || row.requestedAt ? formatDate(row.reviewedAt || row.requestedAt) : <span className="eg-cell-none">Không ghi nhận</span> },
     {
       key: "actions",
@@ -751,7 +794,7 @@ export default function EcoPointsPage() {
       label: "Người duyệt",
       render: row => (
         <div className="eg-submission-note">
-          {row.reviewerName ? <span className="eg-cell-main">{row.reviewerName}</span> : <span className="eg-cell-none">Chưa duyệt</span>}
+          {row.reviewerName ? <span className="eg-cell-main">{row.reviewerName}</span> : <span className="eg-cell-none">{["POINT_CONFIRMED", "REJECTED"].includes(row.status) ? "Không ghi nhận" : "Chưa duyệt"}</span>}
           {row.riskReasons?.length > 0 && <strong>Cần kiểm tra: {riskReasonText(row.riskReasons)}</strong>}
           {row.volunteerNote && <span>{row.volunteerNote}</span>}
         </div>
@@ -797,7 +840,7 @@ export default function EcoPointsPage() {
 
       {!loading && error && <section className="eg-alert">Không tải được dữ liệu. Kiểm tra kết nối mạng và thử lại.</section>}
 
-      <nav className="eg-tab-list" role="tablist" aria-label="Khu vực quản lý Ecopoint">
+      <nav ref={tabListRef} className={`eg-tab-list${tabsAtEnd ? " is-tabs-end" : ""}`} role="tablist" aria-label="Khu vực quản lý Ecopoint">
         {ECOPOINT_TABS.map(tab => {
           const badge = tab.id === "submissions" ? pendingSubmissionCount : tab.id === "redemptions" ? pendingRewardCount : 0;
           return (
@@ -998,8 +1041,8 @@ export default function EcoPointsPage() {
               <DataTable columns={rewardColumns} rows={rewardExchangeRows} loading={firstLoad} emptyText="Chưa có yêu cầu đổi thưởng." />
             </section>
             <section className="eg-card">
-              <div className="eg-card-head"><h2>Lịch sử đổi thưởng hoàn tất</h2></div>
-              <DataTable columns={completedRewardColumns} rows={processedRewardRows} loading={firstLoad} emptyText="Chưa có đổi thưởng hoàn tất." />
+              <div className="eg-card-head"><h2>Lịch sử đổi thưởng</h2></div>
+              <DataTable columns={completedRewardColumns} rows={processedRewardRows} loading={firstLoad} emptyText="Chưa có yêu cầu đổi thưởng nào đã xử lý." />
             </section>
           </>
         )}
@@ -1050,7 +1093,7 @@ export default function EcoPointsPage() {
             <p>{confirmModal.message}</p>
             <div className="eg-form-actions">
               <button type="button" className="eg-secondary-btn" onClick={() => setConfirmModal(null)}>Quay lại</button>
-              <button type="button" className="eg-danger-btn" disabled={confirmBusy} onClick={runConfirmedAction}>{confirmBusy ? "Đang xử lý…" : confirmModal.confirmLabel}</button>
+              <button type="button" className={confirmModal.positive ? "eg-primary-btn" : "eg-danger-btn"} disabled={confirmBusy} onClick={runConfirmedAction}>{confirmBusy ? "Đang xử lý…" : confirmModal.confirmLabel}</button>
             </div>
           </div>
         )}
@@ -1168,13 +1211,28 @@ export default function EcoPointsPage() {
                 { key: "pointsEach", label: "Điểm từng món" },
                 { key: "pointsTotal", label: "Tổng điểm" },
               ]}
-              rows={(selectedRewardDetail.items || []).map((item, index) => ({
-                id: item.id || `${selectedRewardDetail.id}-${index}`,
-                rewardTitle: item.rewardTitle || item.rewardLabel || item.rewardId,
-                quantity: item.quantity || 1,
-                pointsEach: item.pointsEach || 0,
-                pointsTotal: item.pointsTotal || 0,
-              }))}
+              rows={(() => {
+                const items = selectedRewardDetail.items || [];
+                if (items.length) {
+                  return items.map((item, index) => ({
+                    id: item.id || `${selectedRewardDetail.id}-${index}`,
+                    rewardTitle: item.rewardTitle || item.rewardLabel || item.rewardId,
+                    quantity: item.quantity || 1,
+                    pointsEach: item.pointsEach || 0,
+                    pointsTotal: item.pointsTotal || 0,
+                  }));
+                }
+                if (selectedRewardDetail.rewardLabel || selectedRewardDetail.costPoints) {
+                  return [{
+                    id: `${selectedRewardDetail.id}-0`,
+                    rewardTitle: selectedRewardDetail.rewardLabel || "Phần thưởng",
+                    quantity: 1,
+                    pointsEach: selectedRewardDetail.costPoints || 0,
+                    pointsTotal: selectedRewardDetail.costPoints || 0,
+                  }];
+                }
+                return [];
+              })()}
               emptyText="Không có chi tiết sản phẩm."
             />
             {selectedRewardDetail.adminNote && <p className="eg-detail-note"><strong>Ghi chú:</strong> {selectedRewardDetail.adminNote}</p>}

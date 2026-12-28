@@ -12,6 +12,22 @@ export const FEEDBACK_PRIORITIES = {
   low: "Thấp",
 };
 
+/** App gửi mã loại; web và dữ liệu cũ lưu thẳng tên. Màn hình luôn hiện tên. */
+export const FEEDBACK_CATEGORY_LABELS = {
+  bin_full: "Thùng đầy",
+  qr_error: "QR lỗi",
+  wrong_sorting: "Sai phân loại",
+  damage: "Hư hỏng",
+  other: "Khác",
+};
+
+export function getFeedbackCategoryLabel(category) {
+  const value = typeof category === "string" ? category.trim() : "";
+  const code = value.toLowerCase();
+  if (Object.prototype.hasOwnProperty.call(FEEDBACK_CATEGORY_LABELS, code)) return FEEDBACK_CATEGORY_LABELS[code];
+  return value || "Khác";
+}
+
 export const OPEN_FEEDBACK_STATUSES = ["unread", "in_progress"];
 
 function statusCode(status) {

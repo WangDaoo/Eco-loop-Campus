@@ -357,7 +357,7 @@ export default function DailyToolsPage() {
               type="button"
               aria-pressed={isActive}
               className={`eg-tab-button${isActive ? " is-active" : ""}`}
-              onClick={() => setTab(key)}
+              onClick={() => { setTab(key); setMessage(""); }}
             >
               <Icon size={15} weight="bold" aria-hidden="true" />
               {label}

@@ -396,6 +396,10 @@ export default function OperationsPage() {
               style={{ marginTop: 14 }}
               onSubmit={(event) => {
                 event.preventDefault();
+                if (shift.endsAt && new Date(shift.endsAt) <= new Date()) {
+                  setToast({ message: "Ca trực này đã kết thúc. Hãy chọn thời gian kết thúc ở tương lai.", tone: "danger" });
+                  return;
+                }
                 void run(async () => {
                   await saveOperation("shifts", {
                     ...shift,

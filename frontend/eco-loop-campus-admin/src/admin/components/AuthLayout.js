@@ -1,35 +1,29 @@
-import { BIN_GROUPS } from "../data/wasteConfig";
+import AuthScenePanel, { SCENE_BINS } from "./AuthScenePanel";
 import "../styles/auth.css";
 
-const BIN_EXAMPLES = {
-  organic: "Vỏ trái cây, thức ăn thừa",
-  recycle: "Giấy, nhựa, kim loại, thủy tinh",
-  hazard: "Pin, bóng đèn, đồ điện tử",
-  remain: "Vải, giày dép, rác khác",
-};
-
-/** Khung cho các màn hình trước khi vào trang quản trị. Bốn thùng cũng là bảng màu dùng trong biểu đồ và bản đồ. */
-export default function AuthLayout({ children }) {
+/**
+ * Khung cho các màn hình trước khi vào trang quản trị.
+ * mood: "idle" | "looking" | "hiding" | "peeking" | "sad" | "happy" (tư thế của linh vật)
+ * backdropOnly: chỉ hiện nền, dùng lúc đang kiểm tra phiên để linh vật không vào cảnh hai lần.
+ */
+export default function AuthLayout({ children, mood = "idle", backdropOnly = false }) {
   return (
     <div className="eg-auth">
+      <AuthScenePanel mood={mood} backdropOnly={backdropOnly} />
       <aside className="eg-auth-brand">
         <div className="eg-auth-logo">
-          <img src={`${process.env.PUBLIC_URL || ""}/icon.svg`} alt="" />
+          <img src={`${process.env.PUBLIC_URL || ""}/icon.svg`} alt="" width="34" height="34" />
           <strong>Eco-loop Campus</strong>
         </div>
-        <div className="eg-auth-message">
-          <strong>Rác đúng thùng,<br />điểm đúng người.</strong>
-          <p>Duyệt lượt quét, theo dõi thùng rác và quản lý điểm thưởng của chương trình tái chế trong trường.</p>
-        </div>
-        <ul className="eg-auth-bins" aria-label="Bốn nhóm thùng rác">
-          {BIN_GROUPS.map(group => (
-            <li key={group.id} style={{ "--group-color": group.color }}>
-              <i aria-hidden="true" />
-              <strong>{group.label}</strong>
-              <small>{BIN_EXAMPLES[group.id]}</small>
-            </li>
-          ))}
-        </ul>
+        {backdropOnly ? null : (
+          <>
+            <p className="eg-auth-tagline"><span>Rác đúng thùng,</span> <em>điểm đúng người.</em></p>
+            {/* Cảnh vẽ ẩn với trình đọc màn hình nên bốn nhóm thùng có danh sách chữ riêng. */}
+            <ul className="eg-auth-bins" aria-label="Bốn nhóm thùng rác">
+              {SCENE_BINS.map(bin => <li key={bin.id}>{bin.label}: {bin.example}</li>)}
+            </ul>
+          </>
+        )}
       </aside>
       <main className="eg-auth-main">{children}</main>
     </div>

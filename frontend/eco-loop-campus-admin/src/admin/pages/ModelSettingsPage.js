@@ -87,7 +87,7 @@ export default function ModelSettingsPage() {
               type="range"
               min="0.3"
               max="0.95"
-              step="0.05"
+              step="0.01"
               value={threshold}
               disabled={locked}
               aria-label="Ngưỡng độ tin cậy"

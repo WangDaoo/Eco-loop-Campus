@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect, useRef, useState } from "react";
 
 function formatCellValue(value) {
   if (React.isValidElement(value)) return value;
@@ -22,9 +22,19 @@ function formatCellValue(value) {
 export default function DataTable({ columns, rows, emptyText = "Không có dữ liệu", loading = false, compact = false }) {
   const safeColumns = Array.isArray(columns) ? columns : [];
   const safeRows = Array.isArray(rows) ? rows : [];
+  const wrapRef = useRef(null);
+  const [colScrolled, setColScrolled] = useState(false);
+
+  useEffect(() => {
+    const wrap = wrapRef.current;
+    if (!wrap) return undefined;
+    const handler = () => setColScrolled(wrap.scrollLeft > 0);
+    wrap.addEventListener("scroll", handler, { passive: true });
+    return () => wrap.removeEventListener("scroll", handler);
+  }, []);
 
   return (
-    <div className="eg-table-wrap">
+    <div ref={wrapRef} className={`eg-table-wrap${colScrolled ? " is-col-scrolled" : ""}`}>
       <table className={compact ? "eg-table is-compact" : "eg-table"} aria-busy={loading || undefined}>
         <thead>
           <tr>

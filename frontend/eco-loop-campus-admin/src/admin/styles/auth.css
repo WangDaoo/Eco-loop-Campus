@@ -1,127 +1,141 @@
-/* Màn hình đăng nhập, khôi phục mật khẩu và báo thiếu quyền. */
+/* auth.css – Màn hình đăng nhập, khôi phục mật khẩu và trạng thái chờ */
 
+/* ===== Khung: cảnh đêm phủ cả trang, thẻ đăng nhập nổi bên phải ===== */
 .eg-auth {
+  /* Khoảng dành cho thẻ bên phải; phần còn lại là sân khấu của linh vật. */
+  --card-space: 480px;
+  --stage-h: min(74vh, calc((100vw - var(--card-space)) * 0.72));
+  --stage-w: calc(var(--stage-h) * 1.3636);
+  --stage-x: calc((100vw - var(--card-space)) / 2);
+  position: relative;
   display: grid;
-  grid-template-columns: minmax(420px, 1.1fr) minmax(400px, 1fr);
   min-height: 100vh;
-  background: var(--eg-surface);
+  overflow: hidden;
+  background: linear-gradient(180deg, #0a1a14 0%, #123328 38%, #1f6a4d 78%, #2f8a63 100%);
 }
 
 .eg-auth-brand {
-  display: grid;
-  grid-template-rows: auto 1fr auto;
-  gap: 40px;
-  padding: 40px clamp(32px, 5vw, 72px);
-  background: var(--eg-forest-900);
-  color: #cfddd4;
+  position: absolute;
+  top: clamp(20px, 4.4vh, 44px);
+  left: clamp(24px, 4vw, 64px);
+  z-index: 2;
+  color: #fff;
+  pointer-events: none;
 }
 
 .eg-auth-logo {
   display: flex;
   align-items: center;
-  gap: 12px;
-  color: #ffffff;
-  font-size: 15px;
-}
-
-.eg-auth-logo img {
-  width: 36px;
-  height: 36px;
+  gap: 10px;
+  font-size: 17px;
 }
 
 .eg-auth-logo strong {
-  font-weight: 600;
+  font-weight: 700;
 }
 
-.eg-auth-message {
-  align-self: center;
-  max-width: 460px;
+.eg-auth-tagline {
+  margin-top: clamp(10px, 2.4vh, 24px);
+  font-size: clamp(34px, min(4.3vw, 8vh), 72px);
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  line-height: 1.12;
 }
 
-.eg-auth-message strong {
+.eg-auth-tagline > * {
   display: block;
-  color: #ffffff;
-  font-size: clamp(34px, 3.6vw, 48px);
-  font-weight: 600;
-  letter-spacing: -0.035em;
-  line-height: 1.16;
 }
 
-.eg-auth-message p {
-  margin-top: 18px;
-  max-width: 42ch;
-  font-size: 15px;
-  line-height: 1.6;
+.eg-auth-tagline em {
+  color: #c3ee52;
+  font-style: normal;
 }
 
+/* Danh sách chữ cho trình đọc màn hình, không hiện trên trang. */
 .eg-auth-bins {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 16px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.eg-auth-bins i {
-  position: relative;
-  display: block;
-  overflow: hidden;
-  width: 44px;
-  height: 52px;
-  margin-bottom: 12px;
-  border: 1.5px solid rgba(255, 255, 255, 0.28);
-  border-top: 0;
-  border-radius: 2px 2px 8px 8px;
-}
-
-.eg-auth-bins i::before {
   position: absolute;
-  inset: 0;
-  background: var(--group-color);
-  content: "";
-  transform-origin: bottom;
-  transform: scaleY(0.62);
-  animation: eg-auth-fill 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
-}
-
-.eg-auth-bins li:nth-child(2) i::before { transform: scaleY(0.84); animation-delay: 0.08s; }
-.eg-auth-bins li:nth-child(3) i::before { transform: scaleY(0.28); animation-delay: 0.16s; }
-.eg-auth-bins li:nth-child(4) i::before { transform: scaleY(0.46); animation-delay: 0.24s; }
-
-@keyframes eg-auth-fill {
-  from { transform: scaleY(0); }
-}
-
-.eg-auth-bins strong {
-  display: block;
-  color: #ffffff;
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.eg-auth-bins small {
-  display: block;
-  margin-top: 2px;
-  color: #9db5a8;
-  font-size: 12px;
-  line-height: 1.45;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  list-style: none;
+  white-space: nowrap;
 }
 
 .eg-auth-main {
+  position: relative;
+  z-index: 3;
   display: grid;
-  padding: 32px 24px;
-  place-items: center;
+  padding: 32px clamp(24px, 5vw, 88px) 32px 24px;
+  align-items: center;
+  justify-items: end;
+  pointer-events: none;
+}
+
+.eg-auth-main > * {
+  pointer-events: auto;
+}
+
+/* ===== Thẻ đăng nhập ===== */
+.eg-auth-main .eg-login-card {
+  width: min(392px, 100%);
+  padding: 34px 32px 28px;
+  border-radius: 24px;
+  box-shadow: 0 30px 80px rgba(4, 16, 11, 0.45), 0 0 0 8px rgba(255, 255, 255, 0.08);
 }
 
 .eg-auth-main .eg-login-card h1 {
-  margin-top: 0;
-  margin-bottom: 0;
+  margin: 0;
+  font-weight: 800;
 }
 
 .eg-auth-main .eg-login-card > p {
-  margin-bottom: 8px;
+  margin: -8px 0 4px;
   color: var(--eg-ink-2);
+}
+
+.eg-auth-main .eg-login-card input:not([type="checkbox"]),
+.eg-auth-main .eg-login-card .eg-primary-btn,
+.eg-auth-main .eg-login-card .eg-secondary-btn {
+  min-height: 48px;
+  border-radius: 12px;
+}
+
+.eg-pw-wrapper {
+  position: relative;
+  display: grid;
+}
+
+.eg-pw-wrapper input {
+  padding-right: 48px !important;
+}
+
+.eg-pw-toggle {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--eg-ink-3);
+  transform: translateY(-50%);
+  transition: color 0.12s, background 0.12s;
+}
+
+.eg-pw-toggle:hover {
+  background: var(--eg-surface-raised);
+  color: var(--eg-ink);
+}
+
+.eg-pw-toggle:focus-visible {
+  outline: none;
+  box-shadow: var(--eg-focus);
 }
 
 .eg-login-links {
@@ -137,7 +151,7 @@
   background: transparent;
   color: var(--eg-forest-600);
   font-size: 13.5px;
-  font-weight: 500;
+  font-weight: 600;
 }
 
 .eg-link-btn:hover:not(:disabled) {
@@ -157,24 +171,379 @@
   background: var(--eg-danger-soft);
 }
 
+/* ===== Cảnh: các lớp nền ===== */
+.eg-scene {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.eg-scene > *,
+.eg-scene-stage > * {
+  position: absolute;
+}
+
+.eg-scene-stars {
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 60%;
+  transform: translate(calc(var(--drift-x, 0) * -8px), calc(var(--drift-y, 0) * -5px));
+  transition: transform 0.5s ease-out;
+}
+
+/* Tâm ánh sáng trùng tâm đĩa sáng của sân khấu. */
+.eg-scene-light {
+  bottom: calc(var(--stage-h) * 0.518);
+  left: var(--stage-x);
+  width: 0;
+  height: 0;
+}
+
+.eg-scene-light > * {
+  position: absolute;
+  border-radius: 50%;
+}
+
+.eg-scene-rays {
+  inset: -1200px;
+  background: repeating-conic-gradient(rgba(195, 238, 82, 0.075) 0 11.25deg, transparent 11.4deg 22.35deg, rgba(195, 238, 82, 0.075) 22.5deg);
+  -webkit-mask-image: radial-gradient(circle closest-side, #000 25%, transparent 92%);
+  mask-image: radial-gradient(circle closest-side, #000 25%, transparent 92%);
+  animation: eg-spin 140s linear infinite;
+}
+
+.eg-scene-glow {
+  inset: calc(var(--stage-h) * -0.62);
+  background: radial-gradient(circle closest-side, rgba(195, 238, 82, 0.5) 55%, rgba(195, 238, 82, 0) 100%);
+}
+
+.eg-scene-hills {
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: 36vh;
+}
+
+/* ===== Sân khấu ===== */
+.eg-scene-stage {
+  bottom: 0;
+  left: var(--stage-x);
+  width: var(--stage-w);
+  height: var(--stage-h);
+  margin-left: calc(var(--stage-w) / -2);
+}
+
+.eg-scene-stage > svg {
+  overflow: visible;
+}
+
+.eg-scene-disc {
+  top: 12.42%;
+  left: 23.78%;
+  width: 52.44%;
+  height: 71.52%;
+  border-radius: 50%;
+  background: linear-gradient(180deg, #d9f97c, #9fd63a);
+  box-shadow: 0 0 calc(var(--stage-h) * 0.16) rgba(195, 238, 82, 0.55);
+  animation: eg-pop-in 0.8s cubic-bezier(0.34, 1.45, 0.64, 1) backwards;
+}
+
+/* Độ quay nằm ở svg, hiện dần nằm ở nhóm bên trong để hai chuyển động không đè nhau. */
+.eg-scene-ring {
+  top: 1.21%;
+  left: 15.56%;
+  width: 68.89%;
+  height: 93.94%;
+  animation: eg-spin 48s linear infinite;
+}
+
+.eg-scene-ring g {
+  animation: eg-fade-in 0.7s ease-out 0.35s backwards;
+}
+
+.eg-scene-campus,
+.eg-scene-front {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.eg-scene-campus {
+  transform: translateX(calc(var(--drift-x, 0) * -9px));
+  transition: transform 0.5s ease-out;
+}
+
+.eg-bin-label text,
+.eg-bin-cheer text {
+  text-anchor: middle;
+}
+
+/* ===== Linh vật: các bộ phận ===== */
+.eg-mascot-act {
+  transform-origin: 374px 650px;
+}
+
+.eg-mascot-leaves {
+  transform-origin: 362px 172px;
+  animation: eg-sway 4.6s ease-in-out infinite;
+}
+
+.eg-mascot-breathe {
+  animation: eg-breathe 3.8s ease-in-out infinite;
+}
+
+.eg-mascot-face {
+  transform: translate(calc(var(--gaze-x, 0) * 16px), calc(var(--gaze-y, 0) * 9px));
+  transition: transform 0.22s ease-out;
+}
+
+.eg-eyes-open {
+  transform: translate(calc(var(--gaze-x, 0) * 11px), calc(var(--gaze-y, 0) * 9px));
+  transition: transform 0.16s ease-out;
+}
+
+.eg-eyes-blink {
+  transform-origin: 374px 306px;
+  animation: eg-blink 4.7s linear 1.8s infinite;
+}
+
+.eg-arm {
+  transition: transform 0.36s cubic-bezier(0.34, 1.35, 0.64, 1);
+}
+
+/* Lúc bình thường: tay trái buông, tay phải vẫy. 0deg là tư thế che mắt. */
+.eg-arm-l { transform: translate(112px, 452px) rotate(-146deg); }
+.eg-arm-r { transform: translate(622px, 222px) rotate(62deg); }
+
+/* Cử động nhỏ của tay xoay quanh vai. */
+.eg-arm-l .eg-arm-in { transform-origin: -28px 62px; }
+.eg-arm-r .eg-arm-in { transform-origin: 28px 62px; }
+
+.eg-eyes-happy,
+.eg-brows-sad,
+.eg-mouth-sad,
+.eg-mouth-wavy,
+.eg-mouth-oh,
+.eg-mouth-open {
+  opacity: 0;
+}
+
+/* ===== Linh vật: tư thế theo mood ===== */
+.eg-scene:is([data-mood="hiding"], [data-mood="peeking"]) .eg-arm-l { transform: translate(293px, 328px); }
+.eg-scene[data-mood="hiding"] .eg-arm-r { transform: translate(455px, 328px); }
+.eg-scene[data-mood="peeking"] .eg-arm-r { transform: translate(524px, 440px) rotate(-4deg); }
+.eg-scene[data-mood="sad"] .eg-arm-l { transform: translate(268px, 470px) rotate(30deg); }
+.eg-scene[data-mood="sad"] .eg-arm-r { transform: translate(480px, 470px) rotate(-30deg); }
+.eg-scene[data-mood="happy"] .eg-arm-l { transform: translate(126px, 222px) rotate(-62deg); }
+
+.eg-scene[data-mood="hiding"] .eg-mascot-face { transform: none; }
+
+.eg-scene[data-mood="happy"] :is(.eg-eyes-open, .eg-mouth-smile),
+.eg-scene:is([data-mood="sad"], [data-mood="hiding"]) .eg-mouth-smile,
+.eg-scene[data-mood="peeking"] .eg-mouth-smile { opacity: 0; }
+
+.eg-scene[data-mood="happy"] :is(.eg-eyes-happy, .eg-mouth-open),
+.eg-scene[data-mood="sad"] :is(.eg-brows-sad, .eg-mouth-sad),
+.eg-scene[data-mood="hiding"] .eg-mouth-wavy,
+.eg-scene[data-mood="peeking"] .eg-mouth-oh { opacity: 1; }
+
+.eg-scene[data-mood="peeking"] .eg-mouth-oh { transform: translateY(20px); }
+.eg-scene[data-mood="sad"] .eg-mascot-act { animation: eg-shake 0.6s ease-in-out; }
+.eg-scene[data-mood="happy"] .eg-mascot-act { animation: eg-jump 0.75s cubic-bezier(0.3, 0, 0.3, 1) 2; }
+.eg-scene[data-mood="happy"] .eg-confetti rect { animation: eg-confetti 1.3s cubic-bezier(0.12, 0.7, 0.3, 1); }
+
+/* ===== Ném rác vào thùng: bốn lượt, mỗi lượt 2,6 giây ===== */
+.eg-scene {
+  --turn-time: 2.6s;
+  --loop-time: 10.4s;
+  --first-turn: 1.7s;
+}
+
+.eg-toss,
+.eg-bin-cheer,
+.eg-confetti rect {
+  opacity: 0;
+}
+
+.eg-confetti rect {
+  transform-origin: 450px 341px;
+}
+
+.eg-bin {
+  animation: eg-bin-in 0.6s cubic-bezier(0.34, 1.5, 0.64, 1) calc(0.3s + var(--turn) * 0.09s) backwards;
+}
+
+.eg-bin-lid {
+  transform-origin: 8px 32px;
+}
+
+/* Tắt cả nhóm cùng lúc rồi bật lại cùng lúc nên rác và nắp thùng không bao giờ lệch nhịp. */
+.eg-scene:is([data-mood="idle"], [data-mood="looking"]) .eg-toss { animation: eg-toss-x var(--loop-time) linear calc(var(--first-turn) + var(--turn) * var(--turn-time)) infinite; }
+.eg-scene:is([data-mood="idle"], [data-mood="looking"]) .eg-toss-y { animation: eg-toss-y var(--loop-time) linear calc(var(--first-turn) + var(--turn) * var(--turn-time)) infinite; }
+.eg-scene:is([data-mood="idle"], [data-mood="looking"]) .eg-toss-spin { animation: eg-toss-spin var(--loop-time) linear calc(var(--first-turn) + var(--turn) * var(--turn-time)) infinite; }
+.eg-scene:is([data-mood="idle"], [data-mood="looking"]) .eg-bin-lid { animation: eg-lid var(--loop-time) ease-out calc(var(--first-turn) + var(--turn) * var(--turn-time)) infinite; }
+.eg-scene:is([data-mood="idle"], [data-mood="looking"]) .eg-bin-cheer { animation: eg-cheer var(--loop-time) ease-out calc(var(--first-turn) + var(--turn) * var(--turn-time)) infinite; }
+.eg-scene:is([data-mood="idle"], [data-mood="looking"]) .eg-arm-l .eg-arm-in { animation: eg-flick-left calc(var(--loop-time) / 2) ease-in-out var(--first-turn) infinite; }
+.eg-scene:is([data-mood="idle"], [data-mood="looking"]) .eg-arm-r .eg-arm-in { animation: eg-flick-right calc(var(--loop-time) / 2) ease-in-out calc(var(--first-turn) + var(--turn-time)) infinite; }
+
+.eg-firefly {
+  opacity: 0;
+  animation: eg-firefly 3.6s ease-in-out calc(1s + var(--turn) * 0.47s) infinite;
+}
+
+.eg-star-twinkle {
+  animation: eg-twinkle 4.2s ease-in-out infinite;
+}
+
+/* ===== Màn mở đầu ===== */
+.eg-mascot { animation: eg-mascot-in 0.85s cubic-bezier(0.3, 1.5, 0.55, 1) 0.3s backwards; }
+.eg-auth-tagline > * { animation: eg-rise 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) 0.1s backwards; }
+.eg-auth-tagline > em { animation-delay: 0.24s; }
+
+@keyframes eg-spin { to { transform: rotate(360deg); } }
+@keyframes eg-fade-in { from { opacity: 0; } }
+@keyframes eg-pop-in { from { opacity: 0; transform: scale(0.4); } }
+@keyframes eg-rise { from { opacity: 0; transform: translateY(28px); } }
+@keyframes eg-bin-in { from { opacity: 0; transform: translateY(70px) scale(0.7); } }
+@keyframes eg-mascot-in { from { opacity: 0; transform: translateY(260px); } }
+
+@keyframes eg-breathe { 50% { transform: translateY(-9px); } }
+@keyframes eg-sway { 0%, 100% { transform: rotate(-3.5deg); } 50% { transform: rotate(4.5deg); } }
+@keyframes eg-blink { 0%, 95.5%, 100% { transform: scaleY(1); } 97.6% { transform: scaleY(0.08); } }
+@keyframes eg-twinkle { 50% { opacity: 0.12; } }
+@keyframes eg-firefly { 0%, 100% { opacity: 0; transform: translate(0, 0); } 50% { opacity: 0.95; transform: translate(8px, -14px); } }
+
+@keyframes eg-shake {
+  15% { transform: rotate(-5deg); }
+  35% { transform: rotate(4.5deg); }
+  55% { transform: rotate(-3.5deg); }
+  75% { transform: rotate(2deg); }
+}
+
+@keyframes eg-jump {
+  0%, 100% { transform: scale(1, 1); }
+  14% { transform: scale(1.06, 0.92); }
+  50% { transform: translateY(-78px) scale(0.98, 1.04); }
+  86% { transform: scale(1.05, 0.94); }
+}
+
+@keyframes eg-confetti {
+  from { opacity: 1; transform: rotate(var(--angle)) translateY(-30px) scale(0.3); }
+  60% { opacity: 1; }
+  to { opacity: 0; transform: rotate(var(--angle)) translateY(-330px) scale(1); }
+}
+
+@keyframes eg-toss-x {
+  0% { opacity: 0; transform: translateX(var(--x0)); }
+  0.8% { opacity: 1; }
+  14.6% { opacity: 1; }
+  15%, 100% { opacity: 0; transform: translateX(var(--x1)); }
+}
+
+@keyframes eg-toss-y {
+  0% { transform: translateY(var(--y0)); animation-timing-function: cubic-bezier(0.2, 0.6, 0.45, 1); }
+  6.6% { transform: translateY(var(--y-top)); animation-timing-function: cubic-bezier(0.55, 0, 0.85, 0.5); }
+  15%, 100% { transform: translateY(var(--y1)); }
+}
+
+@keyframes eg-toss-spin {
+  0% { transform: rotate(0); }
+  15%, 100% { transform: rotate(var(--spin)); }
+}
+
+@keyframes eg-lid {
+  0%, 7% { transform: rotate(0); }
+  11%, 15% { transform: rotate(-64deg); }
+  17.5% { transform: rotate(5deg); }
+  19%, 100% { transform: rotate(0); }
+}
+
+@keyframes eg-cheer {
+  0%, 15.5% { opacity: 0; transform: translateY(16px); }
+  18%, 27% { opacity: 1; transform: translateY(0); }
+  30%, 100% { opacity: 0; transform: translateY(-10px); }
+}
+
+@keyframes eg-flick-left {
+  0%, 16%, 90%, 100% { transform: rotate(0); }
+  95% { transform: rotate(-12deg); }
+  4% { transform: rotate(72deg); }
+}
+
+@keyframes eg-flick-right {
+  0%, 16%, 34%, 90%, 100% { transform: rotate(0); }
+  95% { transform: rotate(-18deg); }
+  4% { transform: rotate(26deg); }
+  22% { transform: rotate(16deg); }
+  28% { transform: rotate(-12deg); }
+}
+
+/* ===== Màn hẹp: cảnh thành dải phía trên, thẻ nằm dưới ===== */
 @media (max-width: 900px) {
   .eg-auth {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto 1fr;
+    --band: clamp(330px, 48vw, 420px);
+    --stage-h: calc(var(--band) * 0.66);
+    --stage-x: 50vw;
+    align-content: start;
+    background: linear-gradient(180deg, #0a1a14 0, #123328 160px, #277b58 var(--band));
+  }
+
+  .eg-scene {
+    height: var(--band);
+  }
+
+  .eg-scene-hills {
+    height: 130px;
   }
 
   .eg-auth-brand {
-    grid-template-rows: auto;
-    padding: 16px 24px;
+    top: 18px;
+    right: 20px;
+    left: 20px;
   }
 
-  .eg-auth-message,
-  .eg-auth-bins {
+  .eg-auth-logo {
+    font-size: 15px;
+  }
+
+  .eg-auth-logo img {
+    width: 28px;
+    height: 28px;
+  }
+
+  .eg-auth-tagline {
+    margin-top: 10px;
+    font-size: clamp(25px, 5vw, 38px);
+  }
+
+  .eg-bin-label,
+  .eg-bin-cheer {
     display: none;
   }
 
   .eg-auth-main {
-    padding: 40px 24px;
-    place-items: start center;
+    padding: calc(var(--band) - 6px) 16px 32px;
+    justify-items: center;
   }
+
+  .eg-auth-main .eg-login-card {
+    width: min(440px, 100%);
+    padding: 26px 22px 22px;
+  }
+}
+
+/* ===== Người dùng tắt chuyển động: giữ nguyên bố cục, rác đứng yên giữa không trung ===== */
+@media (prefers-reduced-motion: reduce) {
+  .eg-auth *,
+  .eg-scene[data-mood] * {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  .eg-scene:is([data-mood="idle"], [data-mood="looking"]) .eg-toss { opacity: 1; transform: translateX(var(--x-still)); }
+  .eg-toss-y { transform: translateY(var(--y-still)); }
+  .eg-toss-spin { transform: rotate(18deg); }
+  .eg-firefly { opacity: 0.6; }
 }

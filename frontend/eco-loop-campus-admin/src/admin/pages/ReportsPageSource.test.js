@@ -16,3 +16,10 @@ test("reports page exposes daily operational trend table", () => {
   expect(source).toMatch(/studentReport\.dailyRows/);
   expect(source).toMatch(/Số sinh viên tham gia/);
 });
+
+test("reports page validates date range and hides stats on invalid range", () => {
+  expect(source).toMatch(/dateRangeError/);
+  expect(source).toMatch(/Ngày bắt đầu phải trước ngày kết thúc/);
+  expect(source).toMatch(/\{!dateRangeError/);
+  expect(source).toMatch(/disabled={.*dateRangeError/);
+});

@@ -133,7 +133,7 @@ export default function ScansPage() {
     },
     { key: "source", label: "Nguồn", render: row => row.source === "camera" ? "Camera" : "Tải ảnh" },
     { key: "status", label: "Trạng thái", render: row => <StatusBadge status={row.status} /> },
-    { key: "reviewerName", label: "Người duyệt", render: row => reviewerNameFor(row) || <span className="eg-cell-none">Chưa duyệt</span> },
+    { key: "reviewerName", label: "Người duyệt", render: row => reviewerNameFor(row) || <span className="eg-cell-none">{row.status === "pending" ? "Chưa duyệt" : "Không ghi nhận"}</span> },
     { key: "timestamp", label: "Thời gian", render: row => formatDate(row.timestamp), className: "is-nowrap" },
     {
       key: "actions",
@@ -158,7 +158,6 @@ export default function ScansPage() {
         </div>
       </div>
 
-      {loading && <section className="eg-card eg-state-card">Đang tải lượt quét...</section>}
       {error && !loading && <section className="eg-alert">Không tải được dữ liệu. Kiểm tra kết nối và thử lại.</section>}
 
       <section className="eg-card">
@@ -191,7 +190,7 @@ export default function ScansPage() {
             </select>
           </label>
         </div>
-        <DataTable columns={columns} rows={visibleRows} emptyText="Chưa có lượt quét phù hợp bộ lọc." />
+        <DataTable columns={columns} rows={visibleRows} emptyText="Chưa có lượt quét phù hợp bộ lọc." loading={loading} />
       </section>
 
       <Modal open={Boolean(previewRecord)} title={previewRecord ? `Ảnh lượt quét ${shortId(previewRecord.id)}` : "Ảnh lượt quét"} onClose={() => setPreviewRecord(null)}>
@@ -230,9 +229,9 @@ export default function ScansPage() {
             </div>
             <div className="eg-scan-correction">
               <label>Nhãn đúng để train
-                <input value={correctionClass} onChange={event => setCorrectionClass(event.target.value)} placeholder="plastic" pattern="[A-Za-z0-9_-]+" />
+                <input value={correctionClass} onChange={event => setCorrectionClass(event.target.value)} placeholder="vd: plastic" pattern="[A-Za-z0-9_-]+" />
               </label>
-              <button type="button" className="eg-secondary-btn" onClick={() => void saveCorrection()} disabled={!correctionClass}>Review và export dataset</button>
+              <button type="button" className="eg-secondary-btn" onClick={() => void saveCorrection()} disabled={!correctionClass}>Lưu nhãn đúng</button>
             </div>
             {previewRecord.status === "pending" ? (
               <div className="eg-button-row eg-scan-preview-actions">

@@ -9,6 +9,7 @@ import "../styles/feedback.css";
 import {
   FEEDBACK_PRIORITIES,
   FEEDBACK_STATUSES,
+  getFeedbackCategoryLabel,
   getFeedbackPriorityLabel,
   isOpenFeedback,
 } from "../data/feedbackConfig";
@@ -114,10 +115,14 @@ export default function FeedbackPage() {
     setBusy(true);
     const response = await updateFeedbackItem(item, updates);
     setBusy(false);
-    setFeedback(current => current.map(row => row.id === item.id ? response.data : row));
-    setError(response.error);
-    showToast(successMessage);
-    if (selected?.id === item.id) setSelected(response.data);
+    if (response.data) {
+      setFeedback(current => current.map(row => row.id === item.id ? response.data : row));
+      setError(null);
+      showToast(successMessage);
+      if (selected?.id === item.id) setSelected(response.data);
+    } else {
+      showToast(response.error?.message || "Không lưu được ghi chú phản hồi", "danger");
+    }
     return response.data;
   };
 
@@ -125,10 +130,14 @@ export default function FeedbackPage() {
     setBusy(true);
     const response = await updateFeedbackStatus(item, status);
     setBusy(false);
-    setFeedback(current => current.map(row => row.id === item.id ? response.data : row));
-    setError(response.error);
-    showToast(message);
-    if (selected?.id === item.id) setSelected(response.data);
+    if (response.data) {
+      setFeedback(current => current.map(row => row.id === item.id ? response.data : row));
+      setError(null);
+      showToast(message);
+      if (selected?.id === item.id) setSelected(response.data);
+    } else {
+      showToast(response.error?.message || "Không cập nhật được trạng thái phản hồi", "danger");
+    }
   };
 
   const openDetail = item => {
@@ -139,7 +148,7 @@ export default function FeedbackPage() {
   const saveNote = async () => {
     if (!selected) return;
     const updated = await patchFeedback(selected, { adminNote: noteDraft }, "Đã lưu ghi chú phản hồi");
-    setSelected(updated);
+    if (updated) setSelected(updated);
   };
 
   const openCreate = () => {
@@ -157,6 +166,7 @@ export default function FeedbackPage() {
       showToast("Nhập nội dung phản hồi trước khi lưu", "danger");
       return;
     }
+    setBusy(true);
     const response = await saveFeedbackItem({
       ...createForm,
       userName: createForm.userName.trim() || "Admin Eco-loop Campus",
@@ -164,8 +174,13 @@ export default function FeedbackPage() {
       status: "unread",
       adminNote: "",
     });
+    setBusy(false);
+    if (!response.data) {
+      showToast(response.error?.message || "Không tạo được phản hồi", "danger");
+      return;
+    }
     setFeedback(current => [response.data, ...current.filter(row => row.id !== response.data.id)]);
-    setError(response.error);
+    setError(null);
     showToast("Đã tạo phản hồi mới");
     setCreateOpen(false);
   };
@@ -179,7 +194,7 @@ export default function FeedbackPage() {
       render: row => (
         <div className="eg-sender-cell">
           <strong>{row.userName}</strong>
-          <span>{row.category}</span>
+          <span>{getFeedbackCategoryLabel(row.category)}</span>
         </div>
       ),
     },
@@ -296,6 +311,7 @@ export default function FeedbackPage() {
           <label>
             Thùng liên quan
             <select value={createForm.binId} onChange={event => updateCreateForm("binId", event.target.value)}>
+              <option value="">Không gắn với thùng nào</option>
               {bins.map(bin => <option key={bin.id} value={bin.id}>{bin.name}</option>)}
             </select>
           </label>
@@ -311,7 +327,7 @@ export default function FeedbackPage() {
           </label>
           <div className="eg-form-actions">
             <button type="button" className="eg-secondary-btn" onClick={() => setCreateOpen(false)}>Hủy</button>
-            <button type="submit" className="eg-primary-btn">Lưu phản hồi</button>
+            <button type="submit" className="eg-primary-btn" disabled={busy}>Lưu phản hồi</button>
           </div>
         </form>
       </Modal>
@@ -321,7 +337,7 @@ export default function FeedbackPage() {
           <div className="eg-feedback-detail">
             <dl className="eg-fact-list">
               <div><dt>Người gửi</dt><dd>{selected.userName}</dd></div>
-              <div><dt>Loại</dt><dd>{selected.category}</dd></div>
+              <div><dt>Loại</dt><dd>{getFeedbackCategoryLabel(selected.category)}</dd></div>
               <div><dt>Thời gian</dt><dd>{formatDate(selected.timestamp)}</dd></div>
               <div><dt>Mức độ</dt><dd><span className={priorityClass(selected.priority)}>{getFeedbackPriorityLabel(selected.priority)}</span></dd></div>
               <div>

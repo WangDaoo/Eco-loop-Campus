@@ -8,6 +8,7 @@ const messages = {
   DUPLICATE_COLLECTION_ITEM: "Một vật liệu đã được chọn nhiều lần trong cùng lô.",
   SHIFT_OVERLAP: "Tình nguyện viên đã được phân công trong khoảng giờ này.",
   SHIFT_OUTSIDE_WINDOW: "Ca chưa bắt đầu hoặc đã kết thúc.",
+  SHIFT_ALREADY_ENDED: "Ca trực này đã kết thúc. Hãy chọn thời gian kết thúc ở tương lai.",
   SHIFT_PENDING_SUBMISSIONS: "Cần xử lý các QR đã nhận trước khi kết thúc ca.",
   INVALID_OPERATION_STATUS: "Trạng thái đã thay đổi. Hãy tải lại dữ liệu.",
   INVALID_OPERATION_TIME: "Kiểm tra giờ bắt đầu, kết thúc và hạn xử lý.",

@@ -4,3 +4,70 @@
 .eg-role-cell {
   font-size: 13.5px;
 }
+
+/* Ô tên kèm ảnh đại diện */
+.eg-user-cell {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.eg-user-cell > div {
+  min-width: 0;
+}
+
+/* Ảnh / chữ viết tắt đại diện người dùng */
+.eg-user-avatar {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  overflow: hidden;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  border: 1.5px solid var(--eg-line);
+  cursor: default;
+  object-fit: cover;
+}
+
+.eg-user-avatar[role="button"] {
+  cursor: pointer;
+}
+
+.eg-user-avatar[role="button"]:hover {
+  opacity: 0.85;
+}
+
+/* Ảnh phóng to trong hộp thoại */
+.eg-user-photo-large {
+  display: block;
+  max-width: 320px;
+  max-height: 320px;
+  width: 100%;
+  border-radius: var(--eg-radius);
+  margin: 0 auto 16px;
+  object-fit: cover;
+  border: 1px solid var(--eg-line);
+}
+
+/* Chú thích cảnh báo xóa */
+.eg-remove-photo-warn {
+  font-size: 13px;
+  color: var(--eg-ink-2);
+  margin: 0 0 14px;
+}
+
+/* Dạng bảng: nút "Gỡ ảnh" xuống dòng dưới, Sửa / Khóa vẫn thẳng cột với các dòng khác */
+@media (min-width: 721px) {
+  .eg-user-faculty {
+    min-width: 128px;
+  }
+
+  .eg-table-actions.eg-user-actions {
+    flex-wrap: wrap;
+    min-width: 108px;
+    max-width: 130px;
+    margin-left: auto;
+  }
+}

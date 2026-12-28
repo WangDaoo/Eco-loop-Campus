@@ -17,7 +17,8 @@ import {
   UsersThree,
 } from "@phosphor-icons/react";
 import { HashRouter, Navigate, Route, Routes, useNavigate } from "react-router-dom";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { installVietnameseValidation } from "./utils/formValidation";
 import AuthLayout from "./components/AuthLayout";
 import Sidebar from "./components/Sidebar";
 import Topbar from "./components/Topbar";
@@ -85,7 +86,7 @@ function AdminLayout() {
 
 function LoadingPage() {
   return (
-    <AuthLayout>
+    <AuthLayout backdropOnly>
       <section className="eg-login-card" aria-busy="true">
         <h1>Đang kiểm tra phiên đăng nhập</h1>
         <p>Đang xác thực tài khoản quản trị.</p>
@@ -107,7 +108,7 @@ function ForbiddenPage() {
   };
 
   return (
-    <AuthLayout>
+    <AuthLayout mood="sad">
       <section className="eg-login-card">
         <h1>Không có quyền truy cập</h1>
         <p>Tài khoản này không phải tài khoản quản trị. Hãy dùng tài khoản khác hoặc nhờ quản trị viên cấp quyền.</p>
@@ -128,6 +129,7 @@ function ProtectedAdmin() {
 }
 
 export default function AdminApp() {
+  useEffect(() => installVietnameseValidation(), []);
   return (
     <HashRouter>
       <AdminAuthProvider>
