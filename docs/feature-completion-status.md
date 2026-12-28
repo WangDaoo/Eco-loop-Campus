@@ -24,7 +24,7 @@ Từ 27/12/2026, web quản trị và ứng dụng di động dùng chung một 
 ## Chưa xác minh trong môi trường thật
 
 - Chưa áp dụng migration lên database sản xuất và chưa phát hành các thay đổi lên dịch vụ thật.
-- Chưa build APK mới với các module native vừa thêm, chưa kiểm tra thiết bị vật lý.
+- Đã build APK release đủ module native và chạy trên máy ảo Android (28/12/2026). APK ký bằng khóa debug, chỉ dùng để cài thử. Chưa kiểm tra thiết bị vật lý.
 - Chưa gửi email/push thật và chưa kết nối cảm biến thật.
 - Chưa cấu hình hệ số CO2 sản xuất hoặc nhận tiền/chứng từ tài trợ thật.
 - Dockerfile/Compose đã bổ sung công cụ và volume sao lưu, chưa build image Docker tại máy này vì không có Docker CLI.

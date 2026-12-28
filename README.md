@@ -101,7 +101,7 @@ Current system boundaries:
 | React admin web | Admin dashboard, CRUD screens, reports, map, avatar, AI testing |
 | FastAPI backend | Auth, admin API, mobile API, upload files, QR/Ecopoint transaction, AI queue |
 | PostgreSQL | Source of truth for users, bins, QR, submissions, points, rewards, missions, feedback |
-| Local uploads | Avatar presets, proof images, AI prediction images served through `/uploads/...` |
+| Local uploads | Avatar presets, personal profile photos, proof images, AI prediction images served through `/uploads/...` |
 | Mobile app | Student and volunteer workflows, backend polling, QR, map, AI suggestion |
 | Native Windows server | Runs PostgreSQL, FastAPI backend and web admin on a laptop server |
 
@@ -121,7 +121,7 @@ Supabase is no longer the runtime database/auth provider. Some Supabase SQL file
 | Map | Leaflet on web, WebView/SVG map support on mobile | Campus bin station map |
 | Mobile | Expo, React Native, Android APK | Student and volunteer app |
 | QR | JSON QR payload v1, react-native-qrcode-svg, qrcode.react | Station QR and submission QR |
-| Uploads | FastAPI multipart + local static files | Avatar, proof and prediction images |
+| Uploads | FastAPI multipart + local static files | Avatar, profile photo, proof and prediction images |
 | Deployment | Native Windows batch scripts | Laptop server setup without Docker/WSL2 |
 | Testing | Pytest, Jest, React Testing Library, node:test, TypeScript | Backend, web and mobile verification |
 
@@ -207,11 +207,13 @@ Supabase is no longer the runtime database/auth provider. Some Supabase SQL file
 - Configure confidence warning threshold.
 - AI class labels are shown in Vietnamese for users.
 
-### Avatar Presets
+### Avatar Presets and Personal Photos
 
 - Admin manages avatar presets with only three fields: avatar code, avatar name and uploaded image.
 - Uploaded images are served from backend local uploads.
-- Mobile profile receives avatar presets from backend and lets students choose from admin-provided options.
+- In the mobile profile, students and volunteers choose an admin-provided preset, take a photo or pick one from the library.
+- Personal photos are cropped to a square, reduced to at most 512 px and re-encoded without metadata such as GPS position. They are stored in `uploads/profile-photos/`; the previous personal photo is deleted when it is replaced or removed.
+- Personal photos are visible to other users on the leaderboard. On `#/users` an admin can view a personal photo and remove it with a reason of 3 to 500 characters; the removal is written to the audit log and the user receives a notification.
 
 ---
 
@@ -663,7 +665,7 @@ The mobile app already targets the Eco-loop Campus operation-first model and tal
 - Create a one-time submission QR with expiry.
 - Use AI suggestion for waste classification.
 - View campus map with backend station coordinates.
-- Change avatar from admin-provided avatar presets.
+- Change avatar: pick an admin-provided preset, take a photo or choose one from the library.
 - Change password and submit feedback.
 
 ### Volunteer App
