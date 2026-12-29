@@ -156,7 +156,9 @@ Dùng khi muốn mở web/API qua Internet cho thầy cô, nhóm, hoặc demo ng
 - Có HTTPS.
 - Dễ gắn domain/subdomain.
 
-Luồng cấu hình:
+Cách nhanh nhất là chạy `start_domain_server.bat` ở thư mục gốc: file này tự tạo tunnel và địa chỉ, chạy API và web, rồi kiểm tra từ Internet. Xem mục **Domain Server (one file)** trong [README.md](README.md#domain-server-one-file).
+
+Luồng cấu hình thủ công, chỉ khi không dùng file trên:
 
 1. Mua hoặc dùng domain đã đưa về Cloudflare.
 2. Cài `cloudflared` trên laptop server.

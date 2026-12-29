@@ -25,11 +25,16 @@ const contentTypes = {
 };
 
 function resolveRequestPath(requestUrl) {
-  const parsedUrl = new URL(requestUrl, `http://${host}:${port}`);
-  const decodedPath = decodeURIComponent(parsedUrl.pathname);
+  let decodedPath;
+  try {
+    decodedPath = decodeURIComponent(new URL(requestUrl, `http://${host}:${port}`).pathname);
+  } catch (error) {
+    // Scanners send broken addresses such as "/%". Without this the whole web server stops.
+    return null;
+  }
   const requestedPath = path.normalize(path.join(buildDir, decodedPath));
 
-  if (!requestedPath.startsWith(buildDir)) {
+  if (decodedPath.includes('\0') || (requestedPath !== buildDir && !requestedPath.startsWith(buildDir + path.sep))) {
     return null;
   }
 
@@ -47,6 +52,14 @@ if (!fs.existsSync(path.join(buildDir, 'index.html'))) {
 }
 
 const server = http.createServer((request, response) => {
+  // Cloudflare sets this header. Over plain http the page could not call the API,
+  // and the password would leave the browser unencrypted.
+  if (request.headers['x-forwarded-proto'] === 'http' && request.headers.host) {
+    response.writeHead(301, { Location: `https://${request.headers.host}${request.url}` });
+    response.end();
+    return;
+  }
+
   const filePath = resolveRequestPath(request.url || '/');
 
   if (!filePath) {

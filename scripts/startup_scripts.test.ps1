@@ -147,6 +147,7 @@ Assert-Contains $ensureScript 'postgresql-15.19-1-windows-x64.exe' 'ensure scrip
 Assert-Contains $ensureScript 'postgres_password.txt' 'ensure script must save the PostgreSQL superuser password for init_local_postgres.ps1.'
 Assert-Contains $ensureScript '[int]($_.Name -replace' 'ensure script must sort PostgreSQL major version folders without System.Version parse errors.'
 Assert-Contains $initPostgresScript '[int]($_.Name -replace' 'init_local_postgres.ps1 must sort PostgreSQL major version folders without System.Version parse errors.'
+Assert-Contains $initPostgresScript '$OutputEncoding = New-Object System.Text.UTF8Encoding' 'init_local_postgres.ps1 must pipe Vietnamese SQL text to psql as UTF-8.'
 Assert-Contains $initPostgresScript 'Read-PostgresSuperPassword' 'init_local_postgres.ps1 must recover when postgres_password.txt is missing on machines with existing PostgreSQL.'
 Assert-Contains $initPostgresScript 'SETUP_POSTGRES_PASSWORD' 'init_local_postgres.ps1 must accept SETUP_POSTGRES_PASSWORD for unattended setup.'
 Assert-Contains $initPostgresScript '-AsSecureString' 'init_local_postgres.ps1 must prompt securely for the existing postgres password when the runtime password file is missing.'
@@ -199,6 +200,193 @@ Assert-Contains $tunnelScript 'OutFile' 'tunnel script must write the public URL
 Assert-Contains $tunnelScript "`$ErrorActionPreference = 'Continue'" 'tunnel script must not fail on cloudflared informational stderr output.'
 Assert-Contains $tunnelScript "[string] `$CloudflaredPath = ''" 'tunnel script must not use PSScriptRoot inside param defaults.'
 Assert-Contains $tunnelScript '[string]::IsNullOrWhiteSpace($CloudflaredPath)' 'tunnel script must resolve the bundled cloudflared path after param binding.'
+
+$lanBat = Read-RepoFile 'start_lan_server.bat'
+$lanScript = Read-RepoFile 'scripts\start_lan_server.ps1'
+Assert-Contains $lanBat 'scripts\start_lan_server.ps1' 'start_lan_server.bat must launch the LAN server script.'
+Assert-Contains $lanScript "`$env:ECOLOOP_TUNNEL = '0'" 'start_lan_server.ps1 must not publish the LAN server to the Internet.'
+Assert-Contains $lanScript '$env:CORS_ORIGINS' 'start_lan_server.ps1 must allow the LAN web origin.'
+Assert-Contains $lanScript '-RemoteAddress $privateRanges' 'start_lan_server.ps1 must open the firewall for private networks only.'
+$defaultAdminPassword = [regex]::Match($serverSetupBat, '"%ADMIN_PASSWORD%"=="" set "ADMIN_PASSWORD=([^"]+)"').Groups[1].Value
+if (-not $defaultAdminPassword -or $lanScript.Contains($defaultAdminPassword)) {
+    throw 'start_lan_server.ps1 must not fall back to the default admin password.'
+}
+Assert-NotContains $serverSetupBat 'ECOLOOP_TUNNEL' 'setup_server_full.bat must keep opening the public tunnels.'
+Assert-Contains $ensureScript "`$env:ECOLOOP_TUNNEL -ne '0'" 'ensure script must not download cloudflared for a LAN-only server.'
+Assert-Contains $ensureScript 'Sync-NewPostgresPassword $postgresBin $password' 'ensure script must replace the default password left by the winget PostgreSQL install.'
+foreach ($line in ($backendBat + "`n" + $frontendBat) -split "`r?`n" | Where-Object { $_ -match 'run_cloudflared_tunnel\.ps1|Dang mo (API|web) public tunnel|public URL se hien' }) {
+    if (-not $line.StartsWith('if not "%ECOLOOP_TUNNEL%"=="0" ')) {
+        throw 'start_backend.bat and start_frontend.bat must skip the tunnel when ECOLOOP_TUNNEL=0.'
+    }
+}
+
+foreach ($line in ($backendBat + "`n" + $frontendBat) -split "`r?`n") {
+    # A folder such as "Eco-loop-Campus-main (1)" would close the if-block early.
+    if ($line -match '^\s+echo %\w+_DIR%') { throw "A path printed inside an if-block must be quoted: $line" }
+}
+# Load the functions only: dot-sourcing the script starts nothing.
+. (Join-Path $PSScriptRoot 'start_lan_server.ps1')
+function New-Candidate([string] $address, [bool] $hasGateway, [bool] $isHardware) {
+    [pscustomobject]@{ Address = $address; Adapter = 'test'; HasGateway = $hasGateway; IsHardware = $isHardware }
+}
+$lanCard = New-Candidate '192.168.1.20' $true $true
+$virtualCard = New-Candidate '172.24.192.1' $false $false
+if ((Select-LanAddress @($lanCard, $virtualCard) '').Address -ne '192.168.1.20') { throw 'Select-LanAddress must pick the best candidate.' }
+if ((Select-LanAddress @($lanCard, $virtualCard) '172.24.192.1').Address -ne '172.24.192.1') { throw 'Select-LanAddress must respect the requested address.' }
+foreach ($case in @(@{ List = @($lanCard); Ip = '10.0.0.9' }, @{ List = @($virtualCard); Ip = '' }, @{ List = @(); Ip = '' })) {
+    $failed = $false
+    try { Select-LanAddress $case.List $case.Ip | Out-Null } catch { $failed = $true }
+    if (-not $failed) { throw 'Select-LanAddress must refuse an unknown or uncertain address.' }
+}
+foreach ($address in '10.1.2.3', '172.16.0.1', '172.31.9.9', '192.168.0.5') { if (-not (Test-PrivateAddress $address)) { throw "$address is a private address." } }
+foreach ($address in '8.8.8.8', '172.32.0.1', '100.113.56.81') { if (Test-PrivateAddress $address) { throw "$address is not a private address." } }
+# PostgreSQL may be installed in "Program Files (x86)" only, without being in PATH.
+$savedPath = $env:Path; $savedProgramFiles = $env:ProgramFiles; $savedProgramFilesX86 = ${env:ProgramFiles(x86)}
+$fakeRoot = Join-Path ([IO.Path]::GetTempPath()) "ecoloop-psql-$PID"
+try {
+    New-Item -ItemType Directory -Force -Path "$fakeRoot\x86\PostgreSQL\15\bin", "$fakeRoot\x64" | Out-Null
+    Set-Content -LiteralPath "$fakeRoot\x86\PostgreSQL\15\bin\psql.exe" -Value 'fake'
+    $env:Path = "$env:SystemRoot\System32"
+    $env:ProgramFiles = "$fakeRoot\x64"
+    ${env:ProgramFiles(x86)} = "$fakeRoot\x86"
+    if (-not (Get-PsqlPath).EndsWith('\PostgreSQL\15\bin\psql.exe')) { throw 'Get-PsqlPath must find PostgreSQL in Program Files (x86).' }
+}
+finally {
+    $env:Path = $savedPath; $env:ProgramFiles = $savedProgramFiles; ${env:ProgramFiles(x86)} = $savedProgramFilesX86
+    Remove-Item -LiteralPath $fakeRoot -Recurse -Force -ErrorAction SilentlyContinue
+}
+# Replace the two firewall queries, so the message is tested without reading this computer's rules.
+function Get-BlockedPrograms { $script:fakeBlocked }
+function Get-MissingFirewallPorts { $script:fakeMissing }
+foreach ($case in @(
+        @{ Blocked = @(); Missing = @(); Ok = $true },
+        @{ Blocked = @(); Missing = @(8000); Ok = $false },
+        @{ Blocked = @('node.exe'); Missing = @(); Ok = $false })) {
+    $script:fakeBlocked = $case.Blocked
+    $script:fakeMissing = $case.Missing
+    $message = (Write-FirewallState @(8000, 3002) 'test' 6>&1 | Out-String)
+    if ($message.Contains('[OK]') -ne $case.Ok) { throw "Write-FirewallState reported the wrong firewall state: $message" }
+}
+
+$domainBat = Read-RepoFile 'start_domain_server.bat'
+$domainScript = Read-RepoFile 'scripts\start_domain_server.ps1'
+$passwordCheck = Read-RepoFile 'backend\local_db\check_default_passwords.py'
+Assert-Contains $domainBat 'scripts\start_domain_server.ps1' 'start_domain_server.bat must launch the domain server script.'
+Assert-Contains $domainScript "`$env:ECOLOOP_TUNNEL = '0'" 'start_domain_server.ps1 must not open temporary tunnels as well.'
+Assert-Contains $domainScript "`$env:BACKEND_HOST = '127.0.0.1'" 'start_domain_server.ps1 must serve the API through the tunnel only.'
+Assert-NotContains $domainScript $defaultAdminPassword 'start_domain_server.ps1 must not fall back to the default admin password.'
+Assert-Contains $passwordCheck "`"$defaultAdminPassword`"" 'check_default_passwords.py must know the default password of setup_server_full.bat.'
+if ($domainScript.IndexOf("    Confirm-NoDefaultPassword`r") -gt $domainScript.IndexOf('    Start-Tunnel $settings')) { throw 'The default password check must run before the tunnel opens.' }
+
+. (Join-Path $PSScriptRoot 'start_domain_server.ps1')
+foreach ($case in @(@('https://Example.com/path?x', 'example.com'), @('EXAMPLE.COM.', 'example.com'), @('a b.com', ''), @('1.2.3.4', ''), @('localhost', ''), @('', ''))) {
+    if ((ConvertTo-HostName $case[0]) -ne $case[1]) { throw "ConvertTo-HostName read '$($case[0])' wrongly." }
+}
+foreach ($case in @(@('eco', 'eco.example.com'), @('eco.example.com', 'eco.example.com'), @('a.b.example.com', ''), @('eco.other.com', ''), @('eco.notexample.com', ''))) {
+    if ((Resolve-PublicHost $case[0] 'example.com') -ne $case[1]) { throw "Resolve-PublicHost read '$($case[0])' wrongly." }
+}
+if (-not (Test-CloudflareZone ([pscustomobject]@{ NameServers = @('a.ns.cloudflare.com', 'b.ns.cloudflare.com') }))) { throw 'Test-CloudflareZone must accept Cloudflare name servers.' }
+if (Test-CloudflareZone ([pscustomobject]@{ NameServers = @('a.ns.cloudflare.com', 'ns1.registrar.vn') })) { throw 'Test-CloudflareZone must refuse mixed name servers.' }
+if (Test-CloudflareZone $null) { throw 'Test-CloudflareZone must refuse an unknown domain.' }
+
+$savedDomain = [pscustomobject]@{ Domain = 'example.com'; WebHost = 'eco.example.com'; ApiHost = 'eco-api.example.com'; TunnelId = '11111111-2222-3333-4444-555555555555'; CredentialsFile = 'x.json' }
+$Domain = ''; $WebHost = ''; $ApiHost = ''
+# Every way to ask for the saved addresses again must keep the tunnel that serves them.
+$savedCustom = [pscustomobject]@{ Domain = 'example.com'; WebHost = 'web.example.com'; ApiHost = 'api.example.com'; TunnelId = 'custom-id'; CredentialsFile = 'y.json' }
+function Confirm-CloudflareDomain([string] $Name) { return 'example.com' }
+foreach ($case in @(
+        @('', '', '', $savedDomain), @('example.com', '', '', $savedDomain), @('https://EXAMPLE.com/', 'eco', 'eco-api', $savedDomain),
+        @('', 'eco.example.com', '', $savedDomain), @('example.com', '', '', $savedCustom), @('web.example.com', '', '', $savedCustom))) {
+    $Domain = $case[0]; $WebHost = $case[1]; $ApiHost = $case[2]
+    $again = Select-DomainSettings $case[3]
+    if ($again.TunnelId -ne $case[3].TunnelId -or $again.CredentialsFile -ne $case[3].CredentialsFile -or $again.WebHost -ne $case[3].WebHost) { throw "A later run with '$Domain' '$WebHost' '$ApiHost' lost the saved tunnel." }
+}
+$Domain = ''; $WebHost = ''; $ApiHost = ''
+$WebHost = 'eco2'
+$changed = Select-DomainSettings $savedDomain
+if ($changed.WebHost -ne 'eco2.example.com' -or $changed.ApiHost -ne 'eco-api.example.com') { throw 'Changing one address must keep the other one.' }
+if ($changed.TunnelId) { throw 'A new address must be registered on Cloudflare first.' }
+$WebHost = 'eco-api'
+$failed = $false
+try { Select-DomainSettings $savedDomain | Out-Null } catch { $failed = $true }
+if (-not $failed) { throw 'The web and the API must not share one address.' }
+
+$tunnelConfig = Get-TunnelConfig $savedDomain 8010 3012
+Assert-Contains $tunnelConfig 'path: ^/(docs|redoc|openapi\.json|db/health|chat)(/|$)' 'The tunnel must hide the API pages that have no login.'
+Assert-Contains $tunnelConfig 'service: http://127.0.0.1:8010' 'The tunnel must reach the API port.'
+Assert-Contains $tunnelConfig 'service: http://127.0.0.1:3012' 'The tunnel must reach the web port.'
+if (-not $tunnelConfig.TrimEnd().EndsWith('- service: http_status:404')) { throw 'The tunnel must refuse every other host name.' }
+
+# Replace cloudflared and the keyboard, so the DNS answers are tested without an account.
+function Invoke-Cloudflared([string[]] $Arguments) {
+    $script:fakeCalls += , $Arguments
+    if ($script:fakeTaken -contains $Arguments[-1] -and $Arguments -notcontains '--overwrite-dns') {
+        return [pscustomobject]@{ ExitCode = 1; Text = 'code: 1003, reason: An A, AAAA, or CNAME record with that host already exists.' }
+    }
+    return [pscustomobject]@{ ExitCode = 0; Text = "INF Added CNAME $($Arguments[-1])$script:fakeSuffix which will route to this tunnel" }
+}
+function Read-Host { $script:fakeAnswer }
+foreach ($case in @(
+        @{ Taken = @(); Suffix = ''; Answer = ''; Expected = 'eco.example.com'; Calls = 1 },
+        @{ Taken = @(); Suffix = '.other.com'; Answer = ''; Expected = ''; Calls = 1 },
+        @{ Taken = @('eco.example.com'); Suffix = ''; Answer = ''; Expected = ''; Calls = 1 },
+        @{ Taken = @('eco.example.com'); Suffix = ''; Answer = 'eco2'; Expected = 'eco2.example.com'; Calls = 2 },
+        @{ Taken = @('eco.example.com'); Suffix = ''; Answer = 'GHI DE'; Expected = 'eco.example.com'; Calls = 2 },
+        @{ Taken = @('eco.example.com'); Suffix = ''; Answer = 'eco-api'; Expected = ''; Calls = 5 })) {
+    $script:fakeCalls = @(); $script:fakeTaken = $case.Taken; $script:fakeSuffix = $case.Suffix; $script:fakeAnswer = $case.Answer
+    $used = ''
+    try { $used = Add-DnsRoute 'tunnel' 'eco.example.com' 'example.com' 'eco-api.example.com' 6>$null } catch { }
+    if ($used -ne $case.Expected -or $script:fakeCalls.Count -ne $case.Calls) { throw "Add-DnsRoute handled this case wrongly: $($case | ConvertTo-Json -Compress)" }
+    if ($case.Answer -ne 'GHI DE' -and @($script:fakeCalls | Where-Object { $_ -contains '--overwrite-dns' }).Count -gt 0) { throw 'Add-DnsRoute must not replace a DNS record without the typed confirmation.' }
+}
+
+# A DATABASE_URL that Windows holds for another program must not reach the server windows.
+$savedDatabaseUrl = $env:DATABASE_URL
+function Invoke-ChildScript { }
+function Get-ActiveAdminCount { 1 }
+$env:DATABASE_URL = 'postgresql://other-program'
+Initialize-ServerDatabase @(8000) '' 6>$null
+if ($env:DATABASE_URL) { throw 'The launchers must ignore a DATABASE_URL of another program.' }
+$env:DATABASE_URL = $savedDatabaseUrl
+
+# The web server must survive the broken addresses that Internet scanners send.
+if (Get-Command 'node.exe' -ErrorAction SilentlyContinue) {
+    $fakeRoot = Join-Path ([IO.Path]::GetTempPath()) "ecoloop-web-$PID"
+    $savedEnvironment = @($env:WEB_BUILD_DIR, $env:WEB_HOST, $env:WEB_PORT)
+    $webServer = $null
+    try {
+        New-Item -ItemType Directory -Force -Path "$fakeRoot\build", "$fakeRoot\build-other" | Out-Null
+        Set-Content -LiteralPath "$fakeRoot\build\index.html" -Value 'home page'
+        Set-Content -LiteralPath "$fakeRoot\build-other\secret.txt" -Value 'secret'
+        $env:WEB_BUILD_DIR = "$fakeRoot\build"; $env:WEB_HOST = '127.0.0.1'; $env:WEB_PORT = "$(Get-FreePort)"
+        $webServer = Start-Process -FilePath 'node.exe' -ArgumentList "`"$(Join-Path $PSScriptRoot 'serve_cra_build.js')`"" -WindowStyle Hidden -PassThru
+        function Get-WebAnswer([string] $path, [string] $scheme) {
+            for ($attempt = 0; $attempt -lt 50; $attempt++) {
+                $client = New-Object Net.Sockets.TcpClient
+                try {
+                    $client.Connect('127.0.0.1', [int] $env:WEB_PORT)
+                    $bytes = [Text.Encoding]::ASCII.GetBytes("GET $path HTTP/1.1`r`nHost: eco.example.com`r`nX-Forwarded-Proto: $scheme`r`nConnection: close`r`n`r`n")
+                    $client.GetStream().Write($bytes, 0, $bytes.Length)
+                    return (New-Object IO.StreamReader $client.GetStream()).ReadToEnd()
+                }
+                catch { Start-Sleep -Milliseconds 200 }
+                finally { $client.Dispose() }
+            }
+            throw 'The web server did not answer.'
+        }
+        foreach ($path in '/%', '/%E0%A4%A', '/..%2fbuild-other%2fsecret.txt', '/%00') {
+            $answer = Get-WebAnswer $path 'https'
+            if (-not $answer.StartsWith('HTTP/1.1 403')) { throw "The web server must refuse ${path}: $answer" }
+        }
+        Assert-Contains (Get-WebAnswer '/students' 'https') 'home page' 'The web server must keep answering after a broken address.'
+        Assert-Contains (Get-WebAnswer '/students?x=1' 'http') 'Location: https://eco.example.com/students?x=1' 'The web server must move plain http visitors to https.'
+    }
+    finally {
+        if ($webServer) { Stop-Process -Id $webServer.Id -Force -ErrorAction SilentlyContinue; $webServer.WaitForExit() }
+        $env:WEB_BUILD_DIR, $env:WEB_HOST, $env:WEB_PORT = $savedEnvironment
+        Remove-Item -LiteralPath $fakeRoot -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
 
 Assert-Contains $gitignore '.runtime/' '.gitignore must ignore generated public URL runtime files.'
 

@@ -8,6 +8,10 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+# Windows PowerShell 5.1 pipes text to psql as ASCII by default, which stores
+# every Vietnamese letter in schema.sql as "?".
+$OutputEncoding = New-Object System.Text.UTF8Encoding $false
+$env:PGCLIENTENCODING = "UTF8"
 
 $ProjectDir = Resolve-Path (Join-Path $PSScriptRoot "..\..")
 $RuntimeDir = Join-Path $ProjectDir ".runtime"
@@ -92,7 +96,9 @@ function Read-PostgresSuperPassword() {
         return $password
     }
 
-    Write-Host "[WARN] Thieu $PostgresPasswordPath."
+    if (-not (Test-Path -LiteralPath $PostgresPasswordPath)) {
+        Write-Host "[WARN] Thieu $PostgresPasswordPath."
+    }
     Write-Host "[INFO] Neu PostgreSQL da cai san, nhap mat khau cua user postgres de script tao database Eco-loop."
     for ($attempt = 1; $attempt -le 3; $attempt++) {
         $securePassword = Read-Host -Prompt "Nhap mat khau PostgreSQL user postgres" -AsSecureString

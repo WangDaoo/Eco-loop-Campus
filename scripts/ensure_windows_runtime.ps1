@@ -260,6 +260,41 @@ function Get-OrCreatePostgresPassword() {
     return $password
 }
 
+function Invoke-PostgresAdminSql([string] $postgresBin, [string] $password, [string] $sql) {
+    $previousPassword = $env:PGPASSWORD
+    $previousPreference = $ErrorActionPreference
+    $env:PGPASSWORD = $password
+    $ErrorActionPreference = 'Continue'
+    try {
+        $sql | & (Join-Path $postgresBin 'psql.exe') -X -h 127.0.0.1 -p 5432 -U postgres -d postgres -v ON_ERROR_STOP=1 -f - > $null 2>&1
+        return $LASTEXITCODE -eq 0
+    }
+    finally {
+        $env:PGPASSWORD = $previousPassword
+        $ErrorActionPreference = $previousPreference
+    }
+}
+
+# winget runs the PostgreSQL installer without --superpassword, which leaves the
+# installer default password 'postgres' instead of the one saved in .runtime.
+function Sync-NewPostgresPassword([string] $postgresBin, [string] $password) {
+    $escapedPassword = $password.Replace("'", "''")
+    # A slow computer can need more than a minute to start the new service.
+    $deadline = (Get-Date).AddSeconds(120)
+    while ((Get-Date) -lt $deadline) {
+        if (Invoke-PostgresAdminSql $postgresBin $password 'SELECT 1;') {
+            return
+        }
+        if (Invoke-PostgresAdminSql $postgresBin 'postgres' "ALTER USER postgres PASSWORD '$escapedPassword';") {
+            Write-Step 'Da thay mat khau mac dinh cua PostgreSQL bang mat khau trong .runtime\postgres_password.txt.'
+            return
+        }
+        Start-Sleep -Seconds 2
+    }
+    Write-Host '[WARN] Chua dat duoc mat khau PostgreSQL. Buoc tao database se hoi mat khau cua user postgres.'
+    Write-Host '[TIP] Bo cai PostgreSQL qua winget dat san mat khau la: postgres'
+}
+
 function Test-JavaForAndroid() {
     if (-not (Test-CommandAvailable 'java')) {
         return $false
@@ -292,6 +327,7 @@ function Ensure-PostgreSQL() {
         $postgresBin = Find-PostgresBin
         if ($postgresBin) {
             Write-Step "PostgreSQL 15 da cai bang winget: $postgresBin"
+            Sync-NewPostgresPassword $postgresBin $password
             return
         }
         throw 'Da cai PostgreSQL 15 bang winget nhung khong tim thay psql.exe. Dong terminal va chay lai.'
@@ -444,6 +480,8 @@ if ($WithAndroid) {
     Ensure-AndroidSdk
 }
 
-Ensure-Cloudflared
+if ($env:ECOLOOP_TUNNEL -ne '0') {
+    Ensure-Cloudflared
+}
 
 Write-Host "[OK] Moi truong da san sang."

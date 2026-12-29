@@ -14,7 +14,7 @@ if "%WEB_PORT%"=="" set "WEB_PORT=3002"
 
 if not exist "%FRONTEND_DIR%\package.json" (
     echo [ERROR] Khong tim thay package.json tai:
-    echo %FRONTEND_DIR%
+    echo "%FRONTEND_DIR%"
     pause
     exit /b 1
 )
@@ -81,18 +81,18 @@ if errorlevel 1 (
 
 if not exist "%WEB_BUILD_DIR%\index.html" (
     echo [ERROR] Khong tim thay index.html trong build moi:
-    echo %WEB_BUILD_DIR%
+    echo "%WEB_BUILD_DIR%"
     pause
     exit /b 1
 )
 
 cd /d "%PROJECT_DIR%"
 
-echo [INFO] Dang mo web public tunnel...
-start "Eco-loop Campus Web Public" powershell -NoExit -ExecutionPolicy Bypass -File "%SCRIPTS_DIR%\run_cloudflared_tunnel.ps1" -Name "Eco-loop Campus Web" -Url "http://%WEB_HOST%:%WEB_PORT%" -OutFile "%RUNTIME_DIR%\web_public_url.txt"
+if not "%ECOLOOP_TUNNEL%"=="0" echo [INFO] Dang mo web public tunnel...
+if not "%ECOLOOP_TUNNEL%"=="0" start "Eco-loop Campus Web Public" powershell -NoExit -ExecutionPolicy Bypass -File "%SCRIPTS_DIR%\run_cloudflared_tunnel.ps1" -Name "Eco-loop Campus Web" -Url "http://%WEB_HOST%:%WEB_PORT%" -OutFile "%RUNTIME_DIR%\web_public_url.txt"
 
 echo [INFO] Web local: http://%WEB_HOST%:%WEB_PORT%
-echo [INFO] Web public URL se hien trong cua so "Eco-loop Campus Web Public".
+if not "%ECOLOOP_TUNNEL%"=="0" echo [INFO] Web public URL se hien trong cua so "Eco-loop Campus Web Public".
 echo [INFO] Nhan Ctrl+C de dung server.
 node "%SCRIPTS_DIR%\serve_cra_build.js"
 

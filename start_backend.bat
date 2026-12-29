@@ -16,7 +16,7 @@ if "%BACKEND_PORT%"=="" set "BACKEND_PORT=8000"
 
 if not exist "%BACKEND_DIR%\app.py" (
     echo [ERROR] Khong tim thay app.py tai:
-    echo %BACKEND_DIR%
+    echo "%BACKEND_DIR%"
     pause
     exit /b 1
 )
@@ -69,13 +69,13 @@ if errorlevel 1 (
     exit /b 1
 )
 
-echo [INFO] Dang mo API public tunnel...
-start "Eco-loop Campus API Public" powershell -NoExit -ExecutionPolicy Bypass -File "%SCRIPTS_DIR%\run_cloudflared_tunnel.ps1" -Name "Eco-loop Campus API" -Url "http://%BACKEND_HOST%:%BACKEND_PORT%" -OutFile "%RUNTIME_DIR%\api_public_url.txt"
+if not "%ECOLOOP_TUNNEL%"=="0" echo [INFO] Dang mo API public tunnel...
+if not "%ECOLOOP_TUNNEL%"=="0" start "Eco-loop Campus API Public" powershell -NoExit -ExecutionPolicy Bypass -File "%SCRIPTS_DIR%\run_cloudflared_tunnel.ps1" -Name "Eco-loop Campus API" -Url "http://%BACKEND_HOST%:%BACKEND_PORT%" -OutFile "%RUNTIME_DIR%\api_public_url.txt"
 
 echo [INFO] Backend local: http://%BACKEND_HOST%:%BACKEND_PORT%
 echo [INFO] API docs local: http://%BACKEND_HOST%:%BACKEND_PORT%/docs
 echo [INFO] PostgreSQL health: http://%BACKEND_HOST%:%BACKEND_PORT%/api/health/db
-echo [INFO] API public URL se hien trong cua so "Eco-loop Campus API Public".
+if not "%ECOLOOP_TUNNEL%"=="0" echo [INFO] API public URL se hien trong cua so "Eco-loop Campus API Public".
 echo [INFO] Nhan Ctrl+C de dung server.
 "%VENV_PY%" -m uvicorn app:app --host %BACKEND_HOST% --port %BACKEND_PORT% --workers 1
 

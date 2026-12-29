@@ -13,6 +13,9 @@ values ('E2E_BIN', 'E2E Bin', 'Tái chế', 'E2E Location', 'ECL-ST-E2E-BIN', 'a
 insert into waste_types (id, name, unit, point_per_unit, status)
 values ('E2E_PAPER', 'Giấy', 'kg', 5, 'active');
 
+insert into duty_shifts (volunteer_id, bin_id, starts_at, ends_at, status, checked_in_at)
+values ('E2E_VOLUNTEER', 'E2E_BIN', now() - interval '1 hour', now() + interval '1 hour', 'checked_in', now());
+
 create temporary table _e2e_submission as
 select create_recycling_submission(
   'E2E_STUDENT',

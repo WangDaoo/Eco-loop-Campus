@@ -219,9 +219,11 @@ Supabase is no longer the runtime database/auth provider. Some Supabase SQL file
 
 ## Deployment and Local URLs
 
-The project can run in three modes:
+The project can run in five modes:
 
 - **Native server mode** for a laptop that runs PostgreSQL + backend + web without Docker.
+- **LAN server mode** for phones and computers on the same Wi-Fi, started with one file: [`start_lan_server.bat`](#lan-server-one-file).
+- **Domain server mode** for phones and computers on any network, on your own domain with addresses that never change: [`start_domain_server.bat`](#domain-server-one-file).
 - **Local developer mode** for separate backend/frontend commands.
 - **Public demo mode** through temporary Cloudflare quick tunnels.
 
@@ -291,6 +293,101 @@ set ADMIN_NAME=Eco-loop Admin
 set ADMIN_PASSWORD=your-password
 setup_server_full.bat
 ```
+
+### LAN Server (one file)
+
+To let every phone and computer on the same Wi-Fi/LAN use one PC as the server, double-click `start_lan_server.bat`, or run it from the project root:
+
+```bat
+start_lan_server.bat
+```
+
+It needs no `set` commands. It:
+
+1. Finds the LAN address of the PC. It reuses the address of the last run while the PC still has it.
+2. Installs Python 3.10, Node.js and PostgreSQL if they are missing.
+3. Opens the web and API ports in Windows Firewall for private network addresses only. Windows asks once; choose **Yes**.
+4. Prepares PostgreSQL and asks for an admin email and password only when the database has no active admin.
+5. Starts the API and the web in two windows and waits until both answer on the LAN address.
+6. Prints the web address, the API address and the command that builds the phone app for this server.
+
+No public tunnel is opened. The first run can take 10-20 minutes because it downloads the libraries. Keep both windows open and do not let the PC sleep.
+
+If the PC has several networks and the wrong one is chosen, pass the address:
+
+```bat
+start_lan_server.bat 192.168.1.20
+```
+
+Give the PC a fixed IP address in the router. The address is built into the phone app, so a new address means a new APK:
+
+```bat
+build_apk_from_api.bat http://192.168.1.20:8000
+```
+
+Limits:
+
+- Browsers allow the camera only on `https://` or `localhost`, so camera features of the web admin work on the server PC but not on other computers in the LAN. The phone app is not affected.
+- Traffic in the LAN is plain HTTP. Use it on a network you trust.
+- The firewall rules stay after the server is closed. When the PC is no longer the server, remove them in an Administrator PowerShell:
+
+```powershell
+Remove-NetFirewallRule -DisplayName "Eco-loop Campus LAN *"
+```
+
+### Domain Server (one file)
+
+To let phones and computers on **any network** (4G, home Wi-Fi, another school) use one PC as the server, use your own domain with a named Cloudflare Tunnel. The addresses never change, so the phone app is built only once.
+
+Before the first run, once:
+
+1. Buy a domain anywhere, for example `example.com`.
+2. Create a free account on [dash.cloudflare.com](https://dash.cloudflare.com), choose **Add a domain** and enter the domain.
+3. Copy the two nameservers Cloudflare shows into the control panel of the shop that sold the domain. If the domain already runs a website or email, check first that Cloudflare imported all its DNS records.
+4. Wait until Cloudflare shows the domain as **Active**. This takes minutes, sometimes hours.
+
+Then double-click `start_domain_server.bat` on the server PC, or run it from the project root:
+
+```bat
+start_domain_server.bat
+```
+
+It:
+
+1. Asks for the domain and suggests `eco.example.com` for the web and `eco-api.example.com` for the API.
+2. Installs Python 3.10, Node.js, PostgreSQL and cloudflared if they are missing.
+3. Opens the Cloudflare page in the browser. Log in, choose the domain and press **Authorize**. Then it creates the tunnel and the two addresses, and deletes the certificate that can manage the account.
+4. Prepares PostgreSQL and asks for an admin email and password only when the database has no active admin.
+5. Starts the API and the web on `127.0.0.1` only. No router port and no firewall rule is needed.
+6. Stops until every admin that still has the default password gets a new one, and warns about other accounts with it. Only then it opens the tunnel.
+7. Opens both addresses through the Internet and tells what is wrong when one does not answer.
+
+Build the phone app once, with the API address it prints:
+
+```bat
+build_apk_from_api.bat https://eco-api.example.com
+```
+
+Later, for example after a reboot, run `start_domain_server.bat` again. It does not ask for the names or the login again and keeps the same addresses. Keep the three windows (API, Web, Tunnel) open and do not let the PC sleep: when this PC is off, the addresses do not answer.
+
+Other names can be given directly:
+
+```bat
+start_domain_server.bat example.com web api
+```
+
+Notes:
+
+- Use one level below the domain (`eco.example.com`, not `eco.school.example.com`): the free Cloudflare certificate covers only that.
+- When an address already exists in Cloudflare, the script changes it only after you type `GHI DE`.
+- `/docs`, `/redoc`, `/openapi.json`, `/db/health` and `/chat` have no login, so the tunnel hides them. They still work on the server PC.
+- Photos in the app open without a login for anyone who has their link. The links are long and random, so do not post them in public.
+- The API does not limit wrong password attempts. Use strong passwords. In Cloudflare, **Security > WAF > Rate limiting rules** can limit requests to `/api/auth/login`.
+- In Cloudflare, turn on **SSL/TLS > Edge Certificates > Always Use HTTPS**. Leave **Under Attack Mode** and **Bot Fight Mode** off for this domain, because the phone app cannot pass their browser check.
+- On this PC do not start `start_backend.bat` or `start_frontend.bat` on their own: they also open a temporary public address that skips the password check and does not hide these paths. Run `start_domain_server.bat` again instead; it closes such addresses.
+- `.runtime\cloudflare` holds the key of the tunnel. Do not share it, and do not copy `.runtime` to a second running server: Cloudflare would split the visitors between both PCs.
+- To move the server to another PC, close it on the old PC, run the file on the new PC with the same domain and type `GHI DE` when asked. The APK stays valid, but the database and `backend\uploads` must be moved separately.
+- To stop using the domain, close the three windows, then delete the tunnel in **Zero Trust > Networks > Tunnels** and its two DNS records.
 
 ### Docker Compose Setup
 
@@ -366,10 +463,14 @@ From project root:
 
 ```bat
 setup_server_full.bat
+start_lan_server.bat
+start_domain_server.bat
 start_docker.bat
 start_backend.bat
 start_frontend.bat
 ```
+
+`start_backend.bat` and `start_frontend.bat` open a public Cloudflare tunnel. Set `ECOLOOP_TUNNEL=0` first to run them without it.
 
 ---
 
@@ -381,7 +482,7 @@ This setup is intended for short demos from another device or network. It expose
 - React admin web through another public `https://*.trycloudflare.com` URL.
 - Web build configured to call the public backend URL.
 
-Quick tunnel URLs are temporary. When a tunnel window is closed or restarted, the URL changes. APKs built with the old URL will not call the new backend.
+Quick tunnel URLs are temporary. When a tunnel window is closed or restarted, the URL changes. APKs built with the old URL will not call the new backend. For permanent addresses on your own domain use [`start_domain_server.bat`](#domain-server-one-file).
 
 ### What the scripts do automatically
 
@@ -474,6 +575,12 @@ For public tunnel:
 EXPO_PUBLIC_API_URL=<api-public-url>
 ```
 
+For your own domain, which never needs a rebuild:
+
+```env
+EXPO_PUBLIC_API_URL=https://eco-api.example.com
+```
+
 Rebuild APK whenever `EXPO_PUBLIC_API_URL` changes.
 
 ### Security notes
@@ -481,8 +588,7 @@ Rebuild APK whenever `EXPO_PUBLIC_API_URL` changes.
 - Do not commit `.env`, `.env.docker`, `.runtime`, logs or secrets.
 - Keep `AUTH_SECRET` private.
 - Do not expose PostgreSQL port `5432` to the public internet.
-- Use HTTPS/domain/named tunnel for long-running public demos.
-- Quick tunnel is not stable enough for a permanent APK API URL.
+- For a long-running public server use `start_domain_server.bat`. A quick tunnel is not stable enough for a permanent APK API URL.
 
 ### Troubleshooting public startup
 
@@ -496,8 +602,13 @@ Rebuild APK whenever `EXPO_PUBLIC_API_URL` changes.
 | Android SDK missing | Use `setup_public_release.bat` with `SETUP_BUILD_APK=1`; it downloads Android command-line SDK and JDK 17 |
 | Backend cannot reach DB | Check `DATABASE_URL` and `/api/health/db` |
 | APK cannot call backend in emulator | Use `http://10.0.2.2:8000`, not `127.0.0.1` |
-| Real phone cannot call backend | Use laptop LAN IP and open Windows Firewall port `8000` |
-| Quick tunnel URL expired | Restart tunnel and rebuild APK if APK uses public URL |
+| Real phone cannot call backend | Start the server with `start_lan_server.bat`, build the APK with the address it prints, and keep the phone on the same Wi-Fi |
+| Quick tunnel URL expired | Restart tunnel and rebuild APK if APK uses public URL, or move to `start_domain_server.bat` |
+| Own domain shows Cloudflare error 1033 or 530 | The server PC is off or the Tunnel window is closed. Run `start_domain_server.bat` again |
+| Own domain shows error 502 | The tunnel works but the API or web window is closed. Run `start_domain_server.bat` again |
+| Own domain shows a certificate error | Cloudflare is still preparing the certificate of a new domain. Wait, up to 24 hours, and check that the name has only one level below the domain |
+| Web on the own domain works but the app does not | Turn off **Under Attack Mode** and **Bot Fight Mode** in Cloudflare, and build the APK with the `https://` API address |
+| Tunnel window cannot connect | The network blocks outgoing port 7844. Use another network or ask its administrator to open it |
 
 ---
 
@@ -550,11 +661,16 @@ Eco-loop-Campus/
     ensure_windows_runtime.ps1
     run_cloudflared_tunnel.ps1
     serve_cra_build.js
+    server_launcher_common.ps1
+    start_domain_server.ps1
+    start_lan_server.ps1
     startup_scripts.test.ps1
   dist/
     ecoloop-campus-mobile-release.apk
   docker-compose.yml
   setup_server_full.bat
+  start_lan_server.bat
+  start_domain_server.bat
   start_docker.bat
   start_backend.bat
   start_frontend.bat
@@ -692,7 +808,7 @@ The mobile app already targets the Eco-loop Campus operation-first model and tal
 
 ## Future Scope
 
-- Replace quick tunnels with a fixed domain or Cloudflare named tunnel.
+- Limit repeated wrong passwords on the login API.
 - Add database backup/restore scripts for laptop server migration.
 - Add production HTTPS reverse proxy.
 - Add Redis/Celery if AI traffic exceeds the in-memory queue design.

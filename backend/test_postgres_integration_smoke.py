@@ -2,6 +2,7 @@ import psycopg
 import pytest
 
 from test_support.postgres import (
+    SCHEMA_PATH,
     SEED_IDS,
     UnsafeTestDatabaseError,
     apply_schema,
@@ -34,6 +35,19 @@ def test_schema_is_idempotent(postgres_test_url, postgres_schema):
 
     assert database_name.endswith("_test")
     assert table_count == 4
+
+
+def test_startup_qr_smoke_sql_matches_the_schema(postgres_test_url, postgres_schema):
+    # init_local_postgres.ps1 runs this file at every start and refuses to start on an error.
+    smoke_sql = SCHEMA_PATH.with_name("smoke_qr_flow.sql").read_text(encoding="utf-8")
+
+    with psycopg.connect(postgres_test_url, autocommit=True) as connection:
+        connection.execute(smoke_sql)
+        leftovers = connection.execute(
+            "select count(*) from users where id like 'E2E%'"
+        ).fetchone()[0]
+
+    assert leftovers == 0
 
 
 def test_seed_and_cleanup_are_confined_to_test_database(

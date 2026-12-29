@@ -366,6 +366,6 @@ if "%APK_BUILT%"=="1" (
 )
 echo.
 echo [NOTE] Link trycloudflare la tunnel tam. Neu tat cua so tunnel hoac restart, URL se doi va can build lai web/APK.
-echo [NOTE] Muon on dinh cho thiet bi bat ky, dung Cloudflare named tunnel/domain co dinh.
+echo [NOTE] Muon on dinh cho thiet bi bat ky, chay start_domain_server.bat voi ten mien rieng.
 echo.
 pause
