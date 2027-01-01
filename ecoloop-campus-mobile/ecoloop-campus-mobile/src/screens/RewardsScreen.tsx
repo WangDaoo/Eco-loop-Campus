@@ -1,12 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Pressable, StyleSheet, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
 import QRCode from 'react-native-qrcode-svg';
 import { AppButton } from '../components/AppButton';
 import { Text } from '../components/AppText';
 import { Badge } from '../components/Badge';
 import type { Tone } from '../components/Badge';
 import { DataEmptyState } from '../components/DataEmptyState';
+import { Icon } from '../components/Icon';
 import { KeyValue } from '../components/List';
 import { MascotImage, Notice } from '../components/Notice';
 import { Screen } from '../components/Screen';
@@ -179,7 +179,7 @@ export default function RewardsScreen() {
           </View>
         </View>
         <View style={styles.balanceIcon}>
-          <Ionicons name="wallet" size={26} color={colors.brand} />
+          <Icon name="wallet" size={26} color={colors.brand} />
         </View>
       </View>
 
@@ -217,7 +217,7 @@ export default function RewardsScreen() {
                   accessibilityLabel={`${reward.title}, ${reward.costPoints.toLocaleString('vi-VN')} điểm`}
                 >
                   <View style={styles.rewardCardIcon}>
-                    <Ionicons name="gift" size={22} color={colors.brand} />
+                    <Icon name="gift" size={22} color={colors.brand} />
                   </View>
                   <Text style={styles.rewardCardTitle} numberOfLines={2}>{reward.title}</Text>
                   {reward.categoryName ? (
@@ -255,7 +255,7 @@ export default function RewardsScreen() {
             {activeRedemption ? (
               <View style={styles.activeQrBlock}>
                 <View style={styles.activeQrHeader}>
-                  <Ionicons name="qr-code" size={18} color={colors.brand} />
+                  <Icon name="qr-code" size={18} color={colors.brand} />
                   <Text style={typeScale.bodyStrong}>{activeRedemption.rewardLabel}</Text>
                 </View>
                 <View style={styles.activeQrCenter}>
@@ -329,7 +329,7 @@ export default function RewardsScreen() {
           <>
             <View style={styles.sheetIconRow}>
               <View style={styles.sheetIcon}>
-                <Ionicons name="gift" size={28} color={colors.brand} />
+                <Icon name="gift" size={28} color={colors.brand} />
               </View>
               <View style={styles.sheetTitleBlock}>
                 <Text style={typeScale.heading}>{selectedVoucher.title}</Text>

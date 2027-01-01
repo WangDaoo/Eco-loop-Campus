@@ -1,10 +1,9 @@
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
 import { BinGroupId, getBinGroupLabel, resolveBinGroupId } from '../services/binGroupPresentation';
 import { binGroupColors, colors, radius } from '../theme/colors';
 import { Text } from './AppText';
-import type { IconName } from './AppButton';
+import { Icon, IconName } from './Icon';
 
 const icons: Record<BinGroupId, IconName> = {
   organic: 'leaf',
@@ -18,7 +17,7 @@ export function BinGroupMark({ group, size = 36 }: { group: string | undefined; 
   const id = resolveBinGroupId(group) ?? 'remain';
   return (
     <View style={[styles.mark, { width: size, height: size, backgroundColor: binGroupColors[id] }]}>
-      <Ionicons name={icons[id]} size={Math.round(size * 0.5)} color="#ffffff" />
+      <Icon name={icons[id]} size={Math.round(size * 0.5)} color="#ffffff" />
     </View>
   );
 }

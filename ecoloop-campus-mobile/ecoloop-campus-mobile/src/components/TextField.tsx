@@ -1,11 +1,10 @@
 import React, { forwardRef, useState } from 'react';
 import { Pressable, StyleSheet, TextInput as NativeTextInput, View } from 'react-native';
 import type { TextInputProps } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
 import { colors, radius, TOUCH_TARGET } from '../theme/colors';
 import { typeScale } from '../theme/typography';
 import { Text, TextInput } from './AppText';
-import type { IconName } from './AppButton';
+import { Icon, IconName } from './Icon';
 
 type TextFieldProps = Omit<TextInputProps, 'style'> & {
   label: string;
@@ -40,7 +39,7 @@ export const TextField = forwardRef<NativeTextInput, TextFieldProps>(function Te
           !editable && styles.boxDisabled,
         ]}
       >
-        {icon ? <Ionicons name={icon} size={19} color={colors.ink3} /> : null}
+        {icon ? <Icon name={icon} size={19} color={colors.ink3} /> : null}
         <TextInput
           ref={ref}
           accessibilityLabel={label}
@@ -73,7 +72,7 @@ export const TextField = forwardRef<NativeTextInput, TextFieldProps>(function Te
             }}
             hitSlop={10}
           >
-            <Ionicons name={revealed ? 'eye-off-outline' : 'eye-outline'} size={20} color={colors.ink2} />
+            <Icon name={revealed ? 'eye-off-outline' : 'eye-outline'} size={20} color={colors.ink2} />
           </Pressable>
         ) : null}
       </View>
@@ -87,7 +86,7 @@ export function FieldMessage({ error, helper }: { error?: string; helper?: strin
   if (error) {
     return (
       <View style={styles.message} accessibilityLiveRegion="polite">
-        <Ionicons name="alert-circle" size={15} color={colors.danger} style={styles.messageIcon} />
+        <Icon name="alert-circle" size={15} color={colors.danger} style={styles.messageIcon} />
         <Text style={[styles.helper, styles.errorText]}>{error}</Text>
       </View>
     );

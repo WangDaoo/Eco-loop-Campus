@@ -1,9 +1,8 @@
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
 import { colors, radius } from '../theme/colors';
 import { Text } from './AppText';
-import type { IconName } from './AppButton';
+import { Icon, IconName } from './Icon';
 
 /** Khớp với SubmissionStatusTone và PredictionStatusTone để truyền thẳng kết quả hàm trình bày. */
 export type Tone = 'success' | 'warning' | 'danger' | 'info' | 'muted';
@@ -21,7 +20,7 @@ export function Badge({ label, tone = 'muted', icon }: { label: string; tone?: T
   const iconName = icon === false ? undefined : icon ?? look.icon;
   return (
     <View style={[styles.badge, { backgroundColor: look.background, borderColor: look.border }]}>
-      {iconName ? <Ionicons name={iconName} size={13} color={look.text} /> : null}
+      {iconName ? <Icon name={iconName} size={13} color={look.text} /> : null}
       {/* Hai dòng: nhãn trạng thái bị cắt giữa chừng thì mất nghĩa khi phóng to chữ. */}
       <Text style={[styles.text, { color: look.text }]} numberOfLines={2}>{label}</Text>
     </View>

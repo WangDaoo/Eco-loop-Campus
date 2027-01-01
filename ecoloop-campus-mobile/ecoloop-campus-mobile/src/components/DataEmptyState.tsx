@@ -1,6 +1,6 @@
 import React from 'react';
 import { useAppContext } from '../context/AppContext';
-import type { IconName } from './AppButton';
+import type { IconName } from './Icon';
 import { EmptyState, LoadingState, type MascotName } from './Notice';
 
 /**

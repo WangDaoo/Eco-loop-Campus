@@ -1,9 +1,9 @@
 import React from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../theme/colors';
 import { typeScale } from '../theme/typography';
 import { Text } from './AppText';
+import { Icon } from './Icon';
 import { getSyncStatusCopy } from './syncStatusCopy';
 
 type SyncSource = 'backend';
@@ -24,7 +24,7 @@ export function SyncStatusBadge({
 
   return (
     <View style={styles.bar} accessibilityRole="alert" accessibilityLabel={`${copy.title}. ${copy.detail}`}>
-      <Ionicons name="cloud-offline-outline" size={18} color={colors.warn} />
+      <Icon name="cloud-offline-outline" size={18} color={colors.warn} />
       <Text style={styles.detail} numberOfLines={2}>{copy.detail}</Text>
       {onRetry ? (
         <Pressable accessibilityRole="button" onPress={() => void onRetry()} hitSlop={12} style={({ pressed }) => pressed && styles.pressed}>

@@ -1,8 +1,8 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Linking, Pressable, StyleSheet, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
-import { Ionicons } from '@expo/vector-icons';
 import { useAppContext } from '../context/AppContext';
+import { Icon } from '../components/Icon';
 import { Screen } from '../components/Screen';
 import { UserAvatar, resolveAvatarOption } from '../components/UserAvatar';
 import { getUserLeaderboardRank } from '../services/leaderboard';
@@ -208,7 +208,7 @@ export default function ProfileScreen({ navigation }: any) {
         >
           <UserAvatar avatarKey={user.avatarKey} avatarUrl={user.avatarUrl} avatarOptions={avatarOptions} size={84} />
           <View style={styles.editOverlay}>
-            <Ionicons name="pencil" size={14} color={colors.onBrand} />
+            <Icon name="pencil" size={14} color={colors.onBrand} />
           </View>
         </Pressable>
 

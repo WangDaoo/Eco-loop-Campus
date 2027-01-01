@@ -1,11 +1,11 @@
 import React from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
 import { colors, radius, raised } from '../theme/colors';
 import { typeScale } from '../theme/typography';
-import { AppButton, IconName } from './AppButton';
+import { AppButton } from './AppButton';
 import { Text } from './AppText';
 import { Tone, toneLooks } from './Badge';
+import { Icon, IconName } from './Icon';
 import { Mascot } from './Mascot';
 
 /** Thông báo nằm trong trang: nói chuyện gì xảy ra và làm gì tiếp theo. */
@@ -30,7 +30,7 @@ export function Notice({
       accessibilityRole={tone === 'danger' || tone === 'warning' ? 'alert' : undefined}
       style={[styles.notice, { backgroundColor: look.background, borderColor: look.border }]}
     >
-      <Ionicons name={icon ?? (tone === 'warning' ? 'alert-circle' : look.icon)} size={20} color={look.text} style={styles.noticeIcon} />
+      <Icon name={icon ?? (tone === 'warning' ? 'alert-circle' : look.icon)} size={20} color={look.text} style={styles.noticeIcon} />
       <View style={styles.noticeBody}>
         <Text style={[typeScale.label, styles.noticeTitle, { color: look.text }]}>{title}</Text>
         {message ? <Text style={[typeScale.caption, { color: colors.ink2 }]}>{message}</Text> : null}
@@ -78,7 +78,7 @@ export function EmptyState({
         <MascotImage name={mascot} />
       ) : (
         <View style={styles.emptyIcon}>
-          <Ionicons name={icon} size={24} color={colors.brand} />
+          <Icon name={icon} size={24} color={colors.brand} />
         </View>
       )}
       <Text style={[typeScale.bodyStrong, styles.center]}>{title}</Text>

@@ -1,10 +1,10 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, StyleSheet, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, EDGE, radius } from '../theme/colors';
 import { typeScale } from '../theme/typography';
 import { Text } from './AppText';
+import { Icon } from './Icon';
 import { BOTTOM_TAB_BAR_HEIGHT } from './layoutMetrics';
 
 type Toast = { id: number; message: string; tone: 'success' | 'info' };
@@ -47,7 +47,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       {toast ? (
         <Animated.View pointerEvents="none" style={[styles.host, { bottom: insets.bottom + BOTTOM_TAB_BAR_HEIGHT + 12, opacity }]}>
           <View style={styles.toast} accessibilityLiveRegion="polite">
-            <Ionicons name={toast.tone === 'success' ? 'checkmark-circle' : 'information-circle'} size={20} color={colors.sky} />
+            <Icon name={toast.tone === 'success' ? 'checkmark-circle' : 'information-circle'} size={20} color={colors.sky} />
             <Text style={styles.text}>{toast.message}</Text>
           </View>
         </Animated.View>

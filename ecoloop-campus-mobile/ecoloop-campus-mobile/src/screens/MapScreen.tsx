@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Ionicons } from '@expo/vector-icons';
 import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
+import { Icon } from '../components/Icon';
 import { Screen, DEFAULT_BOTTOM_CLEARANCE } from '../components/Screen';
 import { CampusLeafletMap } from '../components/CampusLeafletMap';
 import { AppButton } from '../components/AppButton';
@@ -132,7 +132,7 @@ export default function MapScreen() {
             hitSlop={{ top: 4, bottom: 4 }}
             style={[styles.chip, acceptingOnly && styles.chipActive]}
           >
-            <Ionicons name={acceptingOnly ? 'checkmark-circle' : 'checkmark-circle-outline'} size={17} color={acceptingOnly ? colors.sky : colors.brand} />
+            <Icon name={acceptingOnly ? 'checkmark-circle' : 'checkmark-circle-outline'} size={17} color={acceptingOnly ? colors.sky : colors.brand} />
             <Text style={[styles.chipText, acceptingOnly && styles.chipTextActive]}>Đang nhận rác</Text>
           </Pressable>
           <View style={styles.chipDivider} />

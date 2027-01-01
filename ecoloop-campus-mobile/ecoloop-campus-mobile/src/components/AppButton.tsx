@@ -1,10 +1,9 @@
 import React from 'react';
 import { ActivityIndicator, Pressable, StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
 import { colors, EDGE, radius, TOUCH_TARGET } from '../theme/colors';
 import { Text } from './AppText';
+import { Icon, IconName } from './Icon';
 
-export type IconName = keyof typeof Ionicons.glyphMap;
 export type ButtonVariant = 'primary' | 'light' | 'danger' | 'ghost';
 
 type AppButtonProps = {
@@ -59,7 +58,7 @@ export function AppButton({
       {loading ? (
         <ActivityIndicator size="small" color={look.text} />
       ) : icon ? (
-        <Ionicons name={icon} size={size === 'sm' ? 17 : 19} color={look.text} />
+        <Icon name={icon} size={size === 'sm' ? 17 : 19} color={look.text} />
       ) : null}
       <Text
         style={[styles.text, size === 'sm' && styles.smallText, { color: look.text }]}
@@ -102,7 +101,7 @@ export function IconButton({
         disabled && styles.iconDisabled,
       ]}
     >
-      <Ionicons name={icon} size={21} color={colors.ink2} />
+      <Icon name={icon} size={21} color={colors.ink2} />
       {badge ? <View style={styles.dot} /> : null}
     </Pressable>
   );

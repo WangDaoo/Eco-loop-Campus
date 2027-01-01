@@ -1,10 +1,9 @@
 import React from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
 import { colors, radius, raised, TOUCH_TARGET } from '../theme/colors';
 import { typeScale } from '../theme/typography';
 import { Text } from './AppText';
-import type { IconName } from './AppButton';
+import { Icon, IconName } from './Icon';
 
 /** Khung danh sách. card: các ListRow con cách nhau bằng một đường kẻ. pills: mỗi hàng là một nút bạc hà riêng. */
 export function ListGroup({ children, variant = 'card' }: { children: React.ReactNode; variant?: 'card' | 'pills' }) {
@@ -62,7 +61,7 @@ export function ListRow({
     <>
       {leading ?? (icon ? (
         <View style={[styles.icon, danger && styles.iconDanger]}>
-          <Ionicons name={icon} size={19} color={danger ? colors.danger : colors.brand} />
+          <Icon name={icon} size={19} color={danger ? colors.danger : colors.brand} />
         </View>
       ) : null)}
       <View style={styles.body}>
@@ -71,8 +70,8 @@ export function ListRow({
         {meta ? <Text style={styles.meta} numberOfLines={1}>{meta}</Text> : null}
       </View>
       {trailing ? <View style={styles.trailing}>{trailing}</View> : null}
-      {selected ? <Ionicons name="checkmark-circle" size={22} color={colors.leafStrong} /> : null}
-      {showChevron ? <Ionicons name="chevron-forward" size={17} color={colors.ink3} /> : null}
+      {selected ? <Icon name="checkmark-circle" size={22} color={colors.leafStrong} /> : null}
+      {showChevron ? <Icon name="chevron-forward" size={17} color={colors.ink3} /> : null}
     </>
   );
 

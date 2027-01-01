@@ -17,6 +17,7 @@
                              "bundleIdentifier":  "com.ecoloopcampus.mobile",
                              "supportsTablet":  true,
                              "infoPlist":  {
+                                               "CFBundleDisplayName":  "Eco-loop",
                                                "CFBundleDevelopmentRegion":  "vi",
                                                "ITSAppUsesNonExemptEncryption":  false,
                                                "NSMicrophoneUsageDescription":  "Eco-loop Campus không ghi âm. iOS chỉ hỏi quyền này khi quay video bằng camera."

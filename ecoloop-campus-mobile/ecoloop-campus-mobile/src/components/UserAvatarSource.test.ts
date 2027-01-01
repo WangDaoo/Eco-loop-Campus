@@ -30,3 +30,11 @@ test('UserAvatar M3: retries failed image loads with backoff before showing draw
   assert.match(source, /retryKey/);
   assert.match(source, /finallyFailed/);
 });
+
+test('UserAvatar shows the drawn face while it retries, not an empty frame', () => {
+  assert.match(source, /setWaitingRetry\(true\);\s*const delay/);
+  assert.match(source, /\{!showImage \|\| waitingRetry \? \([\s\S]*?<DefaultFace option=\{option\} \/>/);
+  // Tải được ảnh thì bỏ mặt vẽ, nếu không nó lộ ra dưới ảnh có nền trong suốt.
+  assert.match(source, /const handleLoad = \(\) => setWaitingRetry\(false\)/);
+  assert.equal(source.match(/onLoad=\{handleLoad\}/g)?.length, 2);
+});

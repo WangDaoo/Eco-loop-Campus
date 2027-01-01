@@ -1,8 +1,8 @@
 import React, { memo } from 'react';
 import { Animated, StyleSheet, View } from 'react-native';
 import Svg, { Circle, Ellipse, G, Path, Rect } from 'react-native-svg';
-import { Ionicons } from '@expo/vector-icons';
 import { binGroupColors, colors } from '../theme/colors';
+import { Icon } from './Icon';
 import { badgeTrack, binSpots, flightTracks, lidTrack, tosses } from './loginSceneLayout';
 import type { BinGroup, LoginSceneLayout, TossItem } from './loginSceneLayout';
 import type { Intro } from './LoginSceneMotion';
@@ -188,7 +188,7 @@ export const LoginSceneBins = memo(function LoginSceneBins({
               { opacity: weight, transform: [{ scale: pop }] },
             ]}
           >
-            <Ionicons name="checkmark-sharp" size={badge * 0.72} color={colors.leafStrong} />
+            <Icon name="checkmark-sharp" size={badge * 0.72} color={colors.leafStrong} />
           </Animated.View>
         );
       })}

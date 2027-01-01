@@ -1,11 +1,10 @@
 import React from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { BottomTabBarProps } from '@react-navigation/bottom-tabs';
-import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors } from '../theme/colors';
 import { Text } from './AppText';
-import type { IconName } from './AppButton';
+import { Icon, IconName } from './Icon';
 import { BOTTOM_TAB_BAR_HEIGHT } from './layoutMetrics';
 
 type TabLook = { label: string; icon: IconName };
@@ -69,7 +68,7 @@ export function CustomTabBar({ state, descriptors, navigation }: BottomTabBarPro
               style={({ pressed }) => [styles.navItem, pressed && styles.pressed]}
             >
               <View style={[styles.iconWrapper, isFocused && styles.iconWrapperActive, isScan && styles.iconWrapperScan]}>
-                <Ionicons
+                <Icon
                   name={tab.icon}
                   size={isFocused ? 26 : 23}
                   color={isScan ? colors.onBrand : colors.brand}

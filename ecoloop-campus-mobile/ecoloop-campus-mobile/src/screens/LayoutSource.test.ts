@@ -15,7 +15,7 @@ function styleBlock(source: string, styleName: string) {
 
 test('RewardsScreen balance is visible at top and uses vector icons', () => {
   const source = sourceOf('RewardsScreen.tsx');
-  assert.match(source, /Ionicons/);
+  assert.match(source, /<Icon name=/);
   // Số dư phải hiển thị bằng toLocaleString
   assert.match(source, /points\.toLocaleString\('vi-VN'\)/);
   // Không dùng màu cũ đã bỏ

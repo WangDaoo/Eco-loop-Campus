@@ -1,9 +1,9 @@
 import React, { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../theme/colors';
 import { typeScale } from '../theme/typography';
 import { Text } from './AppText';
+import { Icon } from './Icon';
 import { ListGroup, ListRow } from './List';
 import { EmptyState } from './Notice';
 import { Sheet } from './Sheet';
@@ -71,7 +71,7 @@ export function SelectField({
           <Text style={[typeScale.body, !selected && styles.placeholder]} numberOfLines={1}>{selected?.label ?? placeholder}</Text>
           {selected?.description ? <Text style={styles.description} numberOfLines={1}>{selected.description}</Text> : null}
         </View>
-        <Ionicons name="chevron-down" size={18} color={colors.ink2} />
+        <Icon name="chevron-down" size={18} color={colors.ink2} />
       </Pressable>
       <FieldMessage error={error} helper={helper} />
 

@@ -1,11 +1,11 @@
 import React, { useState } from 'react';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import { AppButton, IconName } from '../components/AppButton';
+import { AppButton } from '../components/AppButton';
 import { Strong, Text } from '../components/AppText';
 import { Badge } from '../components/Badge';
 import { DataEmptyState } from '../components/DataEmptyState';
+import { Icon, IconName } from '../components/Icon';
 import { InboxButton } from '../components/InboxButton';
 import { Screen } from '../components/Screen';
 import { ProgressBar } from '../components/SegmentedControl';
@@ -200,7 +200,7 @@ function Shortcut({ icon, label, onPress }: { icon: IconName; label: string; onP
   return (
     <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [styles.shortcut, pressed && styles.shortcutPressed]}>
       <View style={styles.shortcutIcon}>
-        <Ionicons name={icon} size={21} color={colors.brand} />
+        <Icon name={icon} size={21} color={colors.brand} />
       </View>
       {/* M36: cho phép thu nhỏ chữ tự động khi text size hệ thống lớn ở màn hình 360dp */}
       <Text
