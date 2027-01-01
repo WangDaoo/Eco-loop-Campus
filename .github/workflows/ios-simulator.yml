@@ -1,0 +1,73 @@
+name: iOS simulator
+
+# Builds the mobile app for the iPhone simulator and photographs its screens.
+# The result is not signed: it runs on a simulator only, never on a real iPhone.
+# The repository is public, so logs and artifacts are public too. Use no secrets here.
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - 'feat/ios-**'
+    paths:
+      - '.github/workflows/ios-simulator.yml'
+      - 'scripts/ios/**'
+      - 'ecoloop-campus-mobile/**'
+      - 'backend/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-simulator-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  MOBILE_DIR: ecoloop-campus-mobile/ecoloop-campus-mobile
+  DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
+
+jobs:
+  build:
+    name: Build the app
+    runs-on: macos-15
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The only LFS file is the Android APK, which this build does not need.
+          lfs: false
+          persist-credentials: false
+
+      - name: Look for an app built from the same sources
+        id: app-cache
+        uses: actions/cache@v6
+        with:
+          path: build/ios/EcoloopCampus-simulator.zip
+          key: ios-app-v1-xcode16.4-${{ hashFiles('scripts/ios/build_simulator_app.sh', 'ecoloop-campus-mobile/ecoloop-campus-mobile/package-lock.json', 'ecoloop-campus-mobile/ecoloop-campus-mobile/app.json', 'ecoloop-campus-mobile/ecoloop-campus-mobile/metro.config.js', 'ecoloop-campus-mobile/ecoloop-campus-mobile/App.tsx', 'ecoloop-campus-mobile/ecoloop-campus-mobile/src/**') }}
+
+      - uses: actions/setup-node@v7
+        if: steps.app-cache.outputs.cache-hit != 'true'
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: ${{ env.MOBILE_DIR }}/package-lock.json
+
+      - name: Build for the simulator
+        if: steps.app-cache.outputs.cache-hit != 'true'
+        run: bash scripts/ios/build_simulator_app.sh
+
+      - name: Keep the build log
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ios-build-log
+          path: build/ios/*.log
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ios-simulator-app
+          path: build/ios/EcoloopCampus-simulator.zip
+          if-no-files-found: error
+          retention-days: 30
