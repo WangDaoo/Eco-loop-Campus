@@ -15,7 +15,14 @@ name: 07-gui-rac
 - waitForAnimationToEnd:
     timeout: 4000
 - takeScreenshot: 51-may-quet-tram
+# The fixed footer covers this button on a small screen.
+- scrollUntilVisible:
+    element: "Đóng máy quét"
+    centerElement: true
 - tapOn: "Đóng máy quét"
+- scrollUntilVisible:
+    element: "Quét mã trên thùng"
+    direction: UP
 - tapOn: "Hoặc chọn từ danh sách:.*"
 - waitForAnimationToEnd:
     timeout: 3000
@@ -57,6 +64,12 @@ name: 07-gui-rac
 - waitForAnimationToEnd:
     timeout: 3000
 - takeScreenshot: 54-ai-goi-y
+# There is no such button when the suggestion is already the selected waste type.
+- scrollUntilVisible:
+    element: "Dùng gợi ý: .*"
+    centerElement: true
+    timeout: 10000
+    optional: true
 - runFlow:
     when:
       visible: "Dùng gợi ý: .*"
@@ -78,3 +91,30 @@ name: 07-gui-rac
 - waitForAnimationToEnd:
     timeout: 3000
 - takeScreenshot: 57-phan-hoi
+# The photo just sent must load back from the server.
+- tapOn:
+    text: "Trang chủ"
+    index: -1
+- scrollUntilVisible:
+    element: "Lịch sử"
+    centerElement: true
+- tapOn: "Lịch sử"
+- extendedWaitUntil:
+    visible: "Lịch sử của bạn"
+    timeout: 15000
+- tapOn:
+    text: ".+, Chờ tình nguyện viên"
+    index: 0
+- extendedWaitUntil:
+    visible: "Chi tiết lượt tái chế"
+    timeout: 10000
+- scrollUntilVisible:
+    element: "Xem ảnh minh chứng"
+- tapOn: "Xem ảnh minh chứng"
+- extendedWaitUntil:
+    visible: ".*Chạm để đóng.*"
+    timeout: 10000
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: 59-anh-vua-gui
+- assertNotVisible: ".*Không tải được ảnh.*"

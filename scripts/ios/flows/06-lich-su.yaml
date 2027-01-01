@@ -32,3 +32,13 @@ name: 06-lich-su
 - waitForAnimationToEnd:
     timeout: 3000
 - takeScreenshot: 43-chi-tiet-luot
+- scrollUntilVisible:
+    element: "Xem ảnh minh chứng"
+- tapOn: "Xem ảnh minh chứng"
+- extendedWaitUntil:
+    visible: ".*Chạm để đóng.*"
+    timeout: 10000
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: 44-anh-minh-chung
+- assertNotVisible: ".*Không tải được ảnh.*"

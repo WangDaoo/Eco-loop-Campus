@@ -23,6 +23,8 @@ name: 01-truoc-dang-nhap
     visible: "Không đăng nhập được.*"
     timeout: 30000
 - takeScreenshot: 06-dang-nhap-sai
+- scrollUntilVisible:
+    element: "Quên mật khẩu"
 - tapOn: "Quên mật khẩu"
 - extendedWaitUntil:
     visible: "Gửi mã qua email"
@@ -31,7 +33,6 @@ name: 01-truoc-dang-nhap
 - tapOn: "Quay lại đăng nhập"
 - scrollUntilVisible:
     element: "Tạo tài khoản"
-    centerElement: true
 - tapOn: "Tạo tài khoản"
 - extendedWaitUntil:
     visible: "Đã có tài khoản.*"

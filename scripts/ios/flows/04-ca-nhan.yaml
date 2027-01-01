@@ -18,7 +18,10 @@ name: 04-ca-nhan
 - waitForAnimationToEnd:
     timeout: 3000
 - takeScreenshot: 22-doi-mat-khau
-- tapOn: "Mật khẩu hiện tại"
+# The label above the field has the same text, so take the last match.
+- tapOn:
+    text: "Mật khẩu hiện tại"
+    index: -1
 - inputText: "abc"
 - takeScreenshot: 23-doi-mat-khau-ban-phim
 - runFlow: common/open-student.yaml

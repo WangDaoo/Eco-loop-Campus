@@ -13,6 +13,17 @@ name: 08-tu-choi-quyen
 - tapOn:
     text: "Gửi rác"
     index: -1
+- extendedWaitUntil:
+    visible: "(Quét mã trên thùng|Mã QR của bạn)"
+    timeout: 15000
+# The tab shows the QR code of the previous flow until another submission is started.
+- runFlow:
+    when:
+      visible: "Mã QR của bạn"
+    commands:
+      - scrollUntilVisible:
+          element: "Gửi lượt khác"
+      - tapOn: "Gửi lượt khác"
 - scrollUntilVisible:
     element: "Chụp ảnh rác"
     centerElement: true

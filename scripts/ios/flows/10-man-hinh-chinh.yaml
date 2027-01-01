@@ -1,0 +1,17 @@
+appId: com.ecoloopcampus.mobile
+name: 10-man-hinh-chinh
+---
+# Shows the icon and its name on the phone's home screen.
+- launchApp
+- pressKey: Home
+- waitForAnimationToEnd:
+    timeout: 3000
+- runFlow:
+    when:
+      notVisible: "Eco-loop"
+    commands:
+      - swipe:
+          direction: LEFT
+      - waitForAnimationToEnd:
+          timeout: 3000
+- takeScreenshot: 70-man-hinh-chinh
