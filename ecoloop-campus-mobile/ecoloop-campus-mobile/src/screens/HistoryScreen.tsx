@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Image, Modal, Pressable, StyleSheet, View } from 'react-native';
+import { Modal, Pressable, StyleSheet, View } from 'react-native';
 import QRCode from 'react-native-qrcode-svg';
 import { AppButton } from '../components/AppButton';
 import { Text } from '../components/AppText';
@@ -7,6 +7,7 @@ import { Badge } from '../components/Badge';
 import { DataEmptyState } from '../components/DataEmptyState';
 import { EmptyState } from '../components/Notice';
 import { KeyValue } from '../components/List';
+import { RemoteImage } from '../components/RemoteImage';
 import { Screen } from '../components/Screen';
 import { SegmentedControl } from '../components/SegmentedControl';
 import { Sheet } from '../components/Sheet';
@@ -373,7 +374,8 @@ export default function HistoryScreen({ navigation }: any) {
                       <Text style={styles.proofErrorText}>Lỗi</Text>
                     </View>
                   ) : (
-                    <Image source={{ uri: item.proofImage.imageUrl }}
+                    <RemoteImage
+                      uri={item.proofImage.imageUrl}
                       style={styles.proofThumbnail}
                       onError={() => setProofError(prev => ({ ...prev, [item.id]: true }))}
                     />
@@ -408,9 +410,10 @@ export default function HistoryScreen({ navigation }: any) {
                   <Text style={styles.previewErrorText}>Không tải được ảnh</Text>
                 </View>
               ) : (
-                <Image
-                  source={{ uri: proofPreviewRecord.imageUrl }}
+                <RemoteImage
+                  uri={proofPreviewRecord.imageUrl}
                   style={styles.previewImage}
+                  resizeMode="contain"
                   onError={() => setProofError(prev => ({ ...prev, [`viewer_${proofPreviewRecord.imageUrl}`]: true }))}
                 />
               )
@@ -520,7 +523,6 @@ const styles = StyleSheet.create({
     height: 360,
     borderRadius: radius.md,
     backgroundColor: colors.skySoft,
-    resizeMode: 'contain',
   },
   previewErrorBox: {
     alignItems: 'center',

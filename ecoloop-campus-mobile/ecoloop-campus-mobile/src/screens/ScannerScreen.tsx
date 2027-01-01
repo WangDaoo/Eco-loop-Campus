@@ -13,6 +13,7 @@ import { Card, SectionHeader } from '../components/Card';
 import { DataEmptyState } from '../components/DataEmptyState';
 import { ListGroup, ListRow } from '../components/List';
 import { MascotImage, Notice } from '../components/Notice';
+import { RemoteImage } from '../components/RemoteImage';
 import { Screen } from '../components/Screen';
 import { Sheet } from '../components/Sheet';
 import { TextField } from '../components/TextField';
@@ -631,12 +632,7 @@ export default function ScannerScreen() {
                     <Text style={[typeScale.label, { color: colors.ink2 }]}>
                       {selectedSubmission.proofImage.uploadedBy === currentUser.id ? 'Ảnh minh chứng đã lưu' : 'Ảnh sinh viên'}
                     </Text>
-                    <Image
-                      source={{ uri: selectedSubmission.proofImage.imageUrl }}
-                      style={styles.submissionPhoto}
-                      resizeMode="cover"
-                      onError={() => undefined}
-                    />
+                    <RemoteImage uri={selectedSubmission.proofImage.imageUrl} style={styles.submissionPhoto} />
                   </View>
                 ) : null}
 

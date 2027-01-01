@@ -35,7 +35,7 @@ test('HistoryScreen keeps Vietnamese UI text readable', () => {
 test('HistoryScreen shows proof images visually instead of raw URLs', () => {
   assert.match(source, /proofPreviewRecord/);
   assert.match(source, /Ảnh minh chứng/);
-  assert.match(source, /Image source=\{\{ uri: item\.proofImage\.imageUrl \}\}/);
+  assert.match(source, /<RemoteImage\s+uri=\{item\.proofImage\.imageUrl\}/);
   assert.doesNotMatch(source, /Ảnh chứng minh: \{item\.proofImage\.imageUrl\}/);
 });
 

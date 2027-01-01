@@ -14,8 +14,10 @@ test('UserAvatar scales its frame and stays inside its box so small avatars do n
 });
 
 test('UserAvatar keeps downloaded SVG presets so avatars do not blink on every screen', () => {
-  assert.match(source, /const svgCache = new Map<string, string>\(\)/);
-  assert.doesNotMatch(source, /SvgUri/);
+  const remoteImage = readFileSync(join(__dirname, 'RemoteImage.tsx'), 'utf8');
+  assert.match(source, /<CachedSvg uri=\{imageUri\} retryKey=\{retryKey\}/);
+  assert.match(remoteImage, /const svgCache = new Map<string, string>\(\)/);
+  assert.doesNotMatch(source, /<SvgUri/);
 });
 
 test('UserAvatar M3: no avatarKey → drawn default face, not a random preset picture', () => {

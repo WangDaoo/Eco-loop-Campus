@@ -1,9 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Image, StyleSheet, View } from 'react-native';
-import { Svg, SvgXml, fetchText, Rect, Path, Circle, Ellipse } from 'react-native-svg';
+import { Svg, Rect, Path, Circle, Ellipse } from 'react-native-svg';
 import { DEFAULT_AVATAR_PRESETS, visibleAvatarPresets } from '../data/avatarPresets';
 import { colors } from '../theme/colors';
 import { AvatarPreset } from '../types';
+import { CachedSvg, isSvgUri } from './RemoteImage';
 
 export type AvatarOption = AvatarPreset;
 
@@ -14,34 +15,7 @@ export function resolveAvatarOption(avatarKey?: string, avatarOptions: AvatarOpt
   return options.find(option => option.key === avatarKey) || options[0] || AVATAR_OPTIONS[0];
 }
 
-/** Ảnh mẫu đã tải, dùng lại giữa các màn để avatar không nháy trống mỗi lần mở. */
-const svgCache = new Map<string, string>();
-
 const MAX_LOAD_RETRIES = 2; // 3 lần thử tổng cộng (0, 1, 2)
-
-type CachedSvgProps = { uri: string; retryKey: number; onLoad: () => void; onError: () => void };
-
-function CachedSvg({ uri, retryKey, onLoad, onError }: CachedSvgProps) {
-  const [xml, setXml] = useState<string | null>(() => svgCache.get(uri) ?? null);
-  useEffect(() => {
-    const cached = svgCache.get(uri);
-    setXml(cached ?? null);
-    if (cached) return;
-    let active = true;
-    fetchText(uri)
-      .then(text => {
-        svgCache.set(uri, text);
-        if (!active) return;
-        setXml(text);
-        onLoad();
-      })
-      .catch(() => { if (active) onError(); });
-    return () => { active = false; };
-    // retryKey thay đổi khi thử lại; onLoad và onError chỉ báo kết quả, không cần phụ thuộc.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [uri, retryKey]);
-  return xml ? <SvgXml xml={xml} width="100%" height="100%" onError={onError} /> : null;
-}
 
 function DefaultFace({ option }: { option: AvatarOption }) {
   return (
@@ -106,8 +80,7 @@ export function UserAvatar({ avatarKey, avatarUrl, avatarOptions, size = 224 }: 
   };
 
   const showImage = Boolean(imageUri) && !finallyFailed;
-  // Image của React Native không đọc được SVG, trong khi ảnh mẫu của trường là SVG.
-  const isSvg = /\.svg(\?|$)/i.test(imageUri ?? '');
+  const isSvg = isSvgUri(imageUri);
   // Khung co theo cỡ avatar và nằm trọn trong ô size x size, nên không đè lên phần tử bên cạnh.
   const frameRadius = Math.round(size * 0.26);
 
