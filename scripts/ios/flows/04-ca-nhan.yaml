@@ -1,0 +1,51 @@
+appId: com.ecoloopcampus.mobile
+name: 04-ca-nhan
+---
+- runFlow: common/open-student.yaml
+- tapOn:
+    text: "Cá nhân"
+    index: -1
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 20-ca-nhan
+- scrollUntilVisible:
+    element: "Đăng xuất"
+- takeScreenshot: 21-ca-nhan-cuoi-trang
+- tapOn: "Đổi mật khẩu"
+- extendedWaitUntil:
+    visible: "Lưu mật khẩu"
+    timeout: 10000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 22-doi-mat-khau
+- tapOn: "Mật khẩu hiện tại"
+- inputText: "abc"
+- takeScreenshot: 23-doi-mat-khau-ban-phim
+- runFlow: common/open-student.yaml
+- tapOn:
+    text: "Cá nhân"
+    index: -1
+- scrollUntilVisible:
+    element: "Giới thiệu ứng dụng"
+- tapOn: "Giới thiệu ứng dụng"
+- extendedWaitUntil:
+    visible: "Về Eco-loop Campus"
+    timeout: 10000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 24-gioi-thieu
+- tapOn: "Quay lại"
+- scrollUntilVisible:
+    element:
+      text: "Đổi ảnh đại diện"
+      index: 0
+    direction: UP
+- tapOn:
+    text: "Đổi ảnh đại diện"
+    index: 0
+- extendedWaitUntil:
+    visible: "Chọn ảnh đại diện"
+    timeout: 10000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 25-doi-anh

@@ -1,0 +1,39 @@
+appId: com.ecoloopcampus.mobile
+name: 01-truoc-dang-nhap
+---
+- launchApp:
+    clearState: true
+    clearKeychain: true
+- takeScreenshot: 01-mo-app
+- extendedWaitUntil:
+    visible: "Quên mật khẩu"
+    timeout: 60000
+- takeScreenshot: 02-dang-nhap-sinh-vien
+- tapOn: "Tình nguyện viên"
+- takeScreenshot: 03-dang-nhap-tinh-nguyen-vien
+- tapOn: "Sinh viên"
+- tapOn: "ten@utehy.edu.vn"
+- inputText: ${STUDENT_EMAIL}
+- takeScreenshot: 04-dang-nhap-ban-phim
+- pressKey: Enter
+- inputText: "sai-mat-khau"
+- takeScreenshot: 05-dang-nhap-che-mat
+- pressKey: Enter
+- extendedWaitUntil:
+    visible: "Không đăng nhập được.*"
+    timeout: 30000
+- takeScreenshot: 06-dang-nhap-sai
+- tapOn: "Quên mật khẩu"
+- extendedWaitUntil:
+    visible: "Gửi mã qua email"
+    timeout: 10000
+- takeScreenshot: 07-khoi-phuc-mat-khau
+- tapOn: "Quay lại đăng nhập"
+- scrollUntilVisible:
+    element: "Tạo tài khoản"
+- tapOn: "Tạo tài khoản"
+- extendedWaitUntil:
+    visible: "Đã có tài khoản.*"
+    timeout: 10000
+    optional: true
+- takeScreenshot: 08-tao-tai-khoan

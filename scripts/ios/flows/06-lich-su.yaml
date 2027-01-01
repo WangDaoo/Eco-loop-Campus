@@ -1,0 +1,33 @@
+appId: com.ecoloopcampus.mobile
+name: 06-lich-su
+---
+- runFlow: common/open-student.yaml
+- scrollUntilVisible:
+    element: "Lịch sử"
+- tapOn: "Lịch sử"
+- extendedWaitUntil:
+    visible: "Lịch sử của bạn"
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 40-lich-su-tai-che
+- tapOn:
+    text: "Đổi quà"
+    index: 0
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 41-lich-su-doi-qua
+- tapOn: "AI"
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 42-lich-su-ai
+- tapOn: "Tái chế"
+- tapOn:
+    text: ".+, (Đã cộng điểm|Từ chối|Chờ .*|Hết hạn|Đã .*)"
+    index: 0
+- extendedWaitUntil:
+    visible: "Chi tiết lượt tái chế"
+    timeout: 10000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 43-chi-tiet-luot

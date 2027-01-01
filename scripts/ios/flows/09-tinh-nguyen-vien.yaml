@@ -1,0 +1,81 @@
+appId: com.ecoloopcampus.mobile
+name: 09-tinh-nguyen-vien
+---
+- launchApp:
+    clearState: true
+    clearKeychain: true
+- extendedWaitUntil:
+    visible: "Quên mật khẩu"
+    timeout: 60000
+- tapOn: "Tình nguyện viên"
+- runFlow:
+    file: common/login.yaml
+    env:
+      EMAIL: ${VOLUNTEER_EMAIL}
+      PASSWORD: ${DEMO_PASSWORD}
+- extendedWaitUntil:
+    visible: "Check-in ca trực"
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 60-ca-truc
+- tapOn:
+    text: "Quét QR"
+    index: -1
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 61-quet-chua-check-in
+- tapOn:
+    text: "Ca trực"
+    index: -1
+- tapOn:
+    text: "Check-in ca trực"
+    index: 0
+- extendedWaitUntil:
+    visible: "Mở máy quét"
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 62-dang-truc
+- tapOn: "Mở máy quét"
+- extendedWaitUntil:
+    visible: "Bắt đầu quét QR"
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 63-may-quet
+- scrollUntilVisible:
+    element: "Nhập mã thủ công"
+- tapOn: "Nhập mã thủ công"
+- extendedWaitUntil:
+    visible: "Tải giao dịch"
+    timeout: 10000
+- takeScreenshot: 64-nhap-ma
+- tapOn:
+    text: "Đóng"
+    index: -1
+- scrollUntilVisible:
+    element: ".*Mã [0-9]{6} · gửi lúc.*"
+- tapOn: ".*Mã [0-9]{6} · gửi lúc.*"
+- extendedWaitUntil:
+    visible: "Kiểm tra giao dịch"
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 3000
+# The action buttons at the bottom must stay clear of the iPhone's Home bar.
+- takeScreenshot: 65-kiem-tra-giao-dich
+- tapOn:
+    text: "Đóng"
+    index: -1
+- tapOn:
+    text: "Lịch sử"
+    index: -1
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 66-lich-su-xac-minh
+- tapOn:
+    text: "Cá nhân"
+    index: -1
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 67-ca-nhan-tinh-nguyen-vien

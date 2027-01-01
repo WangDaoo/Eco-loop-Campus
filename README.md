@@ -583,6 +583,22 @@ EXPO_PUBLIC_API_URL=https://eco-api.example.com
 
 Rebuild APK whenever `EXPO_PUBLIC_API_URL` changes.
 
+### iOS build (iPhone simulator only)
+
+There is no installable iPhone app yet. The workflow "iOS simulator" (`.github/workflows/ios-simulator.yml`) builds the app on a GitHub Mac, starts a throwaway backend with demo data, walks through the app on two simulated iPhones and keeps the screenshots for 30 days as `screenshots-iphone-16-pro` and `screenshots-iphone-se`.
+
+It runs on every push to a `feat/ios-...` branch that changes the mobile app, the backend or `scripts/ios`, or by hand from the Actions tab once the workflow is on `main`.
+
+On a Mac with Xcode, CocoaPods, Node, Python 3.10, Java 17 and [Maestro](https://maestro.mobile.dev):
+
+```bash
+bash scripts/ios/build_simulator_app.sh
+bash scripts/ios/start_backend.sh
+bash scripts/ios/take_screenshots.sh "iPhone 16 Pro" "18.5"
+```
+
+Installing on a real iPhone needs an Apple Developer account and a signed build. A simulator has no camera, so scanning a QR code and taking a photo can only be checked on a real phone.
+
 ### Security notes
 
 - Do not commit `.env`, `.env.docker`, `.runtime`, logs or secrets.

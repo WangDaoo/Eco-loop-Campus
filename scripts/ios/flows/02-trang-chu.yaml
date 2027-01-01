@@ -1,0 +1,19 @@
+appId: com.ecoloopcampus.mobile
+name: 02-trang-chu
+---
+- runFlow: common/open-student.yaml
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 10-trang-chu
+- scroll
+- takeScreenshot: 11-trang-chu-cuon
+- runFlow: common/open-student.yaml
+- scrollUntilVisible:
+    element: "Xếp hạng"
+- tapOn: "Xếp hạng"
+- extendedWaitUntil:
+    visible: "Bảng xếp hạng"
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 12-bang-xep-hang

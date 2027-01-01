@@ -1,0 +1,22 @@
+appId: com.ecoloopcampus.mobile
+name: 08-tu-choi-quyen
+---
+# iOS asks for a permission once. After a refusal the app must lead to the phone's settings.
+- runFlow: common/open-student.yaml
+- launchApp:
+    permissions:
+      camera: deny
+      photos: deny
+- extendedWaitUntil:
+    visible: "Ví Ecopoint"
+    timeout: 60000
+- tapOn:
+    text: "Gửi rác"
+    index: -1
+- scrollUntilVisible:
+    element: "Chụp ảnh rác"
+- tapOn: "Chụp ảnh rác"
+- extendedWaitUntil:
+    visible: "Mở cài đặt"
+    timeout: 10000
+- takeScreenshot: 58-tu-choi-camera

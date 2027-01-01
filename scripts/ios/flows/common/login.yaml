@@ -1,0 +1,17 @@
+# Fills the login form that is on screen. Needs EMAIL and PASSWORD.
+appId: com.ecoloopcampus.mobile
+---
+- tapOn: "ten@utehy.edu.vn"
+- inputText: ${EMAIL}
+- pressKey: Enter
+- inputText: ${PASSWORD}
+- pressKey: Enter
+- extendedWaitUntil:
+    visible: "(Trang chủ|Ca trực)"
+    timeout: 60000
+# iOS may offer to save the password.
+- runFlow:
+    when:
+      visible: "Not Now"
+    commands:
+      - tapOn: "Not Now"

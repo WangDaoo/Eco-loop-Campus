@@ -1,0 +1,13 @@
+# One failed flow must not hide the screens of the others.
+executionOrder:
+  continueOnFailure: true
+  flowsOrder:
+    - 01-truoc-dang-nhap
+    - 02-trang-chu
+    - 03-doi-qua-ban-do
+    - 04-ca-nhan
+    - 05-hop-thu-chien-dich
+    - 06-lich-su
+    - 07-gui-rac
+    - 08-tu-choi-quyen
+    - 09-tinh-nguyen-vien

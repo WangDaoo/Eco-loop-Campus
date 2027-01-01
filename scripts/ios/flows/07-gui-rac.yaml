@@ -1,0 +1,65 @@
+appId: com.ecoloopcampus.mobile
+name: 07-gui-rac
+---
+- runFlow: common/open-student.yaml
+- tapOn:
+    text: "Gửi rác"
+    index: -1
+- extendedWaitUntil:
+    visible: "Quét mã trên thùng"
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 50-gui-rac
+- tapOn: "Quét mã trên thùng"
+- waitForAnimationToEnd:
+    timeout: 4000
+- takeScreenshot: 51-may-quet-tram
+- tapOn: "Đóng máy quét"
+- tapOn: "Hoặc chọn từ danh sách:.*"
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 52-chon-tram
+- tapOn: "Căng tin sinh viên.*"
+# Opens the system photo picker, then takes the picture added by take_screenshots.sh.
+- scrollUntilVisible:
+    element: "Chọn ảnh từ thư viện"
+- tapOn: "Chọn ảnh từ thư viện"
+- extendedWaitUntil:
+    visible: "Photo, .*"
+    timeout: 20000
+- takeScreenshot: 53-chon-anh-he-thong
+- tapOn:
+    text: "Photo, .*"
+    index: 0
+- extendedWaitUntil:
+    visible: "Ảnh minh chứng đã sẵn sàng"
+    timeout: 20000
+# The first prediction loads the model, which takes a while.
+- extendedWaitUntil:
+    notVisible: "Đang gửi ảnh cho AI phân loại.*"
+    timeout: 90000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 54-ai-goi-y
+- runFlow:
+    when:
+      visible: "Dùng gợi ý: .*"
+    commands:
+      - tapOn: "Dùng gợi ý: .*"
+- scroll
+- takeScreenshot: 55-loai-rac-so-luong
+- tapOn: "Tạo mã QR"
+- extendedWaitUntil:
+    visible: "Mã QR của bạn"
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 56-ma-qr
+- scrollUntilVisible:
+    element: "Phản hồi"
+    direction: UP
+- tapOn: "Phản hồi"
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 57-phan-hoi

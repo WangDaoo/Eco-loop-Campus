@@ -1,0 +1,17 @@
+# Opens the app on the student's home page and logs in only when needed.
+appId: com.ecoloopcampus.mobile
+---
+- launchApp
+- extendedWaitUntil:
+    visible: "(Trang chủ|Quên mật khẩu)"
+    timeout: 60000
+- runFlow:
+    when:
+      visible: "Quên mật khẩu"
+    file: login.yaml
+    env:
+      EMAIL: ${STUDENT_EMAIL}
+      PASSWORD: ${DEMO_PASSWORD}
+- extendedWaitUntil:
+    visible: "Ví Ecopoint"
+    timeout: 30000

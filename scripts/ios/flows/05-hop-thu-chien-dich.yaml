@@ -1,0 +1,37 @@
+appId: com.ecoloopcampus.mobile
+name: 05-hop-thu-chien-dich
+---
+- runFlow: common/open-student.yaml
+- tapOn: "Thông báo.*"
+- extendedWaitUntil:
+    visible: "Hộp thư"
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 30-hop-thu-thong-bao
+- tapOn: "Trao đổi"
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 31-hop-thu-trao-doi
+- tapOn: "Bản nháp.*"
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 32-hop-thu-ban-nhap
+- runFlow: common/open-student.yaml
+- scrollUntilVisible:
+    element: "Chiến dịch"
+- tapOn: "Chiến dịch"
+- extendedWaitUntil:
+    visible: "Cộng đồng"
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 33-chien-dich
+- tapOn: "Cộng đồng"
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 34-cong-dong
+- tapOn: "Tác động"
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 35-tac-dong

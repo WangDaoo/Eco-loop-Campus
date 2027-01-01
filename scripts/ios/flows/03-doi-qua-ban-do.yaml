@@ -1,0 +1,38 @@
+appId: com.ecoloopcampus.mobile
+name: 03-doi-qua-ban-do
+---
+- runFlow: common/open-student.yaml
+- tapOn:
+    text: "Đổi quà"
+    index: -1
+- extendedWaitUntil:
+    visible: "Mã của tôi.*"
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 13-doi-qua
+- tapOn:
+    text: ".+, [0-9.]+ điểm"
+    index: 0
+- extendedWaitUntil:
+    visible: "Chi tiết quà"
+    timeout: 10000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 14-chi-tiet-qua
+- tapOn:
+    text: "Đóng"
+    index: -1
+- tapOn: "Mã của tôi.*"
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 15-ma-cua-toi
+- tapOn:
+    text: "Bản đồ"
+    index: -1
+# Map tiles come from the internet and have no text to wait for.
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: 16-ban-do
+- scroll
+- takeScreenshot: 17-ban-do-danh-sach
