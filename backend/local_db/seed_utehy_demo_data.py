@@ -448,29 +448,29 @@ def _write_svg(path, title, color):
 
 def ensure_demo_upload_files():
     files = [
-        ("uploads/avatars/utehy-avatar-green.svg", "Sinh viên xanh", "#16803C"),
-        ("uploads/avatars/utehy-avatar-tech.svg", "Kỹ thuật trẻ", "#2563EB"),
-        ("uploads/avatars/utehy-avatar-volunteer.svg", "Tình nguyện viên", "#D97706"),
-        ("uploads/avatars/utehy-avatar-research.svg", "Nghiên cứu", "#7C3AED"),
-        ("uploads/avatars/utehy-avatar-recycle.svg", "Tái chế", "#0F766E"),
-        ("uploads/avatars/utehy-avatar-campus.svg", "UTEHY", "#BE123C"),
-        ("uploads/predictions/utehy-pred-plastic-001.svg", "Chai nhựa", "#16A34A"),
-        ("uploads/predictions/utehy-pred-paper-002.svg", "Giấy", "#64748B"),
-        ("uploads/predictions/utehy-pred-can-003.svg", "Lon nhôm", "#94A3B8"),
-        ("uploads/predictions/utehy-pred-battery-004.svg", "Pin", "#EA580C"),
-        ("uploads/predictions/utehy-pred-dirty-box-005.svg", "Không tái chế", "#991B1B"),
-        ("uploads/predictions/utehy-pred-cardboard-006.svg", "Carton", "#A16207"),
-        ("uploads/predictions/utehy-pred-organic-007.svg", "Hữu cơ", "#65A30D"),
-        ("uploads/predictions/utehy-pred-glass-008.svg", "Thủy tinh", "#0891B2"),
-        ("uploads/proofs/utehy-proof-001.svg", "Proof 001", "#16A34A"),
-        ("uploads/proofs/utehy-proof-002.svg", "Proof 002", "#2563EB"),
-        ("uploads/proofs/utehy-proof-003.svg", "Proof 003", "#DC2626"),
-        ("uploads/proofs/utehy-proof-004.svg", "Proof 004", "#D97706"),
-        ("uploads/proofs/utehy-proof-005.svg", "Proof 005", "#0F766E"),
-        ("uploads/proofs/utehy-proof-006.svg", "Proof 006", "#0891B2"),
+        ("avatars/utehy-avatar-green.svg", "Sinh viên xanh", "#16803C"),
+        ("avatars/utehy-avatar-tech.svg", "Kỹ thuật trẻ", "#2563EB"),
+        ("avatars/utehy-avatar-volunteer.svg", "Tình nguyện viên", "#D97706"),
+        ("avatars/utehy-avatar-research.svg", "Nghiên cứu", "#7C3AED"),
+        ("avatars/utehy-avatar-recycle.svg", "Tái chế", "#0F766E"),
+        ("avatars/utehy-avatar-campus.svg", "UTEHY", "#BE123C"),
+        ("predictions/utehy-pred-plastic-001.svg", "Chai nhựa", "#16A34A"),
+        ("predictions/utehy-pred-paper-002.svg", "Giấy", "#64748B"),
+        ("predictions/utehy-pred-can-003.svg", "Lon nhôm", "#94A3B8"),
+        ("predictions/utehy-pred-battery-004.svg", "Pin", "#EA580C"),
+        ("predictions/utehy-pred-dirty-box-005.svg", "Không tái chế", "#991B1B"),
+        ("predictions/utehy-pred-cardboard-006.svg", "Carton", "#A16207"),
+        ("predictions/utehy-pred-organic-007.svg", "Hữu cơ", "#65A30D"),
+        ("predictions/utehy-pred-glass-008.svg", "Thủy tinh", "#0891B2"),
+        ("proofs/utehy-proof-001.svg", "Proof 001", "#16A34A"),
+        ("proofs/utehy-proof-002.svg", "Proof 002", "#2563EB"),
+        ("proofs/utehy-proof-003.svg", "Proof 003", "#DC2626"),
+        ("proofs/utehy-proof-004.svg", "Proof 004", "#D97706"),
+        ("proofs/utehy-proof-005.svg", "Proof 005", "#0F766E"),
+        ("proofs/utehy-proof-006.svg", "Proof 006", "#0891B2"),
     ]
     for relative_path, title, color in files:
-        _write_svg(BACKEND_DIR / relative_path, title, color)
+        _write_svg(UPLOADS_DIR / relative_path, title, color)
     return len(files)
 
 

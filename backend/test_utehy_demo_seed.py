@@ -145,6 +145,21 @@ def test_utehy_demo_cleanup_upload_files_uses_backend_upload_root(tmp_path, monk
     assert real_file.exists()
 
 
+def test_utehy_demo_upload_files_go_where_the_server_reads_them(tmp_path, monkeypatch):
+    from local_db import seed_utehy_demo_data
+
+    monkeypatch.setattr(seed_utehy_demo_data, "UPLOADS_DIR", tmp_path)
+
+    written = seed_utehy_demo_data.ensure_demo_upload_files()
+
+    dataset = seed_utehy_demo_data.build_demo_dataset()
+    avatar_paths = [item["image_url"] for item in dataset["avatar_presets"]]
+    assert avatar_paths
+    for path in avatar_paths:
+        assert (tmp_path / path.removeprefix("/uploads/")).is_file()
+    assert seed_utehy_demo_data.remove_demo_upload_files() == written
+
+
 def test_utehy_demo_seed_upserts_instead_of_creating_duplicates():
     from local_db.seed_utehy_demo_data import UPSERT_SQL
 
