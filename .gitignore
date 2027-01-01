@@ -60,5 +60,7 @@ ecoloop-campus-mobile/ecoloop-campus-mobile/native-window.xml
 ecoloop-campus-mobile/ecoloop-campus-mobile/adb.exe
 ecoloop-campus-mobile/ecoloop-campus-mobile/AdbWin*.dll
 ecoloop-campus-mobile/ecoloop-campus-mobile/android/local.properties
+# Generated on the Mac build machine by "expo prebuild --platform ios"
+ecoloop-campus-mobile/ecoloop-campus-mobile/ios/
 ecoloop-campus-mobile/ecoloop-campus-mobile/supabase/schema.sql
 

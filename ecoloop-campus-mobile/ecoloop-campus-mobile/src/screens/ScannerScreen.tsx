@@ -5,6 +5,7 @@ import type { RouteProp } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import * as ImagePicker from 'expo-image-picker';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppButton, IconButton } from '../components/AppButton';
 import { Text } from '../components/AppText';
 import { Badge } from '../components/Badge';
@@ -19,6 +20,7 @@ import { useToast } from '../components/Toast';
 import { UserAvatar } from '../components/UserAvatar';
 import { useAppContext } from '../context/AppContext';
 import { launchImageLibraryWithFallback } from '../services/imagePickerFallback';
+import { showPermissionAlert } from '../services/permissionAlert';
 import { extractRewardRedemptionQrToken, extractSubmissionQrToken } from '../services/qrPayload';
 import { canVolunteerActOnSubmission, findPendingByShortCode, getPendingDutySubmissions, quantityMax, rewardHandoverMessage, submissionShortCode } from '../services/scannerFlow';
 import { formatShortDateTime } from '../services/dateLabels';
@@ -107,6 +109,7 @@ export default function ScannerScreen() {
   const cameraActive = enabled && !selectedSubmissionId && !manualSheetVisible;
 
   const isFocused = useIsFocused();
+  const insets = useSafeAreaInsets();
 
   useEffect(() => {
     if (isFocused && permission?.granted) {
@@ -120,7 +123,7 @@ export default function ScannerScreen() {
     if (!permission?.granted) {
       const res = await requestPermission();
       if (!res.granted) {
-        Alert.alert('Cần quyền camera', 'Hãy cấp quyền camera để quét QR.');
+        showPermissionAlert('camera', 'quét QR', res.canAskAgain);
         return;
       }
     }
@@ -130,7 +133,7 @@ export default function ScannerScreen() {
   const captureProofImage = async () => {
     const permission = await ImagePicker.requestCameraPermissionsAsync();
     if (permission.status !== 'granted') {
-      Alert.alert('Cần quyền camera', 'Hãy cấp quyền camera để chụp ảnh minh chứng.');
+      showPermissionAlert('camera', 'chụp ảnh minh chứng', permission.canAskAgain);
       return;
     }
     try {
@@ -149,7 +152,7 @@ export default function ScannerScreen() {
   const pickProofImage = async () => {
     const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (permission.status !== 'granted') {
-      Alert.alert('Cần quyền ảnh', 'Hãy cấp quyền thư viện ảnh để chọn ảnh minh chứng.');
+      showPermissionAlert('library', 'chọn ảnh minh chứng', permission.canAskAgain);
       return;
     }
     try {
@@ -693,7 +696,7 @@ export default function ScannerScreen() {
               </ScrollView>
 
               {/* Footer cố định: nút hành động */}
-              <View style={styles.modalFooter}>
+              <View style={[styles.modalFooter, { paddingBottom: Math.max(20, insets.bottom + 12) }]}>
                 <AppButton
                   title={canConfirmSubmission ? 'Xác nhận và cộng điểm' : 'Chưa thể xác nhận'}
                   disabled={!canConfirmSubmission || isBusy}
@@ -807,7 +810,6 @@ const styles = StyleSheet.create({
   modalFooter: {
     gap: 10,
     padding: 16,
-    paddingBottom: 20,
     borderTopWidth: 1,
     borderTopColor: colors.line,
     backgroundColor: colors.surface,

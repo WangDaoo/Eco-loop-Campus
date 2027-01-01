@@ -19,6 +19,7 @@ import { RecyclingSubmission } from '../types';
 import { colors, radius, raised, TOUCH_TARGET } from '../theme/colors';
 import { typeScale } from '../theme/typography';
 import { predictionService, suggestWasteTypeFromClass } from '../services/predictionService';
+import { showPermissionAlert } from '../services/permissionAlert';
 import { quantityMax, submissionShortCode } from '../services/scannerFlow';
 import { getSubmissionExpiryInfo } from '../services/submissionExpiry';
 import { getSubmissionStatusLabel, getWasteTypeDisplayName, getWasteUnitDisplayLabel, isSubmissionQrActive } from '../services/submissionPresentation';
@@ -219,7 +220,7 @@ export default function SubmitScreen({ route, navigation }: any) {
     if (!stationCameraPermission?.granted) {
       const permission = await requestStationCameraPermission();
       if (!permission.granted) {
-        Alert.alert('Cần quyền camera', 'Hãy cấp quyền camera để quét QR trạm.');
+        showPermissionAlert('camera', 'quét QR trạm', permission.canAskAgain);
         return;
       }
     }
@@ -331,7 +332,7 @@ export default function SubmitScreen({ route, navigation }: any) {
   const handleAiCapture = async () => {
     const permission = await ImagePicker.requestCameraPermissionsAsync();
     if (!permission.granted) {
-      Alert.alert('Cần quyền camera', 'Hãy cấp quyền camera để chụp ảnh rác.');
+      showPermissionAlert('camera', 'chụp ảnh rác', permission.canAskAgain);
       return;
     }
     try {
@@ -350,7 +351,7 @@ export default function SubmitScreen({ route, navigation }: any) {
   const handleAiPick = async () => {
     const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!permission.granted) {
-      Alert.alert('Cần quyền ảnh', 'Hãy cấp quyền thư viện ảnh để chọn ảnh rác.');
+      showPermissionAlert('library', 'chọn ảnh rác', permission.canAskAgain);
       return;
     }
     try {
