@@ -34,5 +34,10 @@ name: 03-doi-qua-ban-do
 - waitForAnimationToEnd:
     timeout: 8000
 - takeScreenshot: 16-ban-do
-- scroll
+# Starts on the station list: a swipe that starts on the map moves the map, not the page.
+- swipe:
+    start: 50%,80%
+    end: 50%,30%
+- waitForAnimationToEnd:
+    timeout: 3000
 - takeScreenshot: 17-ban-do-danh-sach

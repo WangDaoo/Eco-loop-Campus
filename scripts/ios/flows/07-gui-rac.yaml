@@ -24,14 +24,29 @@ name: 07-gui-rac
 # Opens the system photo picker, then takes the picture added by take_screenshots.sh.
 - scrollUntilVisible:
     element: "Chọn ảnh từ thư viện"
+    centerElement: true
 - tapOn: "Chọn ảnh từ thư viện"
 - extendedWaitUntil:
-    visible: "Photo, .*"
+    visible: "(Photo|Ảnh|Hình ảnh), .*"
     timeout: 20000
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 3000
 - takeScreenshot: 53-chon-anh-he-thong
-- tapOn:
-    text: "Photo, .*"
-    index: 0
+# The picker is another app. When its photos have no readable names, tap the first one by place.
+- runFlow:
+    when:
+      notVisible: "(Photo|Ảnh|Hình ảnh), .*"
+    commands:
+      - tapOn:
+          point: 16%,32%
+- runFlow:
+    when:
+      visible: "(Photo|Ảnh|Hình ảnh), .*"
+    commands:
+      - tapOn:
+          text: "(Photo|Ảnh|Hình ảnh), .*"
+          index: 0
 - extendedWaitUntil:
     visible: "Ảnh minh chứng đã sẵn sàng"
     timeout: 20000

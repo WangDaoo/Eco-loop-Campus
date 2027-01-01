@@ -15,6 +15,7 @@ name: 08-tu-choi-quyen
     index: -1
 - scrollUntilVisible:
     element: "Chụp ảnh rác"
+    centerElement: true
 - tapOn: "Chụp ảnh rác"
 - extendedWaitUntil:
     visible: "Mở cài đặt"

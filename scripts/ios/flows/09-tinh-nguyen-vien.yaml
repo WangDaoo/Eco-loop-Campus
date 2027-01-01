@@ -38,14 +38,16 @@ name: 09-tinh-nguyen-vien
     timeout: 3000
 - takeScreenshot: 62-dang-truc
 - tapOn: "Mở máy quét"
+# The camera starts by itself because the permission is already granted.
 - extendedWaitUntil:
-    visible: "Bắt đầu quét QR"
+    visible: "Nhập mã thủ công"
     timeout: 15000
 - waitForAnimationToEnd:
     timeout: 3000
 - takeScreenshot: 63-may-quet
 - scrollUntilVisible:
     element: "Nhập mã thủ công"
+    centerElement: true
 - tapOn: "Nhập mã thủ công"
 - extendedWaitUntil:
     visible: "Tải giao dịch"
@@ -54,9 +56,11 @@ name: 09-tinh-nguyen-vien
 - tapOn:
     text: "Đóng"
     index: -1
+# One row only: the boxes around the list carry the text of every row in it.
 - scrollUntilVisible:
-    element: ".*Mã [0-9]{6} · gửi lúc.*"
-- tapOn: ".*Mã [0-9]{6} · gửi lúc.*"
+    element: "(?!Đang chờ)((?!Mã [0-9]).)*Mã [0-9]{6} · gửi lúc((?!Mã [0-9]).)*"
+    centerElement: true
+- tapOn: "(?!Đang chờ)((?!Mã [0-9]).)*Mã [0-9]{6} · gửi lúc((?!Mã [0-9]).)*"
 - extendedWaitUntil:
     visible: "Kiểm tra giao dịch"
     timeout: 20000

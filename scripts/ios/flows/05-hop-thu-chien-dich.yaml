@@ -20,6 +20,7 @@ name: 05-hop-thu-chien-dich
 - runFlow: common/open-student.yaml
 - scrollUntilVisible:
     element: "Chiến dịch"
+    centerElement: true
 - tapOn: "Chiến dịch"
 - extendedWaitUntil:
     visible: "Cộng đồng"

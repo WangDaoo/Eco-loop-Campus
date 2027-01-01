@@ -4,6 +4,7 @@ name: 06-lich-su
 - runFlow: common/open-student.yaml
 - scrollUntilVisible:
     element: "Lịch sử"
+    centerElement: true
 - tapOn: "Lịch sử"
 - extendedWaitUntil:
     visible: "Lịch sử của bạn"

@@ -31,6 +31,7 @@ name: 01-truoc-dang-nhap
 - tapOn: "Quay lại đăng nhập"
 - scrollUntilVisible:
     element: "Tạo tài khoản"
+    centerElement: true
 - tapOn: "Tạo tài khoản"
 - extendedWaitUntil:
     visible: "Đã có tài khoản.*"

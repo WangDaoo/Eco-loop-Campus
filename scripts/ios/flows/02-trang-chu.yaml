@@ -8,8 +8,10 @@ name: 02-trang-chu
 - scroll
 - takeScreenshot: 11-trang-chu-cuon
 - runFlow: common/open-student.yaml
+# The tab bar hides the bottom of the page, yet Maestro counts what is behind it as visible.
 - scrollUntilVisible:
     element: "Xếp hạng"
+    centerElement: true
 - tapOn: "Xếp hạng"
 - extendedWaitUntil:
     visible: "Bảng xếp hạng"

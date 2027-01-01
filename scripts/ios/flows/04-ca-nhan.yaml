@@ -27,6 +27,7 @@ name: 04-ca-nhan
     index: -1
 - scrollUntilVisible:
     element: "Giới thiệu ứng dụng"
+    centerElement: true
 - tapOn: "Giới thiệu ứng dụng"
 - extendedWaitUntil:
     visible: "Về Eco-loop Campus"

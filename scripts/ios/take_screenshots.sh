@@ -30,13 +30,23 @@ xcrun simctl install "$udid" "$work_dir/app/EcoloopCampus.app"
 xcrun simctl addmedia "$udid" "$repo_dir/model_training/dataset/plastic/plastic_100.jpg"
 
 echo "==> Walk through the app"
+# Maestro's helper app needs minutes to start on a fresh simulator when the computer is slow.
+export MAESTRO_CLI_NO_ANALYTICS=1 MAESTRO_DRIVER_STARTUP_TIMEOUT=300000
+run_flows() {
+  maestro --device "$udid" test \
+    --test-output-dir "$work_dir/maestro" \
+    --env STUDENT_EMAIL=10123001@utehy.edu.vn \
+    --env VOLUNTEER_EMAIL=nam.tranhai@utehy.edu.vn \
+    --env DEMO_PASSWORD="$(cat "$work_dir/demo-password")" \
+    "$repo_dir/scripts/ios/flows"
+}
 status=0
-MAESTRO_CLI_NO_ANALYTICS=1 maestro --device "$udid" test \
-  --test-output-dir "$work_dir/maestro" \
-  --env STUDENT_EMAIL=10123001@utehy.edu.vn \
-  --env VOLUNTEER_EMAIL=nam.tranhai@utehy.edu.vn \
-  --env DEMO_PASSWORD="$(cat "$work_dir/demo-password")" \
-  "$repo_dir/scripts/ios/flows" || status=$?
+run_flows || status=$?
+if [ "$status" -ne 0 ] && [ -z "$(find "$work_dir/maestro" -name '*.png' | head -1)" ]; then
+  echo "==> Maestro stopped before the first picture, so try once more"
+  status=0
+  run_flows || status=$?
+fi
 
 # Keep the pictures even when a flow fails: they show where it stopped.
 find "$work_dir/maestro" -type f -name '*.png' -exec cp {} "$out_dir/" \;
