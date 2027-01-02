@@ -1,6 +1,6 @@
 # Khoảnh khắc: trang chia sẻ ảnh trong trường
 
-Ngày: 2027-01-02. Người dùng đã chốt: bài đăng hiện ngay, bản đầu chưa có bình luận.
+Ngày: 2027-01-02. Người dùng đã chốt: bài đăng hiện ngay. Bản đầu chưa có bình luận là đề xuất khi thiết kế, người dùng chưa trả lời riêng về điểm này.
 
 ## Mục tiêu
 
