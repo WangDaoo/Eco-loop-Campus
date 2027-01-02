@@ -39,3 +39,9 @@ name: 01-truoc-dang-nhap
     timeout: 10000
     optional: true
 - takeScreenshot: 08-tao-tai-khoan
+- scrollUntilVisible:
+    element: "0901234567"
+    centerElement: true
+- tapOn: "0901234567"
+- inputText: "0912345678"
+- takeScreenshot: 09-tao-tai-khoan-ban-phim-so

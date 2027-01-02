@@ -52,10 +52,36 @@ name: 09-tinh-nguyen-vien
 - extendedWaitUntil:
     visible: "Tải giao dịch"
     timeout: 10000
+- tapOn: "Ví dụ 334475"
+# The code of the waiting submission UTEHY_SUB_007 in the demo data.
+- inputText: "702007"
 - takeScreenshot: 64-nhap-ma
+# The review form is a second window: it must wait until this one has closed.
+- tapOn: "Tải giao dịch"
+- extendedWaitUntil:
+    visible: "Kiểm tra giao dịch"
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 68-phieu-tu-ma-nhap-tay
+- scrollUntilVisible:
+    element: "Số lượng thực tế .*"
+    centerElement: true
+- tapOn:
+    text: "Số lượng thực tế .*"
+    index: -1
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 69-so-luong-thuc-te-ban-phim
+- tapOn:
+    text: "Done|Xong"
+    optional: true
 - tapOn:
     text: "Đóng"
     index: -1
+- extendedWaitUntil:
+    notVisible: "Kiểm tra giao dịch"
+    timeout: 5000
 # One row only: the boxes around the list carry the text of every row in it.
 - scrollUntilVisible:
     element: "(?!Đang chờ)((?!Mã [0-9]).)*Mã [0-9]{6} · gửi lúc((?!Mã [0-9]).)*"

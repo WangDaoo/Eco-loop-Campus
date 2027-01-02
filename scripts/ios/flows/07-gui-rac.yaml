@@ -33,27 +33,10 @@ name: 07-gui-rac
     element: "Chọn ảnh từ thư viện"
     centerElement: true
 - tapOn: "Chọn ảnh từ thư viện"
-- extendedWaitUntil:
-    visible: "(Photo|Ảnh|Hình ảnh), .*"
-    timeout: 20000
-    optional: true
-- waitForAnimationToEnd:
-    timeout: 3000
-- takeScreenshot: 53-chon-anh-he-thong
-# The picker is another app. When its photos have no readable names, tap the first one by place.
 - runFlow:
-    when:
-      notVisible: "(Photo|Ảnh|Hình ảnh), .*"
-    commands:
-      - tapOn:
-          point: 16%,32%
-- runFlow:
-    when:
-      visible: "(Photo|Ảnh|Hình ảnh), .*"
-    commands:
-      - tapOn:
-          text: "(Photo|Ảnh|Hình ảnh), .*"
-          index: 0
+    file: common/pick-newest-photo.yaml
+    env:
+      PICTURE: 53-chon-anh-he-thong
 - extendedWaitUntil:
     visible: "Ảnh minh chứng đã sẵn sàng"
     timeout: 20000
@@ -77,6 +60,19 @@ name: 07-gui-rac
       - tapOn: "Dùng gợi ý: .*"
 - scroll
 - takeScreenshot: 55-loai-rac-so-luong
+# An iPhone number pad has no Enter key: without the bar with the Done button nothing closes it.
+- tapOn: "Số lượng"
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 55b-so-luong-ban-phim
+- tapOn:
+    text: "Done|Xong"
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 55c-so-luong-dong-ban-phim
+# Dragging the page closes the keyboard as well, so the button below is free in any case.
+- scroll
 - tapOn: "Tạo mã QR"
 - extendedWaitUntil:
     visible: "Mã QR của bạn"

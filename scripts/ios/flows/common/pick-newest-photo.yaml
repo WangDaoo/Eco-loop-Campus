@@ -1,0 +1,24 @@
+# Waits for the system photo picker and takes the newest picture. Needs PICTURE, the name of the screenshot.
+appId: com.ecoloopcampus.mobile
+---
+- extendedWaitUntil:
+    visible: "(Photo|Ảnh|Hình ảnh), .*"
+    timeout: 20000
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: ${PICTURE}
+# The picker is another app. When its photos have no readable names, tap the first one by place.
+- runFlow:
+    when:
+      notVisible: "(Photo|Ảnh|Hình ảnh), .*"
+    commands:
+      - tapOn:
+          point: 16%,32%
+- runFlow:
+    when:
+      visible: "(Photo|Ảnh|Hình ảnh), .*"
+    commands:
+      - tapOn:
+          text: "(Photo|Ảnh|Hình ảnh), .*"
+          index: 0

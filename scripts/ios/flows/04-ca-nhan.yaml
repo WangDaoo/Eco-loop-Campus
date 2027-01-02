@@ -53,3 +53,27 @@ name: 04-ca-nhan
 - waitForAnimationToEnd:
     timeout: 3000
 - takeScreenshot: 25-doi-anh
+- tapOn: "Chọn từ thư viện"
+- runFlow:
+    file: common/pick-newest-photo.yaml
+    env:
+      PICTURE: 26-chon-anh-dai-dien
+- extendedWaitUntil:
+    visible: "(Choose|Chọn)"
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 27-cat-anh-dai-dien
+- tapOn: "(Choose|Chọn)"
+# The message shows for a few seconds only, so a slow run may miss it.
+- extendedWaitUntil:
+    visible: "Đã cập nhật ảnh đại diện"
+    timeout: 20000
+    optional: true
+# The proof: the sheet closes by itself only after the server has stored the photo.
+- extendedWaitUntil:
+    notVisible: "Chọn ảnh đại diện"
+    timeout: 10000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 28-anh-dai-dien-moi
