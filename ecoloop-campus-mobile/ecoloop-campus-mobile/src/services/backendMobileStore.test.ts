@@ -383,6 +383,23 @@ test('backend mobile store creates scans and confirms QR submissions via backend
   assert.match(calls.join('\n'), /POST https:\/\/api\.example\.test\/api\/mobile\/recycling-submissions\/sub-1\/confirm/);
 });
 
+test('a scanned submission carries the student photo, so the review sheet does not move when it opens', async () => {
+  const submission = { id: 'sub-1', userId: 'student-1', binId: 'bin-e1', wasteTypeId: 'paper', quantity: 1, unit: 'kg', qrToken: 'ECL-SUB-1', status: 'QR_SCANNED' };
+  const proofImage = { id: 'proof-1', submissionId: 'sub-1', uploadedBy: 'student-1', imageUrl: '/uploads/predictions/a.jpg', status: 'pending' };
+  const scanWith = (data: object) => createBackendMobileStore({
+    baseUrl: 'https://api.example.test',
+    storage: memoryStorage(),
+    initialToken: 'token-1',
+    fetcher: async () => response({ data: { result: 'SUCCESS', submission, ...data } }),
+  }).markSubmissionScanned('ECL-SUB-1', 'volunteer-1', 'bin-e1');
+
+  const scan = await scanWith({ proofImage });
+  assert.equal(scan.submission?.proofImage?.imageUrl, 'https://api.example.test/uploads/predictions/a.jpg');
+  assert.equal(scan.submission?.proofImage?.uploadedBy, 'student-1');
+  // An older server does not send the photo.
+  assert.equal((await scanWith({})).submission?.proofImage, undefined);
+});
+
 test('backend mobile store normalizes saved prediction image URLs for native image preview', async () => {
   const store = createBackendMobileStore({
     baseUrl: 'https://api.example.test',

@@ -2465,6 +2465,12 @@ def scan_recycling_submission_account(volunteer_id, payload):
         )
         if rows:
             result["submission"] = rows[0]
+    submission = result.get("submission") or {}
+    if submission.get("verifiedBy") == volunteer_id:
+        # Sent with the scan so the review form opens complete instead of growing at the next refresh.
+        photos = list_rows_from_config(ADMIN_RESOURCES["proof-images"], "submission_id = %s", (submission["id"],))
+        if photos:
+            result["proofImage"] = photos[0]
     return result
 
 def archive_ai_correction_for_submission(submission_id, actor_id):

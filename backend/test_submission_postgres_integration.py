@@ -214,6 +214,27 @@ def test_volunteer_must_upload_own_proof_before_confirming_student_submission(
     assert confirmed.json()["data"]["status"] == "POINT_CONFIRMED"
 
 
+def test_scan_returns_the_student_photo_only_to_the_volunteer_who_holds_the_submission(
+    seed_operating_catalog, api_client
+):
+    submission, volunteer = create_and_scan_submission(api_client)
+    other_volunteer = login_headers(api_client, "volunteer.b@hyute.edu.vn")
+
+    def scan(headers):
+        response = api_client.post(
+            "/api/mobile/recycling-submissions/scan",
+            headers=headers,
+            json={"qrToken": submission["qrToken"], "stationId": SEED_IDS["bin_a"]},
+        )
+        return response.json().get("data") or {}
+
+    again = scan(volunteer)
+    assert again["submission"]["id"] == submission["id"]
+    assert again["proofImage"]["submissionId"] == submission["id"]
+    assert again["proofImage"]["imageUrl"] == "/uploads/predictions/test-proof.jpg"
+    assert "proofImage" not in scan(other_volunteer)
+
+
 def test_student_submission_can_carry_initial_proof_for_admin_confirmation_without_scan(
     postgres_test_url, seed_operating_catalog, api_client
 ):

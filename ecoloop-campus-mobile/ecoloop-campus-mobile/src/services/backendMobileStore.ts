@@ -657,9 +657,10 @@ export function createBackendMobileStore({
     async markSubmissionScanned(qrToken, _volunteerId, stationId) {
       const payload = await request('/api/mobile/recycling-submissions/scan', { method: 'POST', body: { qrToken, stationId } });
       const data = payload.data ?? {};
+      const proofImages = data.proofImage ? [normalizeProofImage(data.proofImage, endpointBaseUrl)] : [];
       return {
         result: String(data.result ?? 'INVALID_TOKEN') as QRScanOutcome['result'],
-        submission: data.submission ? mapSubmissionRow(data.submission) : undefined,
+        submission: data.submission ? attachProofImagesToSubmissions([mapSubmissionRow(data.submission)], proofImages)[0] : undefined,
         note: String(data.note ?? ''),
       };
     },
