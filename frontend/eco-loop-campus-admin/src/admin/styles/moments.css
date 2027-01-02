@@ -1,5 +1,11 @@
 /* Khoảnh khắc */
 
+/* Thẻ này chỉ có bảng, nên hàng tiêu đề nằm sát mép trên. */
+.eg-card.eg-moment-list {
+  padding-top: 0;
+  overflow: hidden;
+}
+
 .eg-moment-cell {
   display: flex;
   align-items: flex-start;

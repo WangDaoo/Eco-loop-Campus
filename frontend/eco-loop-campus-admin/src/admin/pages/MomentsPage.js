@@ -226,7 +226,7 @@ export default function MomentsPage() {
         ))}
       </nav>
 
-      <section className="eg-card">
+      <section className="eg-card eg-moment-list">
         <DataTable columns={columns} rows={page.items} loading={loading} emptyText={loadError ? "Chưa tải được danh sách." : EMPTY_TEXT[tab]} />
         {page.nextCursor && (
           <div className="eg-moment-more">
