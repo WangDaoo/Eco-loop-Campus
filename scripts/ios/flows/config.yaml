@@ -9,6 +9,8 @@ executionOrder:
     - 05-hop-thu-chien-dich
     - 06-lich-su
     - 07-gui-rac
+    # Before the next one, which takes the photo permission away.
+    - 11-khoanh-khac
     - 08-tu-choi-quyen
     - 09-tinh-nguyen-vien
     - 10-man-hinh-chinh

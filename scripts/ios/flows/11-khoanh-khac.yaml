@@ -1,0 +1,93 @@
+appId: com.ecoloopcampus.mobile
+name: 11-khoanh-khac
+---
+- runFlow: common/open-student.yaml
+- scrollUntilVisible:
+    element: ".*Xem và chia sẻ ảnh hay ở trường.*"
+    centerElement: true
+- takeScreenshot: 80-the-khoanh-khac
+- tapOn: ".*Xem và chia sẻ ảnh hay ở trường.*"
+- extendedWaitUntil:
+    visible: "Chưa có khoảnh khắc nào"
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 81-khoanh-khac-trong
+- tapOn: "Đăng khoảnh khắc"
+- extendedWaitUntil:
+    visible: "Chụp hoặc chọn một ảnh để đăng."
+    timeout: 10000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 82-dang-bai
+- tapOn: "Thư viện"
+- runFlow:
+    file: common/pick-newest-photo.yaml
+    env:
+      PICTURE: 83-chon-anh-khoanh-khac
+- extendedWaitUntil:
+    visible: "Ảnh sắp đăng"
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 3000
+# The label above the field has the same text, so take the last match.
+- scrollUntilVisible:
+    element:
+      text: "Lời kể"
+      index: -1
+- tapOn:
+    text: "Lời kể"
+    index: -1
+- inputText: "Chai nhua cua lop minh da vao dung thung"
+- assertVisible: "Chai nhua cua lop minh da vao dung thung"
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 84-loi-ke-ban-phim
+# The button sits above the keyboard, so nothing has to close the keyboard first.
+- tapOn: "Đăng bài"
+- extendedWaitUntil:
+    notVisible: "Lời kể"
+    timeout: 30000
+- extendedWaitUntil:
+    visible: "Ảnh của .*"
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: 85-bai-vua-dang
+- assertNotVisible: "Ảnh chưa tải được.*"
+- scrollUntilVisible:
+    element: "Thích bài của .*, 0 lượt thích"
+    centerElement: true
+- tapOn: "Thích bài của .*, 0 lượt thích"
+- extendedWaitUntil:
+    visible: "Thích bài của .*, 1 lượt thích"
+    timeout: 10000
+- takeScreenshot: 86-da-tha-tim
+- scrollUntilVisible:
+    element: "Của tôi"
+    direction: UP
+- tapOn: "Của tôi"
+- extendedWaitUntil:
+    visible: "Tuỳ chọn cho bài của .*"
+    timeout: 20000
+- tapOn: "Tuỳ chọn cho bài của .*"
+- extendedWaitUntil:
+    visible: "Bài của bạn"
+    timeout: 10000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 87-tuy-chon-bai
+- tapOn: "Xoá bài"
+- extendedWaitUntil:
+    visible: "Xoá bài này?"
+    timeout: 10000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 88-xoa-bai
+- tapOn: "Xoá bài"
+- extendedWaitUntil:
+    visible: "Bạn chưa đăng khoảnh khắc nào"
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 89-da-xoa-bai
