@@ -25,14 +25,18 @@ export function PasswordRecoveryForm({ initialEmail = '', onClose }: { initialEm
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
 
+  const editEmail = () => {
+    setError('');
+    setNotice('');
+    setStep('email');
+  };
+
   // The form replaces the sign-in fields on the first screen, so without this the back button closes the app.
   useEffect(() => {
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
       if (busy) return true;
       if (step === 'reset') {
-        setError('');
-        setNotice('');
-        setStep('email');
+        editEmail();
       } else {
         onClose();
       }
@@ -133,7 +137,10 @@ export function PasswordRecoveryForm({ initialEmail = '', onClose }: { initialEm
             disabled={code.length !== CODE_LENGTH || password.length < MIN_PASSWORD_LENGTH}
             onPress={() => void resetPassword()}
           />
-          <AppButton title="Gửi lại mã" variant="light" disabled={busy} onPress={() => void sendCode()} />
+          <View style={styles.codeActions}>
+            <AppButton title="Gửi lại mã" variant="light" style={styles.codeAction} disabled={busy} onPress={() => void sendCode()} />
+            <AppButton title="Sửa email" variant="light" style={styles.codeAction} disabled={busy} onPress={editEmail} />
+          </View>
         </>
       ) : (
         <AppButton title="Gửi mã qua email" loading={busy} disabled={!email.includes('@')} onPress={() => void sendCode()} />
@@ -145,5 +152,7 @@ export function PasswordRecoveryForm({ initialEmail = '', onClose }: { initialEm
 
 const styles = StyleSheet.create({
   form: { gap: 16 },
+  codeActions: { flexDirection: 'row', gap: 10 },
+  codeAction: { flex: 1 },
   lead: { ...typeScale.body, color: colors.ink2, marginTop: 4 },
 });

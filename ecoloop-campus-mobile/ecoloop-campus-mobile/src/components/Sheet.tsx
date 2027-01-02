@@ -10,6 +10,7 @@ import { Text } from './AppText';
 export function Sheet({
   visible,
   onClose,
+  onClosed,
   title,
   subtitle,
   children,
@@ -17,6 +18,8 @@ export function Sheet({
 }: {
   visible: boolean;
   onClose: () => void;
+  /** Chạy khi tấm đã đóng hẳn. Cửa sổ tiếp theo phải mở ở đây: iPhone bỏ qua cửa sổ được mở trong lúc cửa sổ cũ còn đang đóng. */
+  onClosed?: () => void;
   title: string;
   subtitle?: string;
   children: React.ReactNode;
@@ -33,8 +36,15 @@ export function Sheet({
     Animated.timing(slide, { toValue: 0, duration: 240, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
   }, [slide, visible]);
 
+  // Chỉ iPhone báo lúc đóng xong (onDismiss). Android không báo, nhưng mở cửa sổ mới ngay cũng được.
+  const wasVisible = useRef(visible);
+  useEffect(() => {
+    if (Platform.OS !== 'ios' && wasVisible.current && !visible) onClosed?.();
+    wasVisible.current = visible;
+  }, [visible]);
+
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} onDismiss={onClosed} statusBarTranslucent>
       <KeyboardAvoidingView style={[styles.root, { paddingTop: insets.top }]} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityRole="button" accessibilityLabel="Đóng" />
         <Animated.View

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Modal, Pressable, StyleSheet, View } from 'react-native';
 import QRCode from 'react-native-qrcode-svg';
 import { AppButton } from '../components/AppButton';
@@ -81,6 +81,8 @@ export default function HistoryScreen({ navigation }: any) {
   const [segment, setSegment] = useState<Segment>('recycle');
   const [volunteerSegment, setVolunteerSegment] = useState<VolunteerSegment>('done');
   const [selectedSubmission, setSelectedSubmission] = useState<RecyclingSubmission | null>(null);
+  /** Lượt sắp khiếu nại, đợi tấm chi tiết đóng hẳn rồi mới chuyển màn để biểu mẫu khiếu nại mở được trên iPhone. */
+  const appealSubmissionIdRef = useRef<string | null>(null);
   const [proofPreviewRecord, setProofPreviewRecord] = useState<ProofImage | null>(null);
   const [proofError, setProofError] = useState<Record<string, boolean>>({});
   const [clockNow, setClockNow] = useState(new Date());
@@ -132,6 +134,12 @@ export default function HistoryScreen({ navigation }: any) {
     () => groupByDay([...userSubmissions].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())),
     [userSubmissions]
   );
+
+  const openAppeal = () => {
+    const submissionId = appealSubmissionIdRef.current;
+    appealSubmissionIdRef.current = null;
+    if (submissionId) navigation.navigate('DailyTools', { submissionId });
+  };
 
   const getPointsForSubmission = (submissionId: string): EcoPointTransaction | undefined =>
     pointTransactions.find(tx => tx.submissionId === submissionId && tx.type === 'earn');
@@ -280,6 +288,7 @@ export default function HistoryScreen({ navigation }: any) {
       <Sheet
         visible={Boolean(selectedSubmission)}
         onClose={() => setSelectedSubmission(null)}
+        onClosed={openAppeal}
         title="Chi tiết lượt tái chế"
         footer={
           selectedSubmission &&
@@ -289,8 +298,8 @@ export default function HistoryScreen({ navigation }: any) {
               title="Gửi khiếu nại"
               variant="light"
               onPress={() => {
+                appealSubmissionIdRef.current = selectedSubmission.id;
                 setSelectedSubmission(null);
-                navigation.navigate('DailyTools', { submissionId: selectedSubmission.id });
               }}
             />
           ) : undefined

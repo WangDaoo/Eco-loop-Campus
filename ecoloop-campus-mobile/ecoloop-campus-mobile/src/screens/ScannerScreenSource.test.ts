@@ -91,7 +91,8 @@ test('ScannerScreen locks QR loading so repeated camera events only scan once', 
   assert.match(source, /scanLockRef = useRef\(false\)/);
   assert.match(source, /if \(scanLockRef\.current\) return;/);
   assert.match(source, /void runQrLoad\(data\)/);
-  assert.match(source, /void runQrLoad\(manualQrToken\)/);
+  assert.match(source, /typedCodeRef\.current = manualQrToken;/);
+  assert.match(source, /if \(code\) void runQrLoad\(code\);/);
   assert.doesNotMatch(source, /void loadQr\(data\)/);
 });
 

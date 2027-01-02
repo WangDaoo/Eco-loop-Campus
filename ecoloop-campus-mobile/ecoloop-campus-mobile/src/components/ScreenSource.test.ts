@@ -42,3 +42,8 @@ test('Screen surfaces sync errors once, with a retry, instead of each page doing
 test('Screen keeps the first tap on a button while the keyboard is open', () => {
   assert.match(source, /keyboardShouldPersistTaps="handled"/);
 });
+
+test('Dragging a page closes the iPhone keyboard so the fixed footer button is reachable again', () => {
+  assert.match(source, /automaticallyAdjustKeyboardInsets/);
+  assert.match(source, /keyboardDismissMode=\{Platform\.OS === 'ios' \? 'on-drag' : 'none'\}/);
+});

@@ -1,5 +1,5 @@
 import React, { useCallback, useContext, useRef, useState } from 'react';
-import { RefreshControl, ScrollView, StyleProp, StyleSheet, View, ViewProps, ViewStyle } from 'react-native';
+import { Platform, RefreshControl, ScrollView, StyleProp, StyleSheet, View, ViewProps, ViewStyle } from 'react-native';
 import { BottomTabBarHeightContext } from '@react-navigation/bottom-tabs';
 import { useIsFocused, useNavigation, useNavigationState, useRoute, useScrollToTop } from '@react-navigation/native';
 import { StatusBar } from 'expo-status-bar';
@@ -101,6 +101,8 @@ export function Screen({
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
           automaticallyAdjustKeyboardInsets
+          // Bàn phím iPhone che nút ở đáy màn hình: vuốt trang là cất bàn phím để thấy lại nút.
+          keyboardDismissMode={Platform.OS === 'ios' ? 'on-drag' : 'none'}
           refreshControl={
             isAuthenticated && refreshable ? (
               <RefreshControl

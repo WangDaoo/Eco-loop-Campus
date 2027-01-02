@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Alert, Image, Modal, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Alert, Image, Modal, Platform, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useIsFocused, useNavigation, useRoute } from '@react-navigation/native';
 import type { RouteProp } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -88,6 +88,8 @@ export default function ScannerScreen() {
   const [cameraError, setCameraError] = useState<string | null>(null);
   const scanLockRef = useRef(false);
   const busyRef = useRef(false);
+  /** Mã vừa nhập tay, đợi tấm nhập mã đóng hẳn rồi mới tải để phiếu kiểm tra mở được trên iPhone. */
+  const typedCodeRef = useRef('');
   const isBusy = busyAction !== '';
   const selectedSubmission = submissions.find(item => item.id === selectedSubmissionId);
   const canConfirmSubmission = selectedSubmission?.status === 'QR_SCANNED' && canVolunteerActOnSubmission(selectedSubmission, currentUser);
@@ -218,6 +220,12 @@ export default function ScannerScreen() {
       scanLockRef.current = false;
       setLoadingQr(false);
     }
+  };
+
+  const loadTypedCode = () => {
+    const code = typedCodeRef.current;
+    typedCodeRef.current = '';
+    if (code) void runQrLoad(code);
   };
 
   const loadQr = async (qrToken: string) => {
@@ -528,13 +536,14 @@ export default function ScannerScreen() {
       <Sheet
         visible={manualSheetVisible}
         onClose={() => setManualSheetVisible(false)}
+        onClosed={loadTypedCode}
         title="Nhập mã thủ công"
         footer={
           <AppButton
             title={loadingQr ? 'Đang tải...' : 'Tải giao dịch'}
             variant="primary"
             disabled={loadingQr || !manualQrToken.trim()}
-            onPress={() => { setManualSheetVisible(false); void runQrLoad(manualQrToken); }}
+            onPress={() => { typedCodeRef.current = manualQrToken; setManualSheetVisible(false); }}
           />
         }
       >
@@ -571,6 +580,8 @@ export default function ScannerScreen() {
               <ScrollView
                 contentContainerStyle={styles.modalScrollContent}
                 showsVerticalScrollIndicator={false}
+                automaticallyAdjustKeyboardInsets
+                keyboardDismissMode={Platform.OS === 'ios' ? 'on-drag' : 'none'}
               >
                 {/* Thông tin sinh viên */}
                 <View style={styles.studentRow}>
