@@ -3,6 +3,7 @@ import { Platform, StyleSheet, Text as NativeText, TextInput as NativeTextInput 
 import type { StyleProp, TextInputProps, TextProps, TextStyle } from 'react-native';
 import { colors } from '../theme/colors';
 import { resolveFontFamily } from '../theme/typography';
+import { IosTextInput } from './IosTextInput';
 
 /** Người dùng tăng cỡ chữ hệ thống vẫn đọc được mà không vỡ bố cục. */
 const MAX_FONT_SCALE = 1.3;
@@ -24,12 +25,14 @@ export function Strong({ style, ...props }: TextProps) {
 
 const NUMBER_PADS: TextInputProps['keyboardType'][] = ['number-pad', 'decimal-pad', 'phone-pad', 'numeric'];
 
+const PlatformTextInput = Platform.OS === 'ios' ? IosTextInput : NativeTextInput;
+
 /** Ô nhập trần. Trong biểu mẫu hãy dùng TextField để có nhãn và lỗi. */
 export const TextInput = forwardRef<NativeTextInput, TextInputProps>(function TextInput({ style, ...props }, ref) {
   // Bàn phím số của iPhone không có phím xuống dòng. Chỉ với 'done' hệ thống mới thêm thanh có nút Xong để cất bàn phím.
   const needsDoneBar = Platform.OS === 'ios' && NUMBER_PADS.includes(props.keyboardType);
   return (
-    <NativeTextInput
+    <PlatformTextInput
       ref={ref}
       maxFontSizeMultiplier={MAX_FONT_SCALE}
       placeholderTextColor={colors.ink3}

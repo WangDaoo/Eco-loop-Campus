@@ -1,0 +1,19 @@
+appId: com.ecoloopcampus.mobile
+---
+- takeScreenshot: scale-2-bigger
+- assertVisible: "sv01234@utehy.vn"
+- inputText: "9"
+- takeScreenshot: scale-3-more
+- assertVisible: "sv01234@utehy.vn9"
+# The app fills this form with the email from the login form, then the user changes it.
+- hideKeyboard:
+    optional: true
+- scrollUntilVisible:
+    element: "Quên mật khẩu"
+- tapOn: "Quên mật khẩu"
+- takeScreenshot: scale-4-prefilled
+- assertVisible: "sv01234@utehy.vn9"
+- tapOn: "sv01234@utehy.vn9"
+- inputText: "8"
+- takeScreenshot: scale-5-prefilled-more
+- assertVisible: "sv01234@utehy.vn98"

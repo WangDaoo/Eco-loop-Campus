@@ -1,0 +1,11 @@
+appId: com.ecoloopcampus.mobile
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible: "ten@utehy.edu.vn"
+    timeout: 120000
+- tapOn: "ten@utehy.edu.vn"
+- inputText: "sv01234@utehy.vn"
+- assertVisible: "sv01234@utehy.vn"
+- takeScreenshot: scale-1-typed

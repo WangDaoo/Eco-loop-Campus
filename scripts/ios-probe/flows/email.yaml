@@ -1,0 +1,25 @@
+appId: com.ecoloopcampus.mobile
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible: "ten@utehy.edu.vn"
+    timeout: 120000
+- tapOn: "ten@utehy.edu.vn"
+- repeat:
+    times: 120
+    commands:
+      - inputText: "sv01234@utehy.vn"
+      - copyTextFrom: "(?!ten@)[a-z.@]*[0-9][a-z0-9.@]{4,30}"
+      - runScript:
+          file: ../record.js
+          env:
+            FIELD: email
+            WANT: "sv01234@utehy.vn"
+      - runFlow:
+          when:
+            true: ${output.bad}
+          commands:
+            - takeScreenshot: bad-email
+            - tapOn: "(?!ten@)[a-z.@]*[0-9][a-z0-9.@]{4,30}"
+      - eraseText: 20

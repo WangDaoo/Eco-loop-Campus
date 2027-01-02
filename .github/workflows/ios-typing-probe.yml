@@ -1,0 +1,106 @@
+name: iOS typing probe
+
+# Temporary: types the same text many times and counts how often the field holds something else.
+on:
+  push:
+    branches: ['feat/ios-typing-probe']
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
+  MAESTRO_VERSION: 2.14.0
+  MAESTRO_SHA256: 8ec4d45b57d8fe1cabac5063fba93fe8badd1b0768a01918be2c192b28b96500
+
+jobs:
+  probe:
+    name: ${{ matrix.field }} on ${{ matrix.device }}
+    runs-on: macos-15
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { field: phone, device: iPhone SE (3rd generation), slug: se }
+          - { field: email, device: iPhone SE (3rd generation), slug: se }
+          - { field: phone, device: iPhone SE (3rd generation), slug: se-b }
+          - { field: phone, device: iPhone 16 Pro, slug: pro }
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          lfs: false
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: ecoloop-campus-mobile/ecoloop-campus-mobile/package-lock.json
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: actions/download-artifact@v8
+        with:
+          name: ios-simulator-app
+          path: app
+          run-id: 53243866039
+          github-token: ${{ github.token }}
+      - name: Install Maestro
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/maestro.zip" \
+            "https://github.com/mobile-dev-inc/Maestro/releases/download/cli-$MAESTRO_VERSION/maestro.zip"
+          echo "$MAESTRO_SHA256  $RUNNER_TEMP/maestro.zip" | shasum -a 256 -c -
+          unzip -q "$RUNNER_TEMP/maestro.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/maestro/bin" >> "$GITHUB_PATH"
+      - name: Put this commit's JavaScript into the built app
+        env:
+          EXPO_PUBLIC_API_URL: http://localhost:8000
+          EXPO_PUBLIC_AI_MODE: remote
+          EXPO_NO_TELEMETRY: 1
+        run: |
+          mkdir -p app/x
+          ditto -x -k app/EcoloopCampus-simulator.zip app/x
+          target="$PWD/app/x/EcoloopCampus.app"
+          cd ecoloop-campus-mobile/ecoloop-campus-mobile
+          npm ci --no-audit --no-fund > /dev/null
+          npx expo export:embed --platform ios --dev false --minify false --reset-cache \
+            --entry-file node_modules/expo/AppEntry.js \
+            --bundle-output "$RUNNER_TEMP/main.js" --assets-dest "$target"
+          grep -c IosTextInput "$RUNNER_TEMP/main.js"
+          ls -l "$target/main.jsbundle"
+          node_modules/react-native/sdks/hermesc/osx-bin/hermesc -emit-binary -O -w -out "$target/main.jsbundle" "$RUNNER_TEMP/main.js"
+          ls -l "$target/main.jsbundle"
+      - name: Type
+        env:
+          MAESTRO_CLI_NO_ANALYTICS: 1
+          MAESTRO_DRIVER_STARTUP_TIMEOUT: 300000
+        run: |
+          mkdir -p out
+          udid="$(xcrun simctl create probe "${{ matrix.device }}" com.apple.CoreSimulator.SimRuntime.iOS-18-5)"
+          xcrun simctl bootstatus "$udid" -b > /dev/null
+          xcrun simctl install "$udid" app/x/EcoloopCampus.app
+          python3 scripts/ios-probe/counter.py "$PWD/out/values.tsv" &
+          counter=$!
+          status=0
+          maestro --device "$udid" test --test-output-dir "$PWD/out/maestro" \
+            "scripts/ios-probe/flows/${{ matrix.field }}.yaml" > out/maestro.txt 2>&1 || status=$?
+          kill "$counter"
+          tail -5 out/maestro.txt
+          python3 scripts/ios-probe/summary.py out/values.tsv || echo 'RESULT: nothing was typed'
+          if [ "${{ matrix.slug }}" != se-b ]; then
+            m() { maestro --device "$udid" test --test-output-dir "$PWD/out/$1" "scripts/ios-probe/flows/$1.yaml" 2>&1 | tee "out/$1.txt" | tail -22; return "${PIPESTATUS[0]}"; }
+            m scale-type || status=$?
+            xcrun simctl ui "$udid" content_size extra-extra-extra-large
+            sleep 4
+            m scale-check || status=$?
+          fi
+          exit "$status"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: probe-${{ matrix.field }}-${{ matrix.slug }}
+          path: out
+          if-no-files-found: warn
+          retention-days: 7

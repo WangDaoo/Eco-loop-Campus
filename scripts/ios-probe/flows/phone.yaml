@@ -1,0 +1,31 @@
+appId: com.ecoloopcampus.mobile
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible: "ten@utehy.edu.vn"
+    timeout: 120000
+- scrollUntilVisible:
+    element: "Tạo tài khoản"
+- tapOn: "Tạo tài khoản"
+- scrollUntilVisible:
+    element: "0901234567"
+    centerElement: true
+- tapOn: "0901234567"
+- repeat:
+    times: 120
+    commands:
+      - inputText: "0912345678"
+      - copyTextFrom: "(?!2021600001)[0-9]{5,14}"
+      - runScript:
+          file: ../record.js
+          env:
+            FIELD: phone
+            WANT: "0912345678"
+      - runFlow:
+          when:
+            true: ${output.bad}
+          commands:
+            - takeScreenshot: bad-phone
+            - tapOn: "(?!2021600001)[0-9]{5,14}"
+      - eraseText: 14
