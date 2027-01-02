@@ -1787,6 +1787,48 @@ create table if not exists community_messages (
 create index if not exists idx_community_message_group on community_messages(group_id,created_at desc);
 create index if not exists idx_community_message_author on community_messages(user_id);
 create index if not exists idx_community_message_parent on community_messages(parent_id);
+-- Khoảnh khắc: bài hiện ngay khi đăng, quản trị viên xem lại các bài bị báo cáo.
+create table if not exists moments (
+  id text primary key default gen_random_uuid()::text,
+  user_id text not null references users(id) on delete cascade,
+  caption text not null default '' check(length(caption)<=500),
+  image_path text not null,
+  image_width integer not null check(image_width>0),
+  image_height integer not null check(image_height>0),
+  status text not null default 'published' check(status in ('published','held','hidden')),
+  moderation_note text not null default '',
+  moderated_by text references users(id) on delete set null,
+  moderated_at timestamptz,
+  client_request_key text,
+  created_at timestamptz not null default now(),
+  unique(user_id,client_request_key)
+);
+create index if not exists idx_moments_time on moments(created_at desc,id desc);
+create index if not exists idx_moments_user_time on moments(user_id,created_at desc,id desc);
+create table if not exists moment_likes (
+  moment_id text not null references moments(id) on delete cascade,
+  user_id text not null references users(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key(moment_id,user_id)
+);
+create index if not exists idx_moment_likes_user on moment_likes(user_id);
+create table if not exists moment_reports (
+  moment_id text not null references moments(id) on delete cascade,
+  user_id text not null references users(id) on delete cascade,
+  reason text not null check(reason in ('inappropriate','privacy','spam','harassment','other')),
+  note text not null default '' check(length(note)<=500),
+  created_at timestamptz not null default clock_timestamp(),
+  primary key(moment_id,user_id)
+);
+create index if not exists idx_moment_reports_user on moment_reports(user_id);
+create table if not exists moment_mutes (
+  user_id text not null references users(id) on delete cascade,
+  muted_user_id text not null references users(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key(user_id,muted_user_id),
+  check(user_id<>muted_user_id)
+);
+create index if not exists idx_moment_mutes_muted on moment_mutes(muted_user_id);
 create table if not exists impact_factors (
   id text primary key default gen_random_uuid()::text,
   waste_type_id text not null references waste_types(id) on delete restrict,
@@ -1830,7 +1872,7 @@ create table if not exists iot_readings (
 alter table iot_readings add column if not exists applied boolean not null default false;
 create index if not exists idx_iot_readings_device_time on iot_readings(device_id,received_at desc);
 do $$ declare v_table text; begin
-  foreach v_table in array array['model_versions','model_deployments','model_runtime_state','sponsors','campaigns','campaign_memberships','campaign_funding','community_groups','community_members','community_messages','impact_factors','iot_devices'] loop
+  foreach v_table in array array['model_versions','model_deployments','model_runtime_state','sponsors','campaigns','campaign_memberships','campaign_funding','community_groups','community_members','community_messages','moments','impact_factors','iot_devices'] loop
     execute format('drop trigger if exists integrity_audit on %I',v_table);
     execute format('create trigger integrity_audit after insert or update or delete on %I for each row execute function record_audit_change()',v_table);
   end loop;

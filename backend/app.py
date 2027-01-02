@@ -39,6 +39,7 @@ import daily_tools
 import push_delivery
 import backup_service
 import engagement
+import moments
 import model_registry
 
 try:
@@ -277,6 +278,7 @@ AVATAR_UPLOADS_DIR = UPLOADS_DIR / "avatars"
 PROOF_UPLOADS_DIR = UPLOADS_DIR / "proofs"
 PREDICTION_UPLOADS_DIR = UPLOADS_DIR / "predictions"
 PROFILE_PHOTO_UPLOADS_DIR = UPLOADS_DIR / "profile-photos"
+MOMENT_UPLOADS_DIR = UPLOADS_DIR / "moments"
 TRAINING_DATASET_DIR = Path(__file__).resolve().parent / "model_training" / "dataset"
 
 UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
@@ -921,6 +923,10 @@ app.include_router(backup_service.build_router(
 app.include_router(engagement.build_router(
     require_admin_user, require_role_user, business_connection, require_database_url,
 ))
+app.include_router(moments.build_router(
+    require_admin_user, require_role_user, business_connection, require_database_url,
+    MOMENT_UPLOADS_DIR, lambda: MAX_UPLOAD_BYTES,
+))
 app.include_router(registered_models.router(require_admin_user))
 
 
@@ -1413,6 +1419,7 @@ def delete_admin_resource(resource, item_id):
     database_url = require_database_url()
     # Ảnh riêng cần xóa sau khi commit (chỉ cho users)
     old_photo_url = None
+    moment_images = []
     with business_connection(database_url) as connection:
         with connection.cursor() as cursor:
             if resource == "reward-categories":
@@ -1425,6 +1432,7 @@ def delete_admin_resource(resource, item_id):
                 u = cursor.fetchone()
                 if u and _is_own_photo(u[0], u[1]):
                     old_photo_url = u[1]
+                moment_images = moments.delete_posts_of(connection, item_id)
             cursor.execute(
                 f"delete from {quote_identifier(config['table'])} where id = %s returning id",
                 (item_id,),
@@ -1435,6 +1443,7 @@ def delete_admin_resource(resource, item_id):
         raise HTTPException(status_code=404, detail="Không tìm thấy dữ liệu")
     if old_photo_url:
         _delete_profile_photo_file(old_photo_url)
+    moments.delete_images(require_database_url, MOMENT_UPLOADS_DIR, moment_images)
     return {"ok": True}
 
 REPORT_STUDENT_HEADERS = [
