@@ -53,8 +53,11 @@ export const MomentCard = memo(function MomentCard({ moment, onLike, onOptions }
   );
 });
 
-function MomentPhoto({ moment: { author, imageHeight, imageUrl, imageWidth } }: { moment: Moment }) {
-  const [failed, setFailed] = useState(false);
+function MomentPhoto({ moment }: { moment: Moment }) {
+  const { author, imageHeight, imageUrl, imageWidth } = moment;
+  // Nhớ đúng bản dữ liệu bị lỗi ảnh: kéo xuống làm mới cho bản mới nên ảnh tự tải lại, không phải chạm từng ảnh.
+  const [failedMoment, setFailedMoment] = useState<Moment | null>(null);
+  const failed = failedMoment === moment;
   const [whole, setWhole] = useState(false);
   const frame = momentFrameRatio(imageWidth, imageHeight);
   const real = imageWidth && imageHeight ? imageWidth / imageHeight : frame;
@@ -67,7 +70,7 @@ function MomentPhoto({ moment: { author, imageHeight, imageUrl, imageWidth } }: 
         accessibilityRole="button"
         accessibilityLabel="Ảnh chưa tải được. Chạm để tải lại."
         disabled={!imageUrl}
-        onPress={() => setFailed(false)}
+        onPress={() => setFailedMoment(null)}
         style={[styles.photo, styles.photoFailed, { aspectRatio: frame }]}
       >
         <Icon name="image-outline" size={28} color={colors.brand} />
@@ -89,7 +92,7 @@ function MomentPhoto({ moment: { author, imageHeight, imageUrl, imageWidth } }: 
         // Android giải mã ảnh đúng cỡ khung, đỡ tốn bộ nhớ khi cuộn nhiều bài.
         resizeMethod="resize"
         resizeMode="cover"
-        onError={() => setFailed(true)}
+        onError={() => setFailedMoment(moment)}
         style={[styles.photo, { aspectRatio: whole ? real : frame }]}
       />
     </Pressable>

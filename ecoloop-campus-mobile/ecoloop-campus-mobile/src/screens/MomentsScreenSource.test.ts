@@ -3,7 +3,8 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 
-const read = (...path: string[]) => readFileSync(join(__dirname, '..', ...path), 'utf8');
+// Git trên Windows đổi xuống dòng thành \r\n; các phép so dưới đây viết theo \n.
+const read = (...path: string[]) => readFileSync(join(__dirname, '..', ...path), 'utf8').replace(/\r\n/g, '\n');
 
 const screen = read('screens', 'MomentsScreen.tsx');
 const card = read('components', 'MomentCard.tsx');
@@ -67,6 +68,13 @@ test('a post shows the faculty and the time on separate lines', () => {
   // Tên khoa dài từng đẩy "5 phút trước" gãy làm đôi.
   assert.match(card, /numberOfLines=\{1\}>\{describeMomentAuthor\(author\)\}<\/Text>/);
   assert.match(card, />\{momentTimeLabel\(createdAt\)\}<\/Text>/);
+});
+
+test('a photo that failed is tried again when the feed is refreshed', () => {
+  // Làm mới trả về đối tượng bài mới nhưng cùng đường dẫn ảnh; một cờ true/false sẽ giữ khung "chưa tải được" mãi.
+  assert.match(card, /const failed = failedMoment === moment;/);
+  assert.match(card, /onError=\{\(\) => setFailedMoment\(moment\)\}/);
+  assert.match(card, /onPress=\{\(\) => setFailedMoment\(null\)\}/);
 });
 
 test('every photo is exported again as a smaller JPEG before it is sent', () => {
