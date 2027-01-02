@@ -14,4 +14,5 @@ name: 10-man-hinh-chinh
           direction: LEFT
       - waitForAnimationToEnd:
           timeout: 3000
+- assertVisible: "Eco-loop"
 - takeScreenshot: 70-man-hinh-chinh
