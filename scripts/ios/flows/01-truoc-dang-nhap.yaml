@@ -45,3 +45,5 @@ name: 01-truoc-dang-nhap
 - tapOn: "0901234567"
 - inputText: "0912345678"
 - takeScreenshot: 09-tao-tai-khoan-ban-phim-so
+# React Native once mixed up digits that came in quickly; the field must hold exactly what was typed.
+- assertVisible: "0912345678"
