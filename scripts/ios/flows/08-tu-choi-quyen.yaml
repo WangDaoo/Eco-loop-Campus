@@ -30,14 +30,25 @@ name: 08-tu-choi-quyen
       - extendedWaitUntil:
           notVisible: "Mã QR của bạn"
           timeout: 5000
-# Start from the top of the page: coming from below, the button stops half under the title bar.
-- scrollUntilVisible:
-    element: "Quét mã trên thùng"
-    direction: UP
 - scrollUntilVisible:
     element: "Chụp ảnh rác"
     centerElement: true
 - tapOn: "Chụp ảnh rác"
+- extendedWaitUntil:
+    visible: "Mở cài đặt"
+    timeout: 8000
+    optional: true
+# On a tall screen the scroll above overshoots and leaves the button half under the title bar, where
+# the tap misses it. Pull the page down a little and tap again.
+- runFlow:
+    when:
+      notVisible: "Mở cài đặt"
+    commands:
+      - swipe:
+          start: "50%,45%"
+          end: "50%,60%"
+          duration: 1000
+      - tapOn: "Chụp ảnh rác"
 - extendedWaitUntil:
     visible: "Mở cài đặt"
     timeout: 10000
