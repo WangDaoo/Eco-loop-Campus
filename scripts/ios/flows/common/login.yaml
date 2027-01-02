@@ -3,9 +3,31 @@ appId: com.ecoloopcampus.mobile
 ---
 - tapOn: "ten@utehy.edu.vn"
 - inputText: ${EMAIL}
+# Typing on a slow simulator can lose letters: look at the field and type once more.
+- runFlow:
+    when:
+      notVisible: ${EMAIL}
+    commands:
+      - eraseText: 60
+      - inputText: ${EMAIL}
+- assertVisible: ${EMAIL}
 - pressKey: Enter
 - inputText: ${PASSWORD}
 - pressKey: Enter
+- extendedWaitUntil:
+    visible: "(Trang chủ|Ca trực|Không đăng nhập được.*)"
+    timeout: 60000
+# The same can happen to the password, which is hidden. The app keeps what was typed.
+- runFlow:
+    when:
+      visible: "Không đăng nhập được.*"
+    commands:
+      - tapOn:
+          text: "Mật khẩu"
+          index: -1
+      - eraseText: 60
+      - inputText: ${PASSWORD}
+      - pressKey: Enter
 - extendedWaitUntil:
     visible: "(Trang chủ|Ca trực)"
     timeout: 60000

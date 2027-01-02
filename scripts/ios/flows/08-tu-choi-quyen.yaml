@@ -30,6 +30,10 @@ name: 08-tu-choi-quyen
       - extendedWaitUntil:
           notVisible: "Mã QR của bạn"
           timeout: 5000
+# Start from the top of the page: coming from below, the button stops half under the title bar.
+- scrollUntilVisible:
+    element: "Quét mã trên thùng"
+    direction: UP
 - scrollUntilVisible:
     element: "Chụp ảnh rác"
     centerElement: true

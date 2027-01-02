@@ -65,9 +65,7 @@ name: 07-gui-rac
 - waitForAnimationToEnd:
     timeout: 3000
 - takeScreenshot: 55b-so-luong-ban-phim
-- tapOn:
-    text: "Done|Xong"
-    optional: true
+- tapOn: "(Done|Xong)"
 - waitForAnimationToEnd:
     timeout: 3000
 - takeScreenshot: 55c-so-luong-dong-ban-phim

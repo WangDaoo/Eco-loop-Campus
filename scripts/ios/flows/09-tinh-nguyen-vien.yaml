@@ -73,9 +73,7 @@ name: 09-tinh-nguyen-vien
 - waitForAnimationToEnd:
     timeout: 3000
 - takeScreenshot: 69-so-luong-thuc-te-ban-phim
-- tapOn:
-    text: "Done|Xong"
-    optional: true
+- tapOn: "(Done|Xong)"
 - tapOn:
     text: "Đóng"
     index: -1
