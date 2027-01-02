@@ -21,9 +21,15 @@ name: 08-tu-choi-quyen
     when:
       visible: "Mã QR của bạn"
     commands:
+      # The button can lie behind the tab bar and still count as visible: go to the end of the page first.
+      - scroll
       - scrollUntilVisible:
           element: "Gửi lượt khác"
+          centerElement: true
       - tapOn: "Gửi lượt khác"
+      - extendedWaitUntil:
+          notVisible: "Mã QR của bạn"
+          timeout: 5000
 - scrollUntilVisible:
     element: "Chụp ảnh rác"
     centerElement: true
