@@ -48,6 +48,7 @@ except Exception:
 
 app = FastAPI()
 request_actor = ContextVar("request_actor", default=None)
+shared_connection = ContextVar("shared_connection", default=None)
 
 
 @app.middleware("http")
@@ -81,14 +82,39 @@ async def catch_unhandled_errors(request: Request, call_next):
         )
 
 
+def apply_request_actor(connection):
+    actor = request_actor.get()
+    if actor:
+        with connection.cursor() as cursor:
+            cursor.execute("select set_config('ecoloop.actor_id', %s, true)", (actor,))
+
+
 @contextmanager
 def business_connection(database_url):
+    shared = shared_connection.get()
+    if shared is not None:
+        # The actor lasts for one transaction, and an earlier block may have committed.
+        apply_request_actor(shared)
+        yield shared
+        return
     with psycopg.connect(database_url) as connection:
-        actor = request_actor.get()
-        if actor:
-            with connection.cursor() as cursor:
-                cursor.execute("select set_config('ecoloop.actor_id', %s, true)", (actor,))
+        apply_request_actor(connection)
         yield connection
+
+
+@contextmanager
+def share_connection():
+    """Give every business_connection inside this block the same connection.
+
+    Connecting takes far longer than a query, so a request that reads many tables uses this.
+    Uncommitted work is committed when the whole block ends, not when an inner block ends.
+    """
+    with business_connection(require_database_url()) as connection:
+        marker = shared_connection.set(connection)
+        try:
+            yield connection
+        finally:
+            shared_connection.reset(marker)
 
 
 def issue_user_token(user, password):
@@ -1863,6 +1889,7 @@ def list_mobile_leaderboard_users():
             return [admin_row_to_json(columns, row) for row in cursor.fetchall()]
 
 
+@share_connection()
 def load_mobile_initial_data(user):
     reconcile_confirmed_recycling_submissions()
     progress_rows = list_rows_from_config(USER_MISSIONS_CONFIG, "user_id = %s", (user["id"],))
