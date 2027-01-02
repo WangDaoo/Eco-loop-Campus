@@ -34,6 +34,7 @@ export default function MomentsScreen() {
   const [selected, setSelected] = useState<Moment | null>(null);
   const [muted, setMuted] = useState<MomentAuthor[]>([]);
   const [mutedVisible, setMutedVisible] = useState(false);
+  const listRef = useRef<FlatList<Moment>>(null);
 
   // Đổi tài khoản thì có danh sách mới, không lẫn bài của người trước.
   const feeds = useMemo(
@@ -111,6 +112,8 @@ export default function MomentsScreen() {
   const finishPublish = (moment: Moment) => {
     setComposing(false);
     updateAll(list => [moment, ...list.filter(item => item.id !== moment.id)]);
+    // Bài mới nằm trên cùng; đang đọc ở giữa danh sách thì đưa về đầu để thấy bài vừa đăng.
+    listRef.current?.scrollToOffset({ offset: 0, animated: false });
     showToast('Đã đăng bài');
   };
 
@@ -175,6 +178,7 @@ export default function MomentsScreen() {
       headerRight={unsupported ? undefined : <AppButton title="Đăng" icon="camera" size="sm" accessibilityLabel="Đăng khoảnh khắc" onPress={() => setComposing(true)} />}
     >
       <FlatList
+        ref={listRef}
         // Mỗi mục có vị trí cuộn riêng.
         key={tab}
         data={items}

@@ -58,9 +58,28 @@ test('the composer asks about people in the photo and never posts twice', () => 
   assert.match(composer, /onClose=\{\(\) => \{ if \(busy !== 'send'\) onClose\(\); \}\}/);
 });
 
+test('after posting, the list goes back to the top where the new post is', () => {
+  assert.match(screen, /const finishPublish = [\s\S]{1,300}listRef\.current\?\.scrollToOffset\(\{ offset: 0/);
+  assert.match(screen, /<FlatList\s+ref=\{listRef\}/);
+});
+
+test('a post shows the faculty and the time on separate lines', () => {
+  // Tên khoa dài từng đẩy "5 phút trước" gãy làm đôi.
+  assert.match(card, /numberOfLines=\{1\}>\{describeMomentAuthor\(author\)\}<\/Text>/);
+  assert.match(card, />\{momentTimeLabel\(createdAt\)\}<\/Text>/);
+});
+
 test('every photo is exported again as a smaller JPEG before it is sent', () => {
   assert.match(photo, /momentResizeActions\(asset\.width, asset\.height\)/);
   assert.match(photo, /format: SaveFormat\.JPEG/);
   assert.match(photo, /launchImageLibraryWithFallback/);
   assert.doesNotMatch(photo, /allowsEditing/);
+});
+
+test('a failure shows beside the button that was pressed, never scrolled out of sight', () => {
+  const footers = (source: string) => source.match(/footer=\{[\s\S]*?\n\s+\}\n\s+>/g) ?? [];
+  assert.equal(footers(composer).length, 1);
+  for (const footer of footers(composer)) assert.match(footer, /\{error \? <Notice tone="danger"[\s\S]*<AppButton/);
+  assert.equal(footers(options).length, 2);
+  for (const footer of footers(options)) assert.match(footer, /\{problem\}\s+<AppButton/);
 });

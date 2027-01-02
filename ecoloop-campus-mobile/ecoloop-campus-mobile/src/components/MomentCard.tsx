@@ -27,7 +27,8 @@ export const MomentCard = memo(function MomentCard({ moment, onLike, onOptions }
         <UserAvatar avatarUrl={author.avatarUrl} size={42} />
         <View style={styles.headText}>
           <Text style={typeScale.bodyStrong} numberOfLines={1}>{author.name}</Text>
-          <Text style={styles.meta} numberOfLines={2}>{describeMomentAuthor(author)}, {momentTimeLabel(createdAt).toLowerCase()}</Text>
+          <Text style={styles.meta} numberOfLines={1}>{describeMomentAuthor(author)}</Text>
+          <Text style={styles.meta}>{momentTimeLabel(createdAt)}</Text>
         </View>
         <IconButton icon="ellipsis-horizontal" label={`Tuỳ chọn cho bài của ${author.name}`} onPress={() => onOptions(moment)} />
       </View>

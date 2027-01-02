@@ -88,12 +88,12 @@ export function MomentOptionsSheet({
         subtitle={`Bài của ${name}`}
         footer={
           <>
+            {problem}
             <AppButton title="Gửi báo cáo" loading={busy} onPress={() => void run('reported', () => api.report(shown.id, reason, note))} />
             <AppButton title="Quay lại" variant="ghost" size="sm" disabled={busy} onPress={() => openStep('menu')} />
           </>
         }
       >
-        {problem}
         <Text style={typeScale.body}>Bài này có vấn đề gì?</Text>
         <ChipGroup options={MOMENT_REPORT_REASONS} value={reason} onChange={setReason} label="Lý do báo cáo" wrap />
         <TextField
@@ -117,12 +117,12 @@ export function MomentOptionsSheet({
         title="Xoá bài này?"
         footer={
           <>
+            {problem}
             <AppButton title="Xoá bài" variant="danger" icon="trash" loading={busy} onPress={() => void run('deleted', () => api.remove(shown.id))} />
             <AppButton title="Giữ lại" variant="ghost" size="sm" disabled={busy} onPress={onClose} />
           </>
         }
       >
-        {problem}
         <Text style={typeScale.body}>Ảnh, lời kể và lượt thích sẽ mất hẳn, không lấy lại được.</Text>
       </Sheet>
     );

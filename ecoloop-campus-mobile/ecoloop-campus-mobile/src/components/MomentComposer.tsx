@@ -86,11 +86,12 @@ export function MomentComposer({
       onClose={() => { if (busy !== 'send') onClose(); }}
       title="Đăng khoảnh khắc"
       footer={
-        <AppButton title={busy === 'send' ? 'Đang đăng…' : 'Đăng bài'} loading={busy === 'send'} disabled={!photo || busy === 'photo'} onPress={() => void send()} />
+        <>
+          {error ? <Notice tone="danger" title="Chưa xong" message={error} /> : null}
+          <AppButton title={busy === 'send' ? 'Đang đăng…' : 'Đăng bài'} loading={busy === 'send'} disabled={!photo || busy === 'photo'} onPress={() => void send()} />
+        </>
       }
     >
-      {error ? <Notice tone="danger" title="Chưa xong" message={error} /> : null}
-
       {photo ? (
         <Image
           source={{ uri: photo.uri }}
