@@ -391,39 +391,39 @@ export default function HistoryScreen({ navigation }: any) {
             </>
           );
         })() : null}
-      </Sheet>
 
-      {/* Xem ảnh minh chứng toàn màn hình */}
-      <Modal
-        visible={Boolean(proofPreviewRecord)}
-        transparent
-        animationType="fade"
-        statusBarTranslucent
-        onRequestClose={() => setProofPreviewRecord(null)}
-      >
-        <Pressable style={styles.previewOverlay} onPress={() => setProofPreviewRecord(null)}>
-          <View style={styles.previewPanel}>
-            <Text style={[typeScale.heading, { marginBottom: 10 }]}>Ảnh minh chứng</Text>
-            {proofPreviewRecord ? (
-              proofError[`viewer_${proofPreviewRecord.imageUrl}`] ? (
-                <View style={[styles.previewImage, styles.previewErrorBox]}>
-                  <Text style={styles.previewErrorText}>Không tải được ảnh</Text>
-                </View>
-              ) : (
-                <RemoteImage
-                  uri={proofPreviewRecord.imageUrl}
-                  style={styles.previewImage}
-                  resizeMode="contain"
-                  onError={() => setProofError(prev => ({ ...prev, [`viewer_${proofPreviewRecord.imageUrl}`]: true }))}
-                />
-              )
-            ) : null}
-            <Text style={[typeScale.caption, { color: colors.ink3, textAlign: 'center', marginTop: 10 }]}>
-              Chạm để đóng
-            </Text>
-          </View>
-        </Pressable>
-      </Modal>
+        {/* Xem ảnh toàn màn hình. Phải nằm trong Sheet: iPhone không mở được hai Modal đặt cạnh nhau. */}
+        <Modal
+          visible={Boolean(proofPreviewRecord)}
+          transparent
+          animationType="fade"
+          statusBarTranslucent
+          onRequestClose={() => setProofPreviewRecord(null)}
+        >
+          <Pressable style={styles.previewOverlay} onPress={() => setProofPreviewRecord(null)}>
+            <View style={styles.previewPanel}>
+              <Text style={[typeScale.heading, { marginBottom: 10 }]}>Ảnh minh chứng</Text>
+              {proofPreviewRecord ? (
+                proofError[`viewer_${proofPreviewRecord.imageUrl}`] ? (
+                  <View style={[styles.previewImage, styles.previewErrorBox]}>
+                    <Text style={styles.previewErrorText}>Không tải được ảnh</Text>
+                  </View>
+                ) : (
+                  <RemoteImage
+                    uri={proofPreviewRecord.imageUrl}
+                    style={styles.previewImage}
+                    resizeMode="contain"
+                    onError={() => setProofError(prev => ({ ...prev, [`viewer_${proofPreviewRecord.imageUrl}`]: true }))}
+                  />
+                )
+              ) : null}
+              <Text style={[typeScale.caption, { color: colors.ink3, textAlign: 'center', marginTop: 10 }]}>
+                Chạm để đóng
+              </Text>
+            </View>
+          </Pressable>
+        </Modal>
+      </Sheet>
     </Screen>
   );
 }

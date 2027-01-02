@@ -50,3 +50,10 @@ test('HistoryScreen gives volunteers tabs for their own work instead of the stud
   assert.match(source, /label: 'Đang chờ'/);
   assert.match(source, /isWaitingForVolunteer\(item\)/);
 });
+
+test('HistoryScreen opens the full-size proof picture from inside the detail sheet', () => {
+  // iOS bỏ qua Modal thứ hai nếu nó nằm cạnh (không nằm trong) Modal đang mở.
+  const sheet = source.slice(source.indexOf('title="Chi tiết lượt tái chế"'), source.indexOf('</Sheet>'));
+  assert.match(sheet, /<Modal\s+visible=\{Boolean\(proofPreviewRecord\)\}/);
+  assert.equal(source.match(/<Modal\b/g)?.length, 1);
+});
