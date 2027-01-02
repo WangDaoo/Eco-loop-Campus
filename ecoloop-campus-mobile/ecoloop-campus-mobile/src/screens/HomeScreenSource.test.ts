@@ -30,8 +30,8 @@ test('HomeScreen hides expired QR codes from the open submission card', () => {
   assert.match(source, /isSubmissionQrActive\(item\.status\) \|\| !getSubmissionExpiryInfo\(item\.expiredAt\)\.expired/);
 });
 
-test('HomeScreen links to history, campaigns, ranking and the inbox', () => {
-  for (const route of ['History', 'Engagement', 'Leaderboard', 'DailyTools']) {
+test('HomeScreen links to history, campaigns, ranking, moments and the inbox', () => {
+  for (const route of ['History', 'Engagement', 'Leaderboard', 'DailyTools', 'Moments']) {
     assert.match(source, new RegExp(`navigate\\('${route}'\\)`));
   }
 });

@@ -24,6 +24,7 @@ import RewardsScreen from './src/screens/RewardsScreen';
 import ProfileScreen from './src/screens/ProfileScreen';
 import HistoryScreen from './src/screens/HistoryScreen';
 import LeaderboardScreen from './src/screens/LeaderboardScreen';
+import MomentsScreen from './src/screens/MomentsScreen';
 import AboutScreen from './src/screens/AboutScreen';
 import VolunteerDutyScreen from './src/screens/VolunteerDutyScreen';
 import SubmitScreen from './src/screens/SubmitScreen';
@@ -101,6 +102,7 @@ function RootNavigator() {
             <Stack.Screen name="History" component={HistoryScreen} />
             <Stack.Screen name="DailyTools" component={DailyToolsScreen} />
             <Stack.Screen name="Engagement" component={EngagementScreen} />
+            <Stack.Screen name="Moments" component={MomentsScreen} />
             <Stack.Screen name="Rewards" component={RewardsScreen} />
             <Stack.Screen name="Leaderboard" component={LeaderboardScreen} />
             <Stack.Screen name="About" component={AboutScreen} />

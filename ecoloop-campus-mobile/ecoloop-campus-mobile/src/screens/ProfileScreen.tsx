@@ -256,6 +256,11 @@ export default function ProfileScreen({ navigation }: any) {
             />
           ) : null}
           <ListRow
+            title="Khoảnh khắc"
+            icon="images-outline"
+            onPress={() => navigation?.navigate('Moments')}
+          />
+          <ListRow
             title="Chiến dịch và cộng đồng"
             icon="people-outline"
             onPress={() => navigation?.navigate('Engagement')}

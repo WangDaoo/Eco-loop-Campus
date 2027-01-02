@@ -129,6 +129,21 @@ export default function HomeScreen({ navigation }: Props) {
         <Shortcut icon="chatbox-ellipses" label="Phản hồi" onPress={() => navigation.navigate('Submit', { focusFeedback: true })} />
       </View>
 
+      <Pressable
+        accessibilityRole="button"
+        onPress={() => navigation.navigate('Moments')}
+        style={({ pressed }) => [styles.moments, pressed && styles.shortcutPressed]}
+      >
+        <View style={styles.shortcutIcon}>
+          <Icon name="images" size={21} color={colors.brand} />
+        </View>
+        <View style={styles.momentsText}>
+          <Text style={styles.momentsTitle}>Khoảnh khắc</Text>
+          <Text style={styles.secondary}>Xem và chia sẻ ảnh hay ở trường</Text>
+        </View>
+        <Icon name="chevron-forward" size={17} color={colors.ink3} />
+      </Pressable>
+
       <View style={styles.missions}>
         <View style={styles.missionsTitle}>
           <Text accessibilityRole="header" style={styles.missionsTitleText}>Nhiệm vụ</Text>
@@ -289,6 +304,17 @@ const styles = StyleSheet.create({
   shortcutPressed: { backgroundColor: colors.skySoft },
   shortcutIcon: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.skySoft },
   shortcutLabel: { ...typeScale.tiny, fontWeight: '600', color: colors.ink2 },
+  moments: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    padding: 14,
+    backgroundColor: colors.surface,
+    borderRadius: 22,
+    ...raised,
+  },
+  momentsText: { flex: 1, minWidth: 0 },
+  momentsTitle: { ...typeScale.bodyStrong, color: colors.brand },
   missions: {
     // Chừa chỗ cho nhãn tiêu đề nhô lên khỏi mép khối.
     marginTop: 18,

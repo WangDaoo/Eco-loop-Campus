@@ -445,6 +445,7 @@ export default function DailyToolsScreen({ route, navigation }: Props) {
     if (rt === 'reward_redemption_batches') {
       return () => navigation.navigate('Rewards');
     }
+    if (rt === 'moments') return () => navigation.navigate('Moments');
     if (rt === 'feedback') {
       // Điều hướng sang tab trao đổi; mở thread nếu tìm thấy feedback
       return () => {

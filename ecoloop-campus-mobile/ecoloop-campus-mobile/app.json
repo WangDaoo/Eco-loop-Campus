@@ -34,8 +34,8 @@
                                  [
                                      "expo-image-picker",
                                      {
-                                         "photosPermission":  "Eco-loop Campus cần truy cập ảnh để phân loại rác bằng AI và đặt ảnh đại diện.",
-                                         "cameraPermission":  "Eco-loop Campus cần camera để chụp ảnh rác và chụp ảnh đại diện."
+                                         "photosPermission":  "Eco-loop Campus cần truy cập ảnh để phân loại rác bằng AI, đặt ảnh đại diện và chia sẻ khoảnh khắc.",
+                                         "cameraPermission":  "Eco-loop Campus cần camera để chụp ảnh rác, chụp ảnh đại diện và chụp khoảnh khắc."
                                      }
                                  ],
                                  "react-native-fast-tflite",

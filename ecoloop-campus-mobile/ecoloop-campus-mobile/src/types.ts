@@ -1,5 +1,6 @@
 export type RootStackParamList = {
   Engagement: undefined;
+  Moments: undefined;
   DailyTools: { submissionId?: string; segment?: 'notifications' | 'exchange' | 'drafts' } | undefined;
   Splash: undefined;
   Login: undefined;

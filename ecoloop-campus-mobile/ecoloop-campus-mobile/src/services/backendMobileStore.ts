@@ -43,6 +43,7 @@ import {
   mapWasteTypeRow,
 } from './supabaseAdapters';
 import { buildBackendAssetUrl } from './backendAvatarService';
+import { createMomentsApi, MOMENT_ERROR_MESSAGES, MomentsApi } from './momentsApi';
 
 type Row = Record<string, any>;
 type FetchLike = (url: string, init?: any) => Promise<{ ok?: boolean; status?: number; json(): Promise<unknown> }>;
@@ -84,6 +85,7 @@ export type OperatingReadiness = {
 };
 
 export type BackendMobileStore = {
+  moments: MomentsApi;
   engagementRequest(path?: string, body?: Record<string, unknown>): Promise<Record<string, any>>;
   dailyRequest(path?: string, body?: Record<string, unknown>): Promise<Record<string, any>>;
   uploadSubmissionImage(uri: string, owner: string): Promise<string>;
@@ -208,6 +210,7 @@ const BACKEND_ERROR_MESSAGES: Record<string, string> = {
   POINT_BALANCE_WOULD_BE_NEGATIVE: 'Số dư Ecopoint không đủ.',
   INVALID_AVATAR_IMAGE: 'Ảnh không hợp lệ. Hãy chọn ảnh JPEG, PNG hoặc WEBP.',
   AVATAR_IMAGE_TOO_LARGE: 'Ảnh quá lớn. Hãy chọn ảnh nhỏ hơn.',
+  ...MOMENT_ERROR_MESSAGES,
 };
 
 const DEFAULT_REQUEST_TIMEOUT_MS = 20000;
@@ -436,6 +439,7 @@ export function createBackendMobileStore({
   }
 
   return {
+    moments: createMomentsApi(request, endpointBaseUrl),
     async engagementRequest(path = '', body) {
       return request(`/api/mobile/engagement${path}`, body === undefined ? {} : { method: 'POST', body });
     },

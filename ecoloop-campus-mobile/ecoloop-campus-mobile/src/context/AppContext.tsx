@@ -31,10 +31,12 @@ import { resolveWalletPoints } from '../services/walletPoints';
 import { resolveRemoteHydrationState } from './remoteHydration';
 import { deviceOutbox } from '../services/deviceOutbox';
 import { OutboxItem } from '../services/outboxQueue';
+import type { MomentsApi } from '../services/momentsApi';
 
 type SyncSource = 'backend';
 
 type AppContextValue = {
+  moments: MomentsApi;
   engagementRequest: (path?: string, body?: Record<string, unknown>) => Promise<Record<string, any>>;
   dailyRequest: (path?: string, body?: Record<string, unknown>) => Promise<Record<string, any>>;
   outbox: OutboxItem[];
@@ -637,6 +639,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const value = useMemo(
     () => ({
+      moments: remoteStore.moments,
       dailyRequest: remoteStore.dailyRequest,
       engagementRequest: remoteStore.engagementRequest,
       outbox,
