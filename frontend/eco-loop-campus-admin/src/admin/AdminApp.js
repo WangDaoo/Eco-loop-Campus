@@ -9,6 +9,7 @@ import {
   Flask,
   HandHeart,
   House,
+  Images,
   Recycle,
   Scan,
   ShieldCheck,
@@ -40,6 +41,7 @@ import CatalogPage from "./pages/CatalogPage";
 import DailyToolsPage from "./pages/DailyToolsPage";
 import BackupsPage from "./pages/BackupsPage";
 import EngagementPage from "./pages/EngagementPage";
+import MomentsPage from "./pages/MomentsPage";
 import { AdminAuthProvider, useAdminAuth } from "./services/authContext";
 import { useBackendHealth } from "./services/healthStore";
 
@@ -56,6 +58,7 @@ const navItems = [
   { path: "/daily", label: "Công cụ hằng ngày", icon: BellSimple, element: <DailyToolsPage /> },
   { path: "/backups", label: "Sao lưu", icon: Database, element: <BackupsPage /> },
   { path: "/engagement", label: "Tham gia & đo lường", icon: HandHeart, element: <EngagementPage /> },
+  { path: "/moments", label: "Khoảnh khắc", icon: Images, element: <MomentsPage /> },
   { path: "/reports", label: "Báo cáo", icon: ChartBar, element: <ReportsPage /> },
   { path: "/feedback", label: "Phản hồi", icon: ChatCircleText, element: <FeedbackPage /> },
   { path: "/model", label: "Cài đặt model", icon: Cpu, element: <ModelSettingsPage /> },

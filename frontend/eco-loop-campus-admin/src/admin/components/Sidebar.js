@@ -3,7 +3,7 @@ import { isIconComponent } from "../utils/icon";
 
 const navGroups = [
   { label: "Vận hành", paths: ["/dashboard", "/scans", "/bins", "/operations", "/feedback", "/daily"] },
-  { label: "Điểm & cộng đồng", paths: ["/users", "/ecopoints", "/catalog", "/integrity", "/engagement", "/avatars"] },
+  { label: "Điểm & cộng đồng", paths: ["/users", "/ecopoints", "/catalog", "/integrity", "/engagement", "/moments", "/avatars"] },
   { label: "Dữ liệu", paths: ["/reports", "/backups"] },
   { label: "Hệ thống", paths: ["/model", "/ai-test"] },
 ];

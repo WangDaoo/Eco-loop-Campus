@@ -1,0 +1,127 @@
+/* Khoảnh khắc */
+
+.eg-moment-cell {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.eg-moment-cell > div {
+  min-width: 0;
+}
+
+.eg-moment-thumb {
+  flex: none;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--eg-line);
+  border-radius: var(--eg-radius-sm);
+  background: var(--eg-surface-sunken);
+}
+
+.eg-moment-thumb:hover {
+  border-color: var(--eg-forest-500);
+}
+
+.eg-moment-thumb:focus-visible {
+  outline: 2px solid var(--eg-forest-500);
+  outline-offset: 2px;
+}
+
+.eg-moment-thumb img {
+  display: block;
+  width: 72px;
+  height: 72px;
+  object-fit: cover;
+}
+
+/* Đủ để nhận ra bài; bấm vào ảnh để đọc hết. */
+.eg-moment-caption {
+  display: -webkit-box;
+  max-width: 340px;
+  margin-top: 4px;
+  overflow: hidden;
+  color: var(--eg-ink-2);
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.eg-moment-count {
+  color: var(--eg-ink-3);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.eg-moment-more {
+  display: flex;
+  justify-content: center;
+  padding-top: 16px;
+}
+
+.eg-moment-detail {
+  display: grid;
+  gap: 18px;
+}
+
+.eg-moment-detail > * {
+  min-width: 0;
+}
+
+.eg-moment-detail .eg-quote {
+  white-space: pre-wrap;
+}
+
+.eg-moment-photo {
+  display: block;
+  width: 100%;
+  max-height: 440px;
+  border-radius: var(--eg-radius);
+  background: var(--eg-surface-sunken);
+  object-fit: contain;
+}
+
+.eg-moment-author {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.eg-moment-reports-title {
+  margin: 0 0 8px;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.eg-moment-reports {
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--eg-line);
+  border-radius: var(--eg-radius);
+  list-style: none;
+}
+
+.eg-moment-reports li {
+  padding: 10px 14px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.eg-moment-reports li + li {
+  border-top: 1px solid var(--eg-line);
+}
+
+.eg-moment-reports p {
+  margin: 2px 0;
+}
+
+.eg-moment-reports small {
+  color: var(--eg-ink-3);
+  font-size: 12.5px;
+}
+
+.eg-moment-explain {
+  margin: 0;
+  color: var(--eg-ink-2);
+  line-height: 1.55;
+}
